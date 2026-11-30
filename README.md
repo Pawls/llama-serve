@@ -112,7 +112,14 @@ What it does with a request, and what it will not do:
   a time. Replies in flight on 8410-8412 directly are not seen.
 - **Reserve GPU 0** is honored: Strata and the two-GPU ninfer profiles refuse with a message.
 - `POST /switchboard/free` unloads Strata's and the router's model and stops ninfer (409 while a reply is running);
-  `GET /switchboard/status` shows what is up. Every switch and failure is in `logs\switchboard.log`.
+  `GET /switchboard/status` shows what is up (and `loads`, the outcome of each Load). Every switch and failure is in `logs\switchboard.log`.
+- `POST /switchboard/load` with `{"engine": "strata", "id": "swift-iq3_s"}` (the model finder's engine and entry id: a
+  router preset id, or the `-Model` name of a Strata size or ninfer profile) starts that engine without sending it a
+  request. It answers 202 at once and the switch runs on; `/switchboard/status` then reports
+  `loads["strata/swift-iq3_s"]` as `loading`, `ready` or `failed` with the reason. This is what the **Load** button on
+  the model finder page calls: the page asks for the token once per browser and keeps it in that browser. The front
+  door answers browser (CORS) requests only from `http://<its own host>:8407`, the model finder; the token still
+  decides who may do anything. From a laptop that needs the front door on and Share router on the network.
 - A request with no `model` goes to whichever engine is up, or gets a 400.
 - **Equal ids.** ninfer's `qwen3.8-27b` is also a router preset, so the list shows the second one as
   `ninfer/qwen3.8-27b`; the front door sends the engine its own id. Ids match exactly first, then ignoring case.
@@ -137,7 +144,8 @@ preset, Strata size and ninfer profile and drops the ones that miss what you nee
 1M, or type `32k`, `262144` or `1M`), images, GPU 1 only (ticked by itself while Reserve GPU 0 is on), engine,
 thinking, code-only drafter lanes and a minimum speed. Sort by a benchmark, speed on code, context or name. The model an engine is
 serving now is marked **loaded**, and the list of models that do not fit says what each one misses. Filters are kept
-in the browser between visits. It only reads: nothing on the page loads or starts a model.
+in the browser between visits. The page itself only reads; each row that is not loaded has a **Load** button that
+asks the front door to start it (below).
 
 Context, images, GPUs and thinking are read from the files the engines start with (`presets.ini`, the Strata
 configs, `start-ninfer.ps1`, through `model-sources.ps1`). Descriptions and measured speeds are in
@@ -146,7 +154,7 @@ without one). The tray rebuilds the list with `model-catalog.ps1` when one of th
 `.\test-model-finder.ps1` (no engine, no GPU). With **Share router on the network** ticked and
 `.\allow-tray-ports.ps1` run once as administrator (see [Using the front door](#using-the-front-door)), the page also
 answers on the LAN and Tailscale at `http://<this PC>:8407/`. It needs no token: it lists only what a router client
-could list. Without the reservation the tray says so (at every start while Share is ticked) and the page stays on this PC. If you
+could list (the Load button below needs the front-door token, not the page). Without the reservation the tray says so (at every start while Share is ticked) and the page stays on this PC. If you
 ran the older `allow-switchboard.ps1`, run `allow-tray-ports.ps1` once: it adds port 8407.
 
 **Benchmark columns.** Each model shows the scores its publisher gives on its own page (read 2026-11-27), for the

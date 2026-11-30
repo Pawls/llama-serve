@@ -125,9 +125,13 @@ Other moving parts:
   `ShareOnNetwork` (needs [allow-tray-ports.ps1](./allow-tray-ports.ps1) once, as admin; without it the tray falls
   back to loopback with a notice, through `RequestLoop.BindListener`). Tests: `.\test-switchboard.ps1` (fake engines, no GPUs). Log: `logs\switchboard.log`.
   Plan (shipped, archived): [dev-notes/archive/switchboard.md](./dev-notes/archive/switchboard.md); usage: README.md § Using the front door.
-- **Model finder, port 8407.** A read-only page the tray serves on loopback, or on every
+- **Model finder, port 8407.** A page the tray serves on loopback, or on every
   interface with `ShareOnNetwork` (same reservation and fallback as the front door, no token: it shows nothing a router
-  client could not list; the firewall scope is `allow-tray-ports.ps1`)
+  client could not list; the firewall scope is `allow-tray-ports.ps1`). The server only reads. Its **Load** button runs
+  in the browser: it asks the page's user for the front-door token (kept in `localStorage`), then calls the front door on
+  port 8409 of the same host (`POST /switchboard/load` with the catalog's engine and entry id, then polls
+  `/switchboard/status` `loads`); the front door answers CORS only to `http://<its host>:8407`
+  ([plans/finder-load-button.md](./plans/finder-load-button.md))
   ([tray/ModelFinder.cs](./tray/ModelFinder.cs), [tray/TrayModelFinder.cs](./tray/TrayModelFinder.cs), `web\`): every
   router preset, Strata size and ninfer profile, filtered by context, images, GPUs, engine, thinking and speed.
   [model-catalog.ps1](./model-catalog.ps1) builds `logs\model-catalog.json` from the launch files through

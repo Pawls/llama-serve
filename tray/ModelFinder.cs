@@ -1,6 +1,7 @@
 // The model finder page on port 8407 (README.md § Using the model finder): serves web\model-finder.html and its script, the
 // catalog model-catalog.ps1 builds (rebuilt here when a source is newer than it) and the tray's live state. It is
-// read-only and needs no token: it shows nothing a client of the router could not list.
+// read-only and needs no token: it shows nothing a client of the router could not list. The page's Load button calls
+// the front door (Switchboard.cs) from the browser, with the front-door token; nothing here starts an engine.
 using System;
 using System.Collections.Generic;
 using System.IO;
