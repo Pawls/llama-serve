@@ -114,14 +114,21 @@ export function doorUrl(where) {
   return where.protocol + '//' + where.hostname + ':' + FRONT_DOOR_PORT;
 }
 
-// Why Load cannot work for this entry from this page, or null. `status` is the tray's status.json: a tray that
-// predates the front_door field leaves it undefined, and the button is then tried rather than blocked.
-export function loadBlocker(e, status, hostname) {
+// Why no Load can work from this page, or null. `status` is the tray's status.json: a tray that predates the
+// front_door field leaves it undefined, and the buttons are then tried rather than blocked.
+export function doorBlocker(status, hostname) {
   if (!status) return null;
   if (status.front_door === null) return 'The front door is off. Tick "Front door on :8409" in the tray.';
   if (status.front_door === 'local' && !LOOPBACK_HOSTS.has(hostname)) {
     return 'The front door listens on the PC only. Tick "Share router on the network" in the tray.';
   }
+  return null;
+}
+
+// Why Load cannot work for this entry, or null.
+export function loadBlocker(e, status, hostname) {
+  const door = doorBlocker(status, hostname);
+  if (door || !status) return door;
   if (status.loadable && !status.loadable.includes(loadKey(e))) return 'The tray has no menu item for this one, so it cannot be started from here.';
   // Strata starts on both cards whatever the entry's config says, and start-strata.ps1 refuses under Reserve GPU 0.
   if (status.reserve_gpu0 && (e.gpus === 'both' || e.engine === 'strata')) return 'GPU 0 is reserved in the tray, and this model needs both cards.';
@@ -296,9 +303,9 @@ function startPage() {
     // A saved benchmark sort has no option until the catalog arrives; the list is in name order meanwhile.
     if ($('sort').selectedIndex < 0) $('sort').value = 'name';
     $('reserved').hidden = !state.status?.reserve_gpu0;
-    const doorBlocker = loadBlocker({ gpus: 'gpu1' }, state.status, location.hostname);
-    $('door').hidden = doorBlocker === null;
-    $('door').textContent = doorBlocker ?? '';
+    const door = doorBlocker(state.status, location.hostname);
+    $('door').hidden = door === null;
+    $('door').textContent = door ?? '';
     $('forget-token').hidden = !localStorage.getItem(TOKEN_KEY);
 
     explainSort();
