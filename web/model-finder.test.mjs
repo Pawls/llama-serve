@@ -279,3 +279,11 @@ test('with GPU 0 reserved no Strata size can load, whatever the entry says about
   const status = { front_door: 'network', reserve_gpu0: true };
   assert.match(loadBlocker({ engine: 'strata', id: 'inkling-2-mini-sq-20-gpu1', gpus: 'gpu1' }, status, 'pc'), /GPU 0/);
 });
+
+test('the page-wide notice is about the front door only, so a tray that lists loadable entries does not trip it', () => {
+  const { doorBlocker } = finder;
+  assert.equal(doorBlocker({ front_door: 'network', loadable: ['router/x'], reserve_gpu0: true }, 'pc'), null);
+  assert.match(doorBlocker({ front_door: null }, 'pc'), /front door/i);
+  assert.match(doorBlocker({ front_door: 'local' }, '192.168.1.5'), /share/i);
+  assert.equal(doorBlocker(null, 'pc'), null);
+});
