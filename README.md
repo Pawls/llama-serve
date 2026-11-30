@@ -203,7 +203,7 @@ Every model below was loaded and checked on 2026-09-14: correct answer, image te
 | `ornith-35b` | Fast MoE with a built-in speed-up drafter | 262k | yes | off | ~176 t/s | both |
 | `gemma4-31b` | Google Gemma 4, dense | 262k | yes | off | ~36 t/s | both |
 | `gemma4-31b-mtp` | Same, with an MTP drafter; faster on everything | 262k | yes | off | ~55 code / ~42 prose | both |
-| `gemma4-26b-a4b` | Google Gemma 4 MoE; the long-context Gemma | 262k | yes | off | ~100 t/s | both |
+| `gemma4-26b-a4b` | Google Gemma 4 MoE; the fast Gemma | 262k | yes | off | ~100 t/s | both |
 | `gemma4-26b-a4b-dflash` | Same, with a DFlash drafter: much faster on code, slower on prose | 262k | yes | off | ~190 code / ~65 prose | both |
 | `muse-glimmer-30b` | Strong reasoner with a DFlash drafter | 262k | yes | always reasons | ~90 t/s | GPU1 only |
 | `qwen3.8-27b-single` | The default model's Q4_K_XL on one card, text only (measured 2026-10-31: peak 21.7 GiB of 24) | 131k | no | on | ~39 t/s (30 at 52k, 22 at 120k) | GPU1 only |
@@ -617,7 +617,7 @@ Thinking Machines' Inkling 2 Mini is a looped MoE: 26.4B parameters, 3.4B active
 | `inkling2-mini-2gpu` | `inkling-2-mini-2gpu` | UD-IQ4_XS | both | 768K | 100 / 80 |
 | `inkling2-mini-q8` | `inkling-2-mini-q8` | UD-Q8_K_XL | both | 512K | 75 / 65 |
 
-Contexts and speeds are those of ninfer-all 2026-11-23.9 ([below](#ninfer-all-2026-11-239-mxfp8-kv-cache-measured-2026-11-23)); 2026-11-25.3 has the same contexts and, measured, the same speed ([below](#ninfer-all-2026-11-253-measured-2026-11-25)). All four ids are in Pi (provider `ninfer`), VS Code chat (group **ninfer**), Hermes (`hermes --provider ninfer`) and opencode with these context sizes; pick the one that is running. Use the one-GPU profile unless the conversation needs more than 256K: it is the fastest and leaves GPU 0 free. The text-only profile is for 256-288K without pictures while GPU 0 stays free.
+Contexts and speeds of the image profiles are those of ninfer-all 2026-11-23.9 ([below](#ninfer-all-2026-11-239-mxfp8-kv-cache-measured-2026-11-23)); 2026-11-25.3 has the same contexts and, measured, the same speed ([below](#ninfer-all-2026-11-253-measured-2026-11-25)). The text-only profile was measured only on 2026-11-25.3. All four ids are in Pi (provider `ninfer`), VS Code chat (group **ninfer**), Hermes (`hermes --provider ninfer`) and opencode with these context sizes; pick the one that is running. Use `inkling2-mini` unless the conversation needs more than 256K: it is the fastest and leaves GPU 0 free. `inkling2-mini-text` is for 256-288K without pictures while GPU 0 stays free.
 
 What runs:
 

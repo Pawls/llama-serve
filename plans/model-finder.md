@@ -83,7 +83,7 @@ Shipped: eleven benchmark columns from ten publishers' pages (57 scores in `mode
   19.3 / 22.5 GiB on the `-mtp` lane), so the presets were raised in place and `no-mmproj-offload` was never tried.
   The 65k was an estimate, never a measured ceiling.
 - **Ruling:** Inkling's text-only arm is a fourth profile, `inkling2-mini-text` at 288K (304K is 19 MiB short), not a
-  replacement: it reads prompts ~13% slower (512-token chunks), and the 256K profile keeps images. It is marked
+  replacement: it reads prompts ~13% slower (512-token chunks; estimate, one run each), and the 256K profile keeps images. It is marked
   `Vision = $false` in the `$Inkling` table, which `model-sources.ps1` now reads instead of assuming images.
 - **Ruling:** Hermes (`%LOCALAPPDATA%\hermes\config.yaml`) got the new id and Gemma's context too, though the slice
   named only Pi, VS Code and opencode; VS Code and Hermes list only `gemma4-31b-mtp` of the two Gemma lanes, as before.

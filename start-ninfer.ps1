@@ -25,8 +25,8 @@ $Q8KXL = 'models\inkling2-q8kxl-20261124\Inkling-2-Mini-UD-Q8_K_XL-ninfer-v3.nin
 # GPU 1 / GPU 0 with the desktop: 1 GPU 23.0 GiB; 2gpu 22.5 / 13.5 GiB; q8 21.8 / 15.6 GiB. The 2026-11-25.3 build and
 # artifacts start with the same contexts; peaks then, MiB: 1 GPU 23,040; q8 21,790 / 17,242 (README § ninfer-all 2026-11-25.3).
 # Without the vision tower (56 MiB, plus 580 MiB of workspace per picture) GPU 1 alone holds 288K; 304K is 19 MiB
-# short. The engine then reads prompts in 512-token chunks, ~13% slower than the 256K profile (README § Inkling 2
-# Mini, text only).
+# short. The engine then reads prompts in 512-token chunks, ~13% slower than the 256K profile (an estimate, one run
+# each; README § Inkling 2 Mini, text only).
 $TwoGpus = '--devices 1,0 --tensor-parallel'
 $Inkling = @{
     'inkling2-mini'      = @{ File = $IQ4XS; Context = 262144; Gpus = '' }
