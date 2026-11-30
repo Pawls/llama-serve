@@ -137,7 +137,7 @@ Other moving parts:
   `model-catalog.json`**; `.\test-model-finder.ps1` fails until it has one. Its `families` table holds each
   model's published benchmark scores (the publisher's own page, full precision, read 2026-11-27) and `benchmarks` what
   each tests; a benchmark three families report becomes a sortable column by itself. Plan:
-  [plans/model-finder.md](./plans/model-finder.md).
+  [dev-notes/archive/model-finder.md](./dev-notes/archive/model-finder.md).
 - **Memory saver.** [memory-saver.ps1](./memory-saver.ps1) closes and reopens background apps to free RAM for Strata.
   Since `--resident-experts` (2026-11-01) Swift and IQ3_XXS leave 21-28 GB free with the usual apps closed by hand, so
   it matters mainly for UD-Q4_K_XL (~4 GB free that way, ~3 GB with SonarLint running). Ticks live in `memory-saver.choices.json` (untracked); what it

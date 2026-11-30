@@ -16,7 +16,7 @@
 > benchmark score with no source or from another model size (S3: the source box) · a text-only preset that loads
 > but spills under WDDM (S4: the `nvidia-smi` box) · a new download to make room (S4: the no-download box).
 >
-> **Next:** none: S4 shipped 2026-11-30. The plan archives once Paul's laptop check (S2's last box) is done.
+> **Next:** none: every slice shipped; archived 2026-11-30 after Paul's laptop check (plain http over Tailscale).
 >
 > **Branch:** per slice, `feat/model-finder-<slice id>` off `main`, one PR each
 >
@@ -69,7 +69,7 @@ adds one firewall rule per port with the front door's scope (192.168.1.0/24, 100
 
 - [x] Red test: the prefixes for both settings (and `BindListener`'s fallback, in `ModelFinderTests.cs`).
 - [x] Every reference to `allow-switchboard.ps1` now names the new script (`git grep` empty).
-- [ ] Paul runs the script once as admin, then opens `http://<PC>:8407/` from the laptop (his laptop and an admin
+- [x] Paul runs the script once as admin, then opens `http://<PC>:8407/` from the laptop (his laptop and an admin
       prompt; nothing here reaches either).
 
 ### ~~S3 — Benchmark scores, sortable, each explained~~ · Opus 5.5 / high — SHIPPED 2026-11-27 {#s3}
