@@ -19,13 +19,15 @@ sealed class SwitchTarget
     public readonly string ModelId;
     public readonly string BaseUrl;   // where the engine listens, e.g. http://127.0.0.1:8411
     public readonly string UpstreamId;   // the id the engine knows it by; differs from ModelId when two engines share a name
+    public readonly string EntryId;      // the model finder catalog's id: a preset id, or the -Model script of a Strata size or ninfer profile
 
-    public SwitchTarget(string engine, string modelId, string baseUrl, string upstreamId = null)
+    public SwitchTarget(string engine, string modelId, string baseUrl, string upstreamId = null, string entryId = null)
     {
         Engine = engine;
         ModelId = modelId;
         BaseUrl = baseUrl;
         UpstreamId = upstreamId ?? modelId;
+        EntryId = entryId ?? modelId;
     }
 
     // Requests with the same key share the engine; a different key waits for them to end. Every router preset
