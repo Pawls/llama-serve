@@ -201,8 +201,8 @@ Every model below was loaded and checked on 2026-09-14: correct answer, image te
 | `qwen3-coder-30b` | Coding-only, never thinks | 262k | no | n/a | ~135 t/s | both |
 | `qwen3-coder-30b-dflash` | Same, with a DFlash drafter: much faster on code, much slower on prose | 262k | no | n/a | ~190 code / ~56 prose | both |
 | `ornith-35b` | Fast MoE with a built-in speed-up drafter | 262k | yes | off | ~176 t/s | both |
-| `gemma4-31b` | Google Gemma 4, dense; context kept short | 65k | yes | off | ~36 t/s | both |
-| `gemma4-31b-mtp` | Same, with an MTP drafter; faster on everything | 65k | yes | off | ~55 code / ~42 prose | both |
+| `gemma4-31b` | Google Gemma 4, dense | 262k | yes | off | ~36 t/s | both |
+| `gemma4-31b-mtp` | Same, with an MTP drafter; faster on everything | 262k | yes | off | ~55 code / ~42 prose | both |
 | `gemma4-26b-a4b` | Google Gemma 4 MoE; the long-context Gemma | 262k | yes | off | ~100 t/s | both |
 | `gemma4-26b-a4b-dflash` | Same, with a DFlash drafter: much faster on code, slower on prose | 262k | yes | off | ~190 code / ~65 prose | both |
 | `muse-glimmer-30b` | Strong reasoner with a DFlash drafter | 262k | yes | always reasons | ~90 t/s | GPU1 only |
@@ -608,15 +608,16 @@ v0.18.0 (2026-11-12) is the first release with both of our reports fixed: the ou
 
 Thinking Machines' Inkling 2 Mini is a looped MoE: 26.4B parameters, 3.4B active per token, and its middle 12 layers run three times with the same weights, so a token passes through 48 layers. It reasons (effort `none` to `xhigh`; `none` still reasons briefly) and reads images. It runs through **ninfer-all**, on GPU 1 or on both GPUs, not through the router: ninfer-all decodes it about twice as fast as llama.cpp, reads prompts about 2.7 times as fast, and holds 256K of context on one card where llama.cpp stops at 64K.
 
-**Start it** from the tray (**Start ninfer → Inkling 2 Mini on GPU 1 / on both GPUs / Q8 on both GPUs**) or with `.\start-ninfer.ps1 -Model <profile>`. It shares port 8412 and the start/stop rules of [ninfer-3090](#ninfer-3090-measured-2026-10-18): starting it stops the router and Strata, and stopping it from the tray starts the router again. It answers in about 7-10 s. Three profiles, each with images and JSON mode, each answering only under its own model id (ninfer refuses any other name with `model_not_found`):
+**Start it** from the tray (**Start ninfer → Inkling 2 Mini on GPU 1 / text-only on GPU 1 / on both GPUs / Q8 on both GPUs**) or with `.\start-ninfer.ps1 -Model <profile>`. It shares port 8412 and the start/stop rules of [ninfer-3090](#ninfer-3090-measured-2026-10-18): starting it stops the router and Strata, and stopping it from the tray starts the router again. It answers in about 7-10 s. Four profiles, each with JSON mode, all but the text-only one with images, each answering only under its own model id (ninfer refuses any other name with `model_not_found`):
 
 | Profile (`-Model`) | Model id | Weights | GPUs | Context | Code, net tok/s 2k / 51k |
 |---|---|---|---|---|---|
 | `inkling2-mini` | `inkling-2-mini` | UD-IQ4_XS | GPU 1 | 256K | 114 / 94-95 |
+| `inkling2-mini-text` | `inkling-2-mini-text` | UD-IQ4_XS, no images | GPU 1 | 288K | not benched ([below](#inkling-2-mini-text-only-on-gpu-1-measured-2026-11-30)) |
 | `inkling2-mini-2gpu` | `inkling-2-mini-2gpu` | UD-IQ4_XS | both | 768K | 100 / 80 |
 | `inkling2-mini-q8` | `inkling-2-mini-q8` | UD-Q8_K_XL | both | 512K | 75 / 65 |
 
-Contexts and speeds are those of ninfer-all 2026-11-23.9 ([below](#ninfer-all-2026-11-239-mxfp8-kv-cache-measured-2026-11-23)); 2026-11-25.3 has the same contexts and, measured, the same speed ([below](#ninfer-all-2026-11-253-measured-2026-11-25)). All three ids are in Pi (provider `ninfer`), VS Code chat (group **ninfer**) and Hermes (`hermes --provider ninfer`) with these context sizes; pick the one that is running. Use the one-GPU profile unless the conversation needs more than 256K: it is the fastest and leaves GPU 0 free.
+Contexts and speeds are those of ninfer-all 2026-11-23.9 ([below](#ninfer-all-2026-11-239-mxfp8-kv-cache-measured-2026-11-23)); 2026-11-25.3 has the same contexts and, measured, the same speed ([below](#ninfer-all-2026-11-253-measured-2026-11-25)). All four ids are in Pi (provider `ninfer`), VS Code chat (group **ninfer**), Hermes (`hermes --provider ninfer`) and opencode with these context sizes; pick the one that is running. Use the one-GPU profile unless the conversation needs more than 256K: it is the fastest and leaves GPU 0 free. The text-only profile is for 256-288K without pictures while GPU 0 stays free.
 
 What runs:
 
@@ -798,6 +799,28 @@ So no clear speed change on this PC: the one-GPU profile is +4% on code at 2k an
 - **Unsloth's "1.9x faster" (2026-11-23)** applies only to Unsloth's own desktop runtime: the updated GGUFs load in llama.cpp without the speedup. Its 125 tok/s is on an RTX Pro 6000; ninfer-all's own measurement of 1.9x over llama.cpp on a 3090 is the same gain, already in use here.
 - **[alesha-pro/maya-inkling-mini](https://github.com/alesha-pro/maya-inkling-mini)**, an engine from the Strata line (Project Maya): one 3090 on Linux, 124 tok/s at 4K, 90.6 at 128K, 344K context with an FP8 cache, its own DSpark drafter. That is level with ninfer-all 2026-11-23.9. It loads only UD-Q4_K_XL, its Windows build is a community port to compile from source with no published numbers, and its two-GPU mode was tested on a 5080 with a 4060 Ti.
 - **[peaster/inkling-2-mini-vllm-2x3090](https://github.com/peaster/inkling-2-mini-vllm-2x3090)**, a patched vLLM image: tensor parallel over two NVLinked 3090s, 196K context, 143 tok/s decode (223 on code with DSpark) and about 7,000 tok/s prompt reads. It is Docker on Linux only, untested without NVLink, and every layer would cross GPU 1's PCIe x4 link here. Worth a trial only on the [Ubuntu dual boot](plans/ubuntu-dual-boot.md), if prompt reads become the bottleneck.
+
+### Inkling 2 Mini, text only on GPU 1 (measured 2026-11-30)
+
+**Why:** on GPU 1 alone the context is bounded by VRAM, not by the model (it was trained to 1M). Dropping `--vision` frees the vision tower (56 MiB) and its picture workspace (580 MiB). The `inkling2-mini-text` profile is the same UD-IQ4_XS file and build (`2026-11-25.3`) without `--vision`, at `--max-context 294912` (288K).
+
+**Ceiling.** Start log, GPU 1 alone, desktop on GPU 0:
+
+| `--max-context` | Images | Start | Prompt chunk | `free` after the caches |
+|---|---|---|---|---|
+| 262,144 | yes (installed profile) | yes | 1,024 tokens | 538 MiB |
+| 262,144 | no | yes | 2,048 tokens | 316 MiB |
+| 294,912 | no (adopted) | yes | 512 tokens | 592 MiB |
+| 311,296 | no | no: 19 MiB short | - | - |
+| 327,680 | no | no | - | - |
+
+The MXFP8 cache costs about 22 KiB per token on this build (5,690 MiB at 262,144 tokens, 6,340 MiB at 294,912). The engine spends spare memory on bigger prompt chunks first, so the extra 32K costs prompt-read speed.
+
+**Checks, through `start-ninfer.ps1 -Model inkling2-mini-text`:** tool calls 3/3; a code hidden at half depth in a 286,489-token prompt was found (231 s); GPU 1 peaked at 22,984 MiB (22.4 GiB) during it; `/v1/models` reports `"vision": false`.
+
+**Cost.** The same 253,769-token needle prompt, once on each profile (one run each, not interleaved: an estimate): 196 s text-only against 171 s on the 256K profile with images, so prompts read ~13% slower (1,294 against 1,488 tok/s). Decode was not benched.
+
+**Gemma 4 31B (measured the same day).** The plan expected a text-only twin to buy context there too; it is not needed. With the picture reader still on GPU, `gemma4-31b` holds 262,144 tokens on both cards: a code hidden in a 254,880-token prompt was found (425 s), peak 18.8 / 19.5 GiB (GPU 0 with the desktop / GPU 1). `gemma4-31b-mtp` at 262,144: found as well (504 s), peak 19.3 / 22.5 GiB; a picture is read in 2.2 s and code decodes at 62-67 tok/s (three 600-token replies). Through the router both load with no `retrying without pipeline` and pass tool calls 3/3, so both presets now run at 262k. The 65k limit was set by an estimate of the global-attention cache, never by a measured load.
 
 ## Changing things
 

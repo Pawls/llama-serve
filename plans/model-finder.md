@@ -16,7 +16,7 @@
 > benchmark score with no source or from another model size (S3: the source box) · a text-only preset that loads
 > but spills under WDDM (S4: the `nvidia-smi` box) · a new download to make room (S4: the no-download box).
 >
-> **Next:** S4, text-only presets (a bench session Paul starts). S2's PR #34 is merged; Paul's laptop check is its last box.
+> **Next:** none: S4 shipped 2026-11-30. The plan archives once Paul's laptop check (S2's last box) is done.
 >
 > **Branch:** per slice, `feat/model-finder-<slice id>` off `main`, one PR each
 >
@@ -27,7 +27,7 @@
 - [~~S1 — The catalog, the page and the tray item, on this PC~~ — SHIPPED 2026-11-27](#s1)
 - [S2 — Reachable from the laptop](#s2)
 - [~~S3 — Benchmark scores, sortable, each explained~~ — SHIPPED 2026-11-27](#s3)
-- [S4 — Text-only presets where dropping the picture reader buys context](#s4)
+- [~~S4 — Text-only presets where dropping the picture reader buys context~~ — SHIPPED 2026-11-30](#s4)
 
 ## Traps
 
@@ -38,7 +38,7 @@
 - **Lanes of one model share its scores.** A `-dflash`, `-mtp` or `-nopreserve` preset gives the same model's
   answers; only speed (or the prompt) changes. Benchmarks attach to the family, not the preset.
 - **Most vision models are already at their native 262k.** A text-only twin gains context only where VRAM, not the
-  model, sets the limit: `gemma4-31b` (65k) and ninfer's one-GPU Inkling (256K). `qwen3.8-27b-single`'s 262k is
+  model, sets the limit: `gemma4-31b` (65k until S4 measured 262k with images) and ninfer's one-GPU Inkling (256K). `qwen3.8-27b-single`'s 262k is
   plans/context-and-quality-benches.md A1; this plan does not redo it.
 - **The tray compiles with the Windows C# 5 compiler**: no string interpolation, no `?.`, no expression-bodied
   members (install-tray.ps1).
@@ -76,9 +76,17 @@ adds one firewall rule per port with the front door's scope (192.168.1.0/24, 100
 
 Shipped: eleven benchmark columns from ten publishers' pages (57 scores in `model-catalog.json`), each sortable with its explanation; the page opens sorted by GPQA Diamond. Body and rulings: [model-finder_SHIPPED.md](./model-finder_SHIPPED.md#s3).
 
-### S4 — Text-only presets where dropping the picture reader buys context · Opus 5.5 / medium {#s4}
+### ~~S4 — Text-only presets where dropping the picture reader buys context~~ · Opus 5.5 / medium — SHIPPED 2026-11-30 {#s4}
 
-**Status:** not started; needs a bench session Paul starts.
+**Status:** shipped; numbers in README.md § Inkling 2 Mini, text only on GPU 1.
+- **Ruling:** Gemma needs no twin and no CPU picture reader: with `mmproj` on GPU both lanes hold 262,144 (peak
+  19.3 / 22.5 GiB on the `-mtp` lane), so the presets were raised in place and `no-mmproj-offload` was never tried.
+  The 65k was an estimate, never a measured ceiling.
+- **Ruling:** Inkling's text-only arm is a fourth profile, `inkling2-mini-text` at 288K (304K is 19 MiB short), not a
+  replacement: it reads prompts ~13% slower (512-token chunks), and the 256K profile keeps images. It is marked
+  `Vision = $false` in the `$Inkling` table, which `model-sources.ps1` now reads instead of assuming images.
+- **Ruling:** Hermes (`%LOCALAPPDATA%\hermes\config.yaml`) got the new id and Gemma's context too, though the slice
+  named only Pi, VS Code and opencode; VS Code and Hermes list only `gemma4-31b-mtp` of the two Gemma lanes, as before.
 - **Note (from S3):** a text-only twin belongs to its model's `family` in `model-catalog.json`, so it shows that
   family's benchmark scores with no further edit.
 **Touches:** `presets.ini`, `start-ninfer.ps1`, `model-catalog.json`, Pi's `models.json`, VS Code's
@@ -91,7 +99,7 @@ the Gemma first try keeping images with the picture reader on the CPU (`no-mmpro
 --help` on b10951 lists it): one preset, both uses. A twin is added only if that arm misses the context or takes
 over 3 s per picture. Inkling's text-only arm drops `--vision`. Only files already on disk; nothing is downloaded.
 
-- [ ] Each arm: peak `nvidia-smi` under 23.5 GiB on both cards, no `retrying without pipeline`, a needle found
+- [x] Each arm: peak `nvidia-smi` under 23.5 GiB on both cards, no `retrying without pipeline`, a needle found
       near the new context, tool calls pass.
-- [ ] No download: every model path in the diff already exists on disk.
-- [ ] Each adopted preset or twin is in Pi, VS Code, opencode and the page.
+- [x] No download: every model path in the diff already exists on disk.
+- [x] Each adopted preset or twin is in Pi, VS Code, opencode and the page.

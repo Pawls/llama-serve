@@ -49,14 +49,14 @@ function Get-NinferProfiles([string]$ScriptPath) {
     $quants = @{}
     [regex]::Matches($text, '(?m)^\$(\w+)\s*=\s*''models\\[^\\]+\\Inkling-2-Mini-(UD-\w+?)-ninfer') |
         ForEach-Object { $quants[$_.Groups[1].Value] = $_.Groups[2].Value }
-    $rows = foreach ($m in [regex]::Matches($text, "(?m)^\s*'(inkling2-[\w-]+)'\s*=\s*@\{ File = \`$(\w+); Context = (\d+); Gpus = ('')?")) {
+    $rows = foreach ($m in [regex]::Matches($text, "(?m)^\s*'(inkling2-[\w-]+)'\s*=\s*@\{ File = \`$(\w+); Context = (\d+); Gpus = ('')?.*?(; Vision = \`$false)?\s*\}\s*$")) {
         [pscustomobject]@{
             Profile = $m.Groups[1].Value
             # The model id is the profile name with dashes, as start-ninfer.ps1 passes it.
             Id      = $m.Groups[1].Value -replace '^inkling2', 'inkling-2'
             Context = [int]$m.Groups[3].Value
             Gpu1    = $m.Groups[4].Success
-            Vision  = $true
+            Vision  = -not $m.Groups[5].Success
             Quant   = $quants[$m.Groups[2].Value]
         }
     }
