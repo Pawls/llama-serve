@@ -57,10 +57,12 @@ sealed partial class TrayApp : ISwitchHost
             return switchboardBound;
         }
         switchboardRebindPending = false;
+        Switchboard previous = switchboard;
         StopSwitchboard();
         if (!switchboardEnabled) return null;
         if (switchTargets == null) switchTargets = BuildSwitchTargets();
         var board = new Switchboard(this, ReadOrCreateSwitchboardToken(), WriteSwitchLog);
+        if (previous != null) board.CopyLoadsFrom(previous);   // a page may still be following a load
         string bound = RequestLoop.BindListener(board.Start, Switchboard.Prefixes, shareOnNetwork,
             "The front door (port " + Switchboard.Port + ")", Notify);
         if (bound == null) return null;
@@ -190,6 +192,8 @@ sealed partial class TrayApp : ISwitchHost
             { "ninfer", new Dictionary<string, object> { { "state", ninferState.ToString() }, { "model", ninfer.Model } } },
             { "reserve_gpu0", reserveGpu0 },
             { "front_door", switchboardBound },   // "network", "local" or null while the front door is off
+            // The "<engine>/<entry id>" pairs the Load button can start; null until the front door was first on.
+            { "loadable", switchTargets == null ? null : switchTargets.Select(t => t.Engine + "/" + t.EntryId).ToArray() },
         };
     }
 

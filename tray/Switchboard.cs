@@ -55,12 +55,13 @@ sealed class Switchboard
     // A streaming request whose switch or wait is still going after this long is answered with headers and keepalives.
     public TimeSpan StreamHeadersAfter = TimeSpan.FromSeconds(2);
 
-    // Whether a request is running or queued. The tray moves the listener only while this is false.
+    // Whether a request is running or queued, or a load is still being followed. The tray moves the listener only
+    // while this is false.
     public bool Busy
     {
         get
         {
-            lock (gate) return activeCount > 0 || waiting.Values.Any(count => count > 0);
+            lock (gate) return activeCount > 0 || waiting.Values.Any(count => count > 0) || loads.Values.Any(load => load.State == "loading");
         }
     }
 
@@ -264,7 +265,15 @@ sealed class Switchboard
     }
 
     // Keeps the load outcomes the page may still be following when the tray replaces this Switchboard.
-    public void CopyLoadsFrom(Switchboard other) { }
+    public void CopyLoadsFrom(Switchboard other)
+    {
+        Dictionary<string, LoadRecord> copy;
+        lock (other.gate) { copy = new Dictionary<string, LoadRecord>(other.loads); }
+        lock (gate)
+        {
+            foreach (KeyValuePair<string, LoadRecord> load in copy) loads[load.Key] = load.Value;
+        }
+    }
 
     sealed class LoadRecord
     {

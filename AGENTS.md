@@ -131,7 +131,7 @@ Other moving parts:
   in the browser: it asks the page's user for the front-door token (kept in `localStorage`), then calls the front door on
   port 8409 of the same host (`POST /switchboard/load` with the catalog's engine and entry id, then polls
   `/switchboard/status` `loads`); the front door answers CORS only to `http://<its host>:8407`
-  ([plans/finder-load-button.md](./dev-notes/archive/finder-load-button.md))
+  ([dev-notes/archive/finder-load-button.md](./dev-notes/archive/finder-load-button.md))
   ([tray/ModelFinder.cs](./tray/ModelFinder.cs), [tray/TrayModelFinder.cs](./tray/TrayModelFinder.cs), `web\`): every
   router preset, Strata size and ninfer profile, filtered by context, images, GPUs, engine, thinking and speed.
   [model-catalog.ps1](./model-catalog.ps1) builds `logs\model-catalog.json` from the launch files through

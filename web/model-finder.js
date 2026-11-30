@@ -122,7 +122,9 @@ export function loadBlocker(e, status, hostname) {
   if (status.front_door === 'local' && !LOOPBACK_HOSTS.has(hostname)) {
     return 'The front door listens on the PC only. Tick "Share router on the network" in the tray.';
   }
-  if (status.reserve_gpu0 && e.gpus === 'both') return 'GPU 0 is reserved in the tray, and this model needs both cards.';
+  if (status.loadable && !status.loadable.includes(loadKey(e))) return 'The tray has no menu item for this one, so it cannot be started from here.';
+  // Strata starts on both cards whatever the entry's config says, and start-strata.ps1 refuses under Reserve GPU 0.
+  if (status.reserve_gpu0 && (e.gpus === 'both' || e.engine === 'strata')) return 'GPU 0 is reserved in the tray, and this model needs both cards.';
   return null;
 }
 
@@ -259,7 +261,7 @@ function startPage() {
     name.append(title, cell('div', e.description, 'desc'));
     if (reason) name.append(cell('div', HIDDEN_REASONS[reason](e), 'reason'));
     const attempt = state.loads[loadKey(e)];
-    if (attempt?.state === 'failed') name.append(cell('div', 'Could not load: ' + attempt.error, 'reason'));
+    if (attempt?.state === 'failed' && !state.loaded.has(e.id)) name.append(cell('div', 'Could not load: ' + attempt.error, 'reason'));
     tr.append(name,
       cell('td', ENGINE_NAMES[e.engine]),
       cell('td', formatContext(e.context), 'num'),
@@ -382,9 +384,9 @@ function startPage() {
       if (refused) throw new Error('The front door refused the token.');
       return callDoor(path, options, true);
     }
+    localStorage.setItem(TOKEN_KEY, token);   // any other answer, even an error, means the door took it
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(body.error?.message ?? 'The front door answered ' + response.status + '.');
-    localStorage.setItem(TOKEN_KEY, token);
     return body;
   }
 
