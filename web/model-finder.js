@@ -101,6 +101,40 @@ export function loadedIds(status, entries) {
   return ids;
 }
 
+const FRONT_DOOR_PORT = 8409;   // Switchboard.Port in tray/Switchboard.cs
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+// A load is keyed like the front door's /switchboard/status "loads": engine and catalog id.
+export function loadKey(e) {
+  return e.engine + '/' + e.id;
+}
+
+// The front door is a port beside this page's, on the host the page came from.
+export function doorUrl(where) {
+  return where.protocol + '//' + where.hostname + ':' + FRONT_DOOR_PORT;
+}
+
+// Why no Load can work from this page, or null. `status` is the tray's status.json: a tray that predates the
+// front_door field leaves it undefined, and the buttons are then tried rather than blocked.
+export function doorBlocker(status, hostname) {
+  if (!status) return null;
+  if (status.front_door === null) return 'The front door is off. Tick "Front door on :8409" in the tray.';
+  if (status.front_door === 'local' && !LOOPBACK_HOSTS.has(hostname)) {
+    return 'The front door listens on the PC only. Tick "Share router on the network" in the tray.';
+  }
+  return null;
+}
+
+// Why Load cannot work for this entry, or null.
+export function loadBlocker(e, status, hostname) {
+  const door = doorBlocker(status, hostname);
+  if (door || !status) return door;
+  if (status.loadable && !status.loadable.includes(loadKey(e))) return 'The tray has no menu item for this one, so it cannot be started from here.';
+  // Strata starts on both cards whatever the entry's config says, and start-strata.ps1 refuses under Reserve GPU 0.
+  if (status.reserve_gpu0 && (e.gpus === 'both' || e.engine === 'strata')) return 'GPU 0 is reserved in the tray, and this model needs both cards.';
+  return null;
+}
+
 const THINKING_NAMES = { on: 'Thinks', always: 'Always reasons', off: 'Off by default', none: 'Never' };
 
 // The label for an entry's thinking value; one the page does not know is shown as written.
@@ -111,6 +145,8 @@ export function thinkingName(value) {
 // ---- The page ----
 
 const STORE_KEY = 'model-finder.filters';
+const TOKEN_KEY = 'model-finder.token';   // the front door's token, asked once per browser
+const LOAD_POLL_MS = 2000;
 const CONTEXT_MIN_LOG = 13, CONTEXT_MAX_LOG = 20;   // the slider runs 8K to 1M on a log2 scale
 const ENGINE_NAMES = { router: 'Router', strata: 'Strata', ninfer: 'ninfer' };
 const HIDDEN_REASONS = {
@@ -142,7 +178,7 @@ function startPage() {
   const sortChosen = saved?.sortChosen ?? (saved?.sort != null && saved.sort !== 'speed');
   const state = { filters: { ...defaultFilters(), ...(saved?.filters ?? {}) }, sort: sortChosen ? saved.sort : 'speed',
     sortChosen, gpuChosen: saved?.gpuChosen ?? false, entries: [], families: {}, benchmarks: {}, columns: [],
-    loaded: new Set(), status: null };
+    loaded: new Set(), status: null, loads: {} };
 
   function save() {
     localStorage.setItem(STORE_KEY, JSON.stringify({ filters: state.filters, sort: state.sort,
@@ -210,14 +246,29 @@ function startPage() {
     if (b.about) $('explain-about').href = b.about;
   }
 
+  function loadButton(e) {
+    const record = state.loads[loadKey(e)];
+    const blocker = loadBlocker(e, state.status, location.hostname);
+    const loading = record?.state === 'loading';
+    const button = cell('button', loading ? 'Loading…' : 'Load', 'load');
+    button.type = 'button';
+    button.disabled = loading || blocker !== null;
+    if (blocker) button.title = blocker;
+    button.addEventListener('click', () => load(e));
+    return button;
+  }
+
   function row(e, reason) {
     const tr = cell('tr');
     const name = cell('td', null, 'name');
     const title = cell('div', null, 'id');
     title.append(cell('span', e.id));
     if (state.loaded.has(e.id)) title.append(cell('span', 'loaded', 'loaded'));
+    else title.append(loadButton(e));
     name.append(title, cell('div', e.description, 'desc'));
     if (reason) name.append(cell('div', HIDDEN_REASONS[reason](e), 'reason'));
+    const attempt = state.loads[loadKey(e)];
+    if (attempt?.state === 'failed' && !state.loaded.has(e.id)) name.append(cell('div', 'Could not load: ' + attempt.error, 'reason'));
     tr.append(name,
       cell('td', ENGINE_NAMES[e.engine]),
       cell('td', formatContext(e.context), 'num'),
@@ -252,6 +303,10 @@ function startPage() {
     // A saved benchmark sort has no option until the catalog arrives; the list is in name order meanwhile.
     if ($('sort').selectedIndex < 0) $('sort').value = 'name';
     $('reserved').hidden = !state.status?.reserve_gpu0;
+    const door = doorBlocker(state.status, location.hostname);
+    $('door').hidden = door === null;
+    $('door').textContent = door ?? '';
+    $('forget-token').hidden = !localStorage.getItem(TOKEN_KEY);
 
     explainSort();
 
@@ -300,6 +355,70 @@ function startPage() {
     state.gpuChosen = false;
     update(f => Object.assign(f, defaultFilters(), { gpu1Only: Boolean(state.status?.reserve_gpu0) }));
   });
+
+  // Asks for the front-door token in the page's dialog; null when it is dismissed.
+  function askToken(message) {
+    const dialog = $('token-dialog');
+    $('token-prompt').textContent = message;
+    $('token-input').value = '';
+    dialog.returnValue = '';
+    return new Promise(resolve => {
+      dialog.addEventListener('close', () => resolve(dialog.returnValue === 'ok' ? $('token-input').value.trim() || null : null),
+        { once: true });
+      dialog.showModal();
+    });
+  }
+
+  // One call to the front door with the saved token. A token is kept only once the door has accepted it, and a
+  // refused one is dropped and asked for again once.
+  async function callDoor(path, options = {}, refused = false) {
+    let token = localStorage.getItem(TOKEN_KEY);
+    if (!token) {
+      token = await askToken(refused ? 'The front door refused that token. Paste logs\\switchboard-token from the PC again.'
+        : 'Paste the front-door token (logs\\switchboard-token on the PC). It stays in this browser.');
+      if (!token) throw Object.assign(new Error('No token given.'), { cancelled: true });
+    }
+    const headers = { Authorization: 'Bearer ' + token };
+    if (options.body) headers['Content-Type'] = 'application/json';
+    let response;
+    try {
+      response = await fetch(doorUrl(location) + path, { ...options, headers });
+    } catch {
+      throw new Error('The front door at ' + doorUrl(location) + ' did not answer. Is it on in the tray?');
+    }
+    if (response.status === 401) {
+      localStorage.removeItem(TOKEN_KEY);
+      if (refused) throw new Error('The front door refused the token.');
+      return callDoor(path, options, true);
+    }
+    localStorage.setItem(TOKEN_KEY, token);   // any other answer, even an error, means the door took it
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.error?.message ?? 'The front door answered ' + response.status + '.');
+    return body;
+  }
+
+  // Asks the front door to start this entry, then follows its status until the load ends.
+  async function load(e) {
+    const key = loadKey(e);
+    state.loads[key] = { state: 'loading' };
+    render();
+    try {
+      await callDoor('/switchboard/load', { method: 'POST', body: JSON.stringify({ engine: e.engine, id: e.id }) });
+      while (state.loads[key].state === 'loading') {
+        await new Promise(resolve => setTimeout(resolve, LOAD_POLL_MS));
+        const result = (await callDoor('/switchboard/status')).loads?.[key];
+        if (!result) throw new Error('The front door lost track of this load. Did the tray restart?');
+        state.loads[key] = result;
+      }
+    } catch (err) {
+      if (err.cancelled) delete state.loads[key];
+      else state.loads[key] = { state: 'failed', error: err.message };
+    }
+    await poll();
+  }
+
+  $('forget-token').addEventListener('click', () => { localStorage.removeItem(TOKEN_KEY); render(); });
+  $('token-cancel').addEventListener('click', () => $('token-dialog').close('cancel'));
 
   async function poll() {
     try {

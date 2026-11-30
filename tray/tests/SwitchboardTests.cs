@@ -188,6 +188,45 @@ static class Tests
         return ((object[])root["data"]).Select(e => (string)((Dictionary<string, object>)e)["id"]).ToList();
     }
 
+    static HttpRequestMessage LoadPost(Rig rig, string json)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, rig.Url + "/switchboard/load")
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Add("Authorization", "Bearer " + Token);
+        return request;
+    }
+
+    static string Header(HttpResponseMessage response, string name)
+    {
+        IEnumerable<string> values;
+        return response.Headers.TryGetValues(name, out values) ? string.Join(",", values) : null;
+    }
+
+    // The state /switchboard/status reports for a "<engine>/<entry id>" load, or null before any.
+    static async Task<string> LoadState(Rig rig, string key)
+    {
+        string text = await (await rig.Http.SendAsync(rig.Get("/switchboard/status"))).Content.ReadAsStringAsync();
+        var root = (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(text);
+        var loads = root.ContainsKey("loads") ? root["loads"] as Dictionary<string, object> : null;
+        if (loads == null || !loads.ContainsKey(key)) return null;
+        return (string)((Dictionary<string, object>)loads[key])["state"];
+    }
+
+    // Polls the status for up to 5 s until the load is no longer "loading".
+    static async Task<string> WaitLoad(Rig rig, string key)
+    {
+        string state = null;
+        for (int i = 0; i < 50; i++)
+        {
+            state = await LoadState(rig, key);
+            if (state != "loading") return state;
+            await Task.Delay(100);
+        }
+        return state;
+    }
+
     static int Main()
     {
         MainAsync().GetAwaiter().GetResult();
@@ -451,6 +490,126 @@ static class Tests
             var failed = await rig.Http.SendAsync(rig.Post("x", false, "/switchboard/free"));
             string failedText = await failed.Content.ReadAsStringAsync();
             Check("a failed free is 503 with the reason", failed.StatusCode == HttpStatusCode.ServiceUnavailable && failedText.Contains("ninfer did not stop"), failedText);
+        });
+
+        await Run("loading a model for the model finder page", async rig =>
+        {
+            rig.Host.TargetList.Add(new SwitchTarget("strata", "model-c", rig.B.BaseUrl, null, "script-c"));
+            rig.Host.TargetList.Add(new SwitchTarget("ninfer", "ninfer/model-a", rig.B.BaseUrl, "model-a", "a-profile"));
+            var unauthorized = LoadPost(rig, "{\"engine\":\"strata\",\"id\":\"script-c\"}");
+            unauthorized.Headers.Remove("Authorization");
+            Check("a load without a token is 401 and starts nothing",
+                (await rig.Http.SendAsync(unauthorized)).StatusCode == HttpStatusCode.Unauthorized && rig.Host.EnsureLog.Count == 0);
+            foreach (string bad in new[] { "not json", "{\"engine\":\"strata\"}", "{\"id\":\"script-c\"}", "[1]" })
+                Check("a load body of " + bad + " is 400", (await rig.Http.SendAsync(LoadPost(rig, bad))).StatusCode == HttpStatusCode.BadRequest);
+            var unknown = await rig.Http.SendAsync(LoadPost(rig, "{\"engine\":\"strata\",\"id\":\"nope\"}"));
+            string unknownText = await unknown.Content.ReadAsStringAsync();
+            Check("an unknown pair is 404 naming it", unknown.StatusCode == HttpStatusCode.NotFound && unknownText.Contains("strata/nope"), unknownText);
+            Check("the model id is not the entry id: model-c is no Strata entry",
+                (await rig.Http.SendAsync(LoadPost(rig, "{\"engine\":\"strata\",\"id\":\"model-c\"}"))).StatusCode == HttpStatusCode.NotFound);
+            Check("none of that started an engine", rig.Host.EnsureLog.Count == 0);
+
+            var release = new TaskCompletionSource<string>();   // the switch ends when the test says so, not after a delay
+            rig.Host.Ensure = t => release.Task;
+            var accepted = await rig.Http.SendAsync(LoadPost(rig, "{\"engine\":\"strata\",\"id\":\"script-c\"}"));
+            string acceptedText = await accepted.Content.ReadAsStringAsync();
+            Check("a load is answered 202 loading while the switch is still running",
+                accepted.StatusCode == HttpStatusCode.Accepted && acceptedText.Contains("\"loading\""), accepted.StatusCode + " " + acceptedText);
+            var again = await rig.Http.SendAsync(LoadPost(rig, "{\"engine\":\"strata\",\"id\":\"script-c\"}"));
+            Check("a second load of the same pair is accepted too", again.StatusCode == HttpStatusCode.Accepted);
+            Check("busy while the switch runs", rig.Board.Busy);
+            Check("status shows it loading", await LoadState(rig, "strata/script-c") == "loading");
+            release.SetResult(null);
+            Check("then ready", await WaitLoad(rig, "strata/script-c") == "ready");
+            Check("the engine was started once, under its entry id's target", rig.Host.EnsureLog.SequenceEqual(new[] { "model-c" }), string.Join(",", rig.Host.EnsureLog));
+            Check("and nothing was sent to an engine", rig.A.Bodies.Count == 0 && rig.B.Bodies.Count == 0);
+            await Task.Delay(100);
+            Check("idle again once it is up", !rig.Board.Busy);
+
+            rig.Host.EnsureLog.Clear();
+            rig.Host.Ensure = t => Task.FromResult<string>(null);
+            await rig.Http.SendAsync(LoadPost(rig, "{\"engine\":\"ninfer\",\"id\":\"a-profile\"}"));
+            await WaitLoad(rig, "ninfer/a-profile");
+            await rig.Http.SendAsync(LoadPost(rig, "{\"engine\":\"router\",\"id\":\"model-a\"}"));
+            await WaitLoad(rig, "router/model-a");
+            Check("equal model ids reach their own engine's target", rig.Host.EnsureLog.SequenceEqual(new[] { "ninfer/model-a", "model-a" }), string.Join(",", rig.Host.EnsureLog));
+
+            rig.Host.Ensure = t => Task.FromResult("Strata did not start. See logs\\strata.log.");
+            await rig.Http.SendAsync(LoadPost(rig, "{\"engine\":\"strata\",\"id\":\"script-c\"}"));
+            Check("a failed load is failed", await WaitLoad(rig, "strata/script-c") == "failed");
+            string status = await (await rig.Http.SendAsync(rig.Get("/switchboard/status"))).Content.ReadAsStringAsync();
+            Check("with the host's reason, though no client is connected", status.Contains("Strata did not start"), status);
+            await Task.Delay(100);
+            Check("and the slot is released", !rig.Board.Busy);
+        });
+
+        // Share on the network or the front-door toggle replaces the Switchboard; a load the page is still following
+        // must survive that, or the page reports a load that worked as lost.
+        await Run("load records survive a rebind", async rig =>
+        {
+            rig.Host.TargetList.Add(new SwitchTarget("strata", "model-c", rig.B.BaseUrl, null, "script-c"));
+            await rig.Http.SendAsync(LoadPost(rig, "{\"engine\":\"strata\",\"id\":\"script-c\"}"));
+            Check("the load finishes", await WaitLoad(rig, "strata/script-c") == "ready");
+            var next = new Switchboard(rig.Host, Token, line => { });
+            next.CopyLoadsFrom(rig.Board);
+            string url = "http://127.0.0.1:" + FreePort();
+            next.Start(new[] { url + "/" });
+            try
+            {
+                var request = new HttpRequestMessage(HttpMethod.Get, url + "/switchboard/status");
+                request.Headers.Add("Authorization", "Bearer " + Token);
+                string status = await (await rig.Http.SendAsync(request)).Content.ReadAsStringAsync();
+                Check("the new front door still reports it", status.Contains("\"strata/script-c\"") && status.Contains("\"ready\""), status);
+            }
+            finally { next.Stop(); }
+        });
+
+        await Run("a load that is still running keeps the front door busy", async rig =>
+        {
+            var release = new TaskCompletionSource<string>();
+            rig.Host.Ensure = t => release.Task;
+            await rig.Http.SendAsync(LoadPost(rig, "{\"engine\":\"router\",\"id\":\"model-a\"}"));
+            Check("busy while loading", rig.Board.Busy);
+            release.SetResult("no VRAM");
+            Check("the load fails", await WaitLoad(rig, "router/model-a") == "failed");
+            Check("idle once the record says failed", !rig.Board.Busy);
+        });
+
+        await Run("the model finder page may call the front door, and no other origin", async rig =>
+        {
+            const string finder = "http://127.0.0.1:8407";
+            var preflight = new HttpRequestMessage(HttpMethod.Options, rig.Url + "/switchboard/load");
+            preflight.Headers.TryAddWithoutValidation("Origin", finder);
+            preflight.Headers.TryAddWithoutValidation("Access-Control-Request-Method", "POST");
+            preflight.Headers.TryAddWithoutValidation("Access-Control-Request-Headers", "authorization,content-type");
+            var allowed = await rig.Http.SendAsync(preflight);
+            Check("the finder's preflight needs no token and is 204", allowed.StatusCode == HttpStatusCode.NoContent, allowed.StatusCode.ToString());
+            Check("it echoes the origin", Header(allowed, "Access-Control-Allow-Origin") == finder);
+            Check("it allows the Authorization header", (Header(allowed, "Access-Control-Allow-Headers") ?? "").ToLowerInvariant().Contains("authorization"));
+            Check("it allows POST", (Header(allowed, "Access-Control-Allow-Methods") ?? "").Contains("POST"));
+
+            foreach (string origin in new[] { "http://127.0.0.1:9999", "http://evil.example:8407", "https://127.0.0.1:8407", "null" })
+            {
+                var other = new HttpRequestMessage(HttpMethod.Options, rig.Url + "/switchboard/load");
+                other.Headers.TryAddWithoutValidation("Origin", origin);
+                var refused = await rig.Http.SendAsync(other);
+                Check("a preflight from " + origin + " is 401 with no CORS headers",
+                    refused.StatusCode == HttpStatusCode.Unauthorized && Header(refused, "Access-Control-Allow-Origin") == null);
+                var withToken = rig.Get("/v1/models");
+                withToken.Headers.TryAddWithoutValidation("Origin", origin);
+                var reply = await rig.Http.SendAsync(withToken);
+                Check("a token request from " + origin + " gets no CORS headers", reply.StatusCode == HttpStatusCode.OK && Header(reply, "Access-Control-Allow-Origin") == null);
+            }
+
+            var fromFinder = rig.Get("/v1/models");
+            fromFinder.Headers.TryAddWithoutValidation("Origin", finder);
+            var answered = await rig.Http.SendAsync(fromFinder);
+            Check("a request from the finder carries the origin back", Header(answered, "Access-Control-Allow-Origin") == finder && Header(answered, "Vary") == "Origin");
+            Check("a request with no Origin carries no CORS header", Header(await rig.Http.SendAsync(rig.Get("/v1/models")), "Access-Control-Allow-Origin") == null);
+            var unauthorized = rig.Get("/v1/models", null);
+            unauthorized.Headers.TryAddWithoutValidation("Origin", finder);
+            var denied = await rig.Http.SendAsync(unauthorized);
+            Check("a 401 to the finder still carries the origin, so the page can read it", denied.StatusCode == HttpStatusCode.Unauthorized && Header(denied, "Access-Control-Allow-Origin") == finder);
         });
 
         // /switchboard/status reports strata.Model, so a stopped Strata must not keep the last size's id.

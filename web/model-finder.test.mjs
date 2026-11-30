@@ -232,3 +232,58 @@ test('model-catalog.json: every benchmark with a column says what it tests and w
     assert.ok(b.tests && b.higher, bench + ': tests and higher');
   }
 });
+
+// ---- Loading a model through the front door ----
+
+const { loadKey, loadBlocker, doorUrl } = finder;
+
+test('a load is keyed by engine and catalog id, the pair the front door reports it under', () => {
+  assert.equal(loadKey({ engine: 'strata', id: 'swift-iq3_s' }), 'strata/swift-iq3_s');
+  assert.equal(loadKey({ engine: 'router', id: 'qwen3.8-27b' }), 'router/qwen3.8-27b');
+});
+
+test('the front door is port 8409 on the host the page came from', () => {
+  assert.equal(doorUrl({ protocol: 'http:', hostname: '100.112.21.82' }), 'http://100.112.21.82:8409');
+  assert.equal(doorUrl({ protocol: 'http:', hostname: '[fd7a::1]' }), 'http://[fd7a::1]:8409');
+});
+
+test('Load is blocked while the front door is off, and not when the tray predates the field', () => {
+  const entry = { engine: 'router', id: 'x', gpus: 'gpu1' };
+  assert.match(loadBlocker(entry, { front_door: null }, '192.168.1.5'), /front door/i);
+  assert.equal(loadBlocker(entry, {}, '192.168.1.5'), null);
+  assert.equal(loadBlocker(entry, null, '192.168.1.5'), null);
+});
+
+test('a front door bound to this PC only is usable from this PC and blocked from another machine', () => {
+  const entry = { engine: 'router', id: 'x', gpus: 'gpu1' };
+  assert.match(loadBlocker(entry, { front_door: 'local' }, '192.168.1.5'), /share/i);
+  for (const host of ['localhost', '127.0.0.1', '[::1]']) assert.equal(loadBlocker(entry, { front_door: 'local' }, host), null, host);
+  assert.equal(loadBlocker(entry, { front_door: 'network' }, '192.168.1.5'), null);
+});
+
+test('with GPU 0 reserved, only a one-card entry can load', () => {
+  const status = { front_door: 'network', reserve_gpu0: true };
+  assert.match(loadBlocker({ engine: 'strata', id: 'x', gpus: 'both' }, status, 'pc'), /GPU 0/);
+  assert.equal(loadBlocker({ engine: 'router', id: 'y', gpus: 'gpu1' }, status, 'pc'), null);
+});
+
+test('an entry the tray has no target for is blocked, and a tray that does not list them blocks nothing', () => {
+  const orphan = { engine: 'strata', id: 'inkling-2-mini-sq-20-gpu1', gpus: 'gpu1' };
+  const listed = { front_door: 'network', loadable: ['strata/inkling-2-mini-sq-20', 'router/qwen3.8-27b'] };
+  assert.match(loadBlocker(orphan, listed, 'pc'), /menu/i);
+  assert.equal(loadBlocker({ engine: 'router', id: 'qwen3.8-27b', gpus: 'both' }, listed, 'pc'), null);
+  assert.equal(loadBlocker(orphan, { front_door: 'network' }, 'pc'), null);
+});
+
+test('with GPU 0 reserved no Strata size can load, whatever the entry says about its GPUs', () => {
+  const status = { front_door: 'network', reserve_gpu0: true };
+  assert.match(loadBlocker({ engine: 'strata', id: 'inkling-2-mini-sq-20-gpu1', gpus: 'gpu1' }, status, 'pc'), /GPU 0/);
+});
+
+test('the page-wide notice is about the front door only, so a tray that lists loadable entries does not trip it', () => {
+  const { doorBlocker } = finder;
+  assert.equal(doorBlocker({ front_door: 'network', loadable: ['router/x'], reserve_gpu0: true }, 'pc'), null);
+  assert.match(doorBlocker({ front_door: null }, 'pc'), /front door/i);
+  assert.match(doorBlocker({ front_door: 'local' }, '192.168.1.5'), /share/i);
+  assert.equal(doorBlocker(null, 'pc'), null);
+});

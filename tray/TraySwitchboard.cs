@@ -57,10 +57,12 @@ sealed partial class TrayApp : ISwitchHost
             return switchboardBound;
         }
         switchboardRebindPending = false;
+        Switchboard previous = switchboard;
         StopSwitchboard();
         if (!switchboardEnabled) return null;
         if (switchTargets == null) switchTargets = BuildSwitchTargets();
         var board = new Switchboard(this, ReadOrCreateSwitchboardToken(), WriteSwitchLog);
+        if (previous != null) board.CopyLoadsFrom(previous);   // a page may still be following a load
         string bound = RequestLoop.BindListener(board.Start, Switchboard.Prefixes, shareOnNetwork,
             "The front door (port " + Switchboard.Port + ")", Notify);
         if (bound == null) return null;
@@ -130,18 +132,19 @@ sealed partial class TrayApp : ISwitchHost
     List<SwitchTarget> BuildSwitchTargets()
     {
         var targets = new List<SwitchTarget>();
-        foreach (string id in presetOrder) AddSwitchTarget(targets, "router", id, RouterClient.BaseUrl);
-        foreach (StrataSize size in StrataSizes.Where(size => size.ModelId != null)) AddSwitchTarget(targets, "strata", size.ModelId, StrataClient.BaseUrl);
-        foreach (NinferModel model in NinferModels) AddSwitchTarget(targets, "ninfer", model.ModelId, NinferClient.BaseUrl);
+        foreach (string id in presetOrder) AddSwitchTarget(targets, "router", id, RouterClient.BaseUrl, id);
+        foreach (StrataSize size in StrataSizes.Where(size => size.ModelId != null)) AddSwitchTarget(targets, "strata", size.ModelId, StrataClient.BaseUrl, size.Script);
+        foreach (NinferModel model in NinferModels) AddSwitchTarget(targets, "ninfer", model.ModelId, NinferClient.BaseUrl, model.Script);
         return targets;
     }
 
     // Two engines can report the same id (ninfer's qwen3.8-27b is also a router preset). The later one is listed as
-    // "<engine>/<id>"; the switchboard rewrites the request's model back to the engine's own id.
-    static void AddSwitchTarget(List<SwitchTarget> targets, string engine, string id, string baseUrl)
+    // "<engine>/<id>"; the switchboard rewrites the request's model back to the engine's own id. entryId is the model
+    // finder catalog's id for the entry, which the Load button sends.
+    static void AddSwitchTarget(List<SwitchTarget> targets, string engine, string id, string baseUrl, string entryId)
     {
         string frontDoorId = targets.Any(t => t.ModelId == id) ? engine + "/" + id : id;
-        targets.Add(new SwitchTarget(engine, frontDoorId, baseUrl, id));
+        targets.Add(new SwitchTarget(engine, frontDoorId, baseUrl, id, entryId));
     }
 
     IList<SwitchTarget> ISwitchHost.Targets { get { return switchTargets; } }
@@ -188,6 +191,9 @@ sealed partial class TrayApp : ISwitchHost
             { "strata", new Dictionary<string, object> { { "state", strataState.ToString() }, { "model", strata.Model }, { "size", StrataRunningSize() } } },
             { "ninfer", new Dictionary<string, object> { { "state", ninferState.ToString() }, { "model", ninfer.Model } } },
             { "reserve_gpu0", reserveGpu0 },
+            { "front_door", switchboardBound },   // "network", "local" or null while the front door is off
+            // The "<engine>/<entry id>" pairs the Load button can start; null until the front door was first on.
+            { "loadable", switchTargets == null ? null : switchTargets.Select(t => t.Engine + "/" + t.EntryId).ToArray() },
         };
     }
 

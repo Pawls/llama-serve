@@ -19,13 +19,15 @@ sealed class SwitchTarget
     public readonly string ModelId;
     public readonly string BaseUrl;   // where the engine listens, e.g. http://127.0.0.1:8411
     public readonly string UpstreamId;   // the id the engine knows it by; differs from ModelId when two engines share a name
+    public readonly string EntryId;      // the model finder catalog's id: a preset id, or the -Model script of a Strata size or ninfer profile
 
-    public SwitchTarget(string engine, string modelId, string baseUrl, string upstreamId = null)
+    public SwitchTarget(string engine, string modelId, string baseUrl, string upstreamId = null, string entryId = null)
     {
         Engine = engine;
         ModelId = modelId;
         BaseUrl = baseUrl;
         UpstreamId = upstreamId ?? modelId;
+        EntryId = entryId ?? modelId;
     }
 
     // Requests with the same key share the engine; a different key waits for them to end. Every router preset
@@ -53,12 +55,13 @@ sealed class Switchboard
     // A streaming request whose switch or wait is still going after this long is answered with headers and keepalives.
     public TimeSpan StreamHeadersAfter = TimeSpan.FromSeconds(2);
 
-    // Whether a request is running or queued. The tray moves the listener only while this is false.
+    // Whether a request is running or queued, or a load is still being followed. The tray moves the listener only
+    // while this is false.
     public bool Busy
     {
         get
         {
-            lock (gate) return activeCount > 0 || waiting.Values.Any(count => count > 0);
+            lock (gate) return activeCount > 0 || waiting.Values.Any(count => count > 0) || loads.Values.Any(load => load.State == "loading");
         }
     }
 
@@ -69,6 +72,7 @@ sealed class Switchboard
     readonly SemaphoreSlim switchLock = new SemaphoreSlim(1, 1);
     readonly object gate = new object();
     readonly Dictionary<string, int> waiting = new Dictionary<string, int>();
+    readonly Dictionary<string, LoadRecord> loads = new Dictionary<string, LoadRecord>();   // by "<engine>/<entry id>"; under gate
     string activeKey;
     int activeCount;
     readonly RequestLoop loop;
@@ -144,10 +148,33 @@ sealed class Switchboard
 
     // ---- Requests ----
 
+    // The model finder page (ModelFinder.Port on the host the request names) calls this port from the browser, so it
+    // alone gets CORS headers. The token still decides who may do anything.
+    static bool IsFinderOrigin(string origin, string host)
+    {
+        Uri uri;
+        return Uri.TryCreate(origin, UriKind.Absolute, out uri) && uri.Scheme == Uri.UriSchemeHttp
+            && uri.Port == ModelFinder.Port && string.Equals(uri.Host, host, StringComparison.OrdinalIgnoreCase);
+    }
+
     async Task HandleAsync(HttpListenerContext context)
     {
         HttpListenerRequest request = context.Request;
         HttpListenerResponse response = context.Response;
+        string origin = request.Headers["Origin"];
+        if (origin != null && IsFinderOrigin(origin, request.Url.Host))
+        {
+            response.Headers["Access-Control-Allow-Origin"] = origin;
+            response.Headers["Vary"] = "Origin";
+            if (request.HttpMethod == "OPTIONS")   // a preflight carries no token
+            {
+                response.Headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type";
+                response.Headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS";
+                response.Headers["Access-Control-Max-Age"] = "600";
+                response.StatusCode = 204;
+                return;
+            }
+        }
         if (!TokenMatches(token, request.Headers["Authorization"], request.Headers["x-api-key"]))
         {
             await WriteErrorAsync(response, 401, "authentication_error",
@@ -165,8 +192,19 @@ sealed class Switchboard
         if (isGet && path == "/switchboard/status")
         {
             Dictionary<string, object> status = await host.StatusAsync();
-            lock (gate) { status["in_flight"] = activeCount; status["in_flight_model"] = activeKey; }
+            lock (gate)
+            {
+                status["in_flight"] = activeCount;
+                status["in_flight_model"] = activeKey;
+                status["loads"] = loads.ToDictionary(load => load.Key, load => (object)new Dictionary<string, object>
+                    { { "state", load.Value.State }, { "error", load.Value.Error } });
+            }
             await WriteJsonAsync(response, 200, status);
+            return;
+        }
+        if (request.HttpMethod == "POST" && path == "/switchboard/load")
+        {
+            await LoadAsync(request, response);
             return;
         }
         if (request.HttpMethod == "POST" && path == "/switchboard/free")
@@ -175,12 +213,8 @@ sealed class Switchboard
             return;
         }
 
-        byte[] body = await ReadBodyAsync(request);
-        if (body == null)
-        {
-            await WriteErrorAsync(response, 413, "invalid_request_error", "The request body is too large.");
-            return;
-        }
+        byte[] body = await ReadBodyAsync(request, response);
+        if (body == null) return;
         RequestInfo info = ReadRequest(body);
         SwitchTarget target;
         if (info.Model != null)
@@ -230,6 +264,71 @@ sealed class Switchboard
         finally { switchLock.Release(); }
     }
 
+    // Keeps the load outcomes the page may still be following when the tray replaces this Switchboard.
+    public void CopyLoadsFrom(Switchboard other)
+    {
+        Dictionary<string, LoadRecord> copy;
+        lock (other.gate) { copy = new Dictionary<string, LoadRecord>(other.loads); }
+        lock (gate)
+        {
+            foreach (KeyValuePair<string, LoadRecord> load in copy) loads[load.Key] = load.Value;
+        }
+    }
+
+    sealed class LoadRecord
+    {
+        public string State;   // "loading", "ready" or "failed"
+        public string Error;
+    }
+
+    // The model finder's Load button: starts the engine for one catalog entry without sending it a request. The
+    // switch runs in the background (it can take minutes), so the answer is 202 and the outcome is in
+    // /switchboard/status under "loads".
+    async Task LoadAsync(HttpListenerRequest request, HttpListenerResponse response)
+    {
+        byte[] body = await ReadBodyAsync(request, response);
+        if (body == null) return;
+        Dictionary<string, object> root = ReadRequest(body).Root;
+        string engine = root != null && root.ContainsKey("engine") ? root["engine"] as string : null;
+        string id = root != null && root.ContainsKey("id") ? root["id"] as string : null;
+        if (engine == null || id == null)
+        {
+            await WriteErrorAsync(response, 400, "invalid_request_error", "Send {\"engine\": ..., \"id\": ...}.");
+            return;
+        }
+        SwitchTarget target = host.Targets.FirstOrDefault(t => t.Engine == engine && t.EntryId == id);
+        string key = engine + "/" + id;
+        if (target == null)
+        {
+            await WriteErrorAsync(response, 404, "model_not_found", "The tray cannot load '" + key + "'.");
+            return;
+        }
+        bool start;
+        lock (gate)
+        {
+            start = !loads.ContainsKey(key) || loads[key].State != "loading";
+            if (start) loads[key] = new LoadRecord { State = "loading" };
+        }
+        if (start)
+        {
+            var ignored = RunLoadAsync(target, key);
+        }
+        await WriteJsonAsync(response, 202, new Dictionary<string, object> { { "state", "loading" } });
+    }
+
+    async Task RunLoadAsync(SwitchTarget target, string key)
+    {
+        string error;
+        try
+        {
+            error = await PrepareAsync(target);
+            if (error == null) Release();   // nothing is sent to the engine: the slot is only held while it switches
+        }
+        catch (Exception ex) { error = ex.Message; }
+        if (error != null) log("could not load " + key + ": " + error);
+        lock (gate) { loads[key] = new LoadRecord { State = error == null ? "ready" : "failed", Error = error }; }
+    }
+
     // The list every OpenAI client reads; it needs no engine to be running.
     Dictionary<string, object> ModelList()
     {
@@ -277,16 +376,21 @@ sealed class Switchboard
         return info;
     }
 
-    // Null when the body is over the limit.
-    static async Task<byte[]> ReadBodyAsync(HttpListenerRequest request)
+    // Null once it has answered 413 because the body is over the limit.
+    static async Task<byte[]> ReadBodyAsync(HttpListenerRequest request, HttpListenerResponse response)
     {
         if (!request.HasEntityBody) return new byte[0];
-        if (request.ContentLength64 > MaxBodyBytes) return null;
-        using (var buffer = new MemoryStream())
+        byte[] body = null;
+        if (request.ContentLength64 <= MaxBodyBytes)
         {
-            await request.InputStream.CopyToAsync(buffer);
-            return buffer.Length > MaxBodyBytes ? null : buffer.ToArray();
+            using (var buffer = new MemoryStream())
+            {
+                await request.InputStream.CopyToAsync(buffer);
+                if (buffer.Length <= MaxBodyBytes) body = buffer.ToArray();
+            }
         }
+        if (body == null) await WriteErrorAsync(response, 413, "invalid_request_error", "The request body is too large.");
+        return body;
     }
 
     // ---- Switching and forwarding ----

@@ -66,6 +66,15 @@
     border-radius: var(--radius); padding: 0.35rem 0.8rem; cursor: pointer;
   }
   button:hover { border-color: var(--accent); color: var(--accent); }
+  button:disabled { cursor: default; color: var(--faint); border-color: var(--line); }
+  button.load { padding: 0.05rem 0.65rem; font-size: 0.8rem; font-weight: 500; }
+  #forget-token { padding: 0.15rem 0.6rem; font-size: 0.8rem; color: var(--muted); }
+
+  dialog { color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.2rem 1.4rem; max-width: 28rem; }
+  dialog::backdrop { background: rgb(0 0 0 / 0.6); }
+  dialog p { margin: 0 0 0.8rem; }
+  dialog input { width: 100%; }
+  dialog menu { display: flex; justify-content: flex-end; gap: 0.6rem; margin: 1rem 0 0; padding: 0; }
 
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
   th {
@@ -126,6 +135,7 @@
 <header>
   <h1>Model finder</h1>
   <span id="count">loading…</span>
+  <button id="forget-token" type="button" hidden title="Ask for the front-door token again at the next Load">Forget token</button>
   <label class="sort">Sort by
     <select id="sort">
       <option value="speed">Speed on code</option>
@@ -188,6 +198,7 @@
   <section class="results">
     <p class="notice error" id="error" hidden></p>
     <p class="notice" id="offline" hidden>The tray is not answering, so the loaded model is not shown.</p>
+    <p class="notice" id="door" hidden></p>
     <p class="explain" id="explain" hidden><strong id="explain-name"></strong> <span id="explain-text"></span>
       Scores are each publisher's own, run on different setups: a few points apart is a tie.
       <a id="explain-about" target="_blank" rel="noopener" hidden>About this benchmark</a></p>
@@ -222,6 +233,16 @@
     </footer>
   </section>
 </main>
+<dialog id="token-dialog">
+  <form method="dialog">
+    <p id="token-prompt"></p>
+    <input id="token-input" type="password" autocomplete="off" aria-label="Front-door token">
+    <menu>
+      <button id="token-cancel" type="button">Cancel</button>
+      <button value="ok">Save</button>
+    </menu>
+  </form>
+</dialog>
 <script type="module" src="model-finder.js"></script>
 </body>
 </html>
