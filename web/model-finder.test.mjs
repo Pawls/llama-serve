@@ -266,3 +266,16 @@ test('with GPU 0 reserved, only a one-card entry can load', () => {
   assert.match(loadBlocker({ engine: 'strata', id: 'x', gpus: 'both' }, status, 'pc'), /GPU 0/);
   assert.equal(loadBlocker({ engine: 'router', id: 'y', gpus: 'gpu1' }, status, 'pc'), null);
 });
+
+test('an entry the tray has no target for is blocked, and a tray that does not list them blocks nothing', () => {
+  const orphan = { engine: 'strata', id: 'inkling-2-mini-sq-20-gpu1', gpus: 'gpu1' };
+  const listed = { front_door: 'network', loadable: ['strata/inkling-2-mini-sq-20', 'router/qwen3.8-27b'] };
+  assert.match(loadBlocker(orphan, listed, 'pc'), /menu/i);
+  assert.equal(loadBlocker({ engine: 'router', id: 'qwen3.8-27b', gpus: 'both' }, listed, 'pc'), null);
+  assert.equal(loadBlocker(orphan, { front_door: 'network' }, 'pc'), null);
+});
+
+test('with GPU 0 reserved no Strata size can load, whatever the entry says about its GPUs', () => {
+  const status = { front_door: 'network', reserve_gpu0: true };
+  assert.match(loadBlocker({ engine: 'strata', id: 'inkling-2-mini-sq-20-gpu1', gpus: 'gpu1' }, status, 'pc'), /GPU 0/);
+});

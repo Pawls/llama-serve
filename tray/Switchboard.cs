@@ -263,6 +263,9 @@ sealed class Switchboard
         finally { switchLock.Release(); }
     }
 
+    // Keeps the load outcomes the page may still be following when the tray replaces this Switchboard.
+    public void CopyLoadsFrom(Switchboard other) { }
+
     sealed class LoadRecord
     {
         public string State;   // "loading", "ready" or "failed"

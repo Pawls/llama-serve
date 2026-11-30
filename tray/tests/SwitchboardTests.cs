@@ -509,17 +509,17 @@ static class Tests
                 (await rig.Http.SendAsync(LoadPost(rig, "{\"engine\":\"strata\",\"id\":\"model-c\"}"))).StatusCode == HttpStatusCode.NotFound);
             Check("none of that started an engine", rig.Host.EnsureLog.Count == 0);
 
-            rig.Host.Ensure = async t => { await Task.Delay(400); return null; };
-            var clock = Stopwatch.StartNew();
+            var release = new TaskCompletionSource<string>();   // the switch ends when the test says so, not after a delay
+            rig.Host.Ensure = t => release.Task;
             var accepted = await rig.Http.SendAsync(LoadPost(rig, "{\"engine\":\"strata\",\"id\":\"script-c\"}"));
             string acceptedText = await accepted.Content.ReadAsStringAsync();
-            Check("a load is accepted at once as 202 loading",
-                accepted.StatusCode == HttpStatusCode.Accepted && acceptedText.Contains("\"loading\"") && clock.ElapsedMilliseconds < 300,
-                accepted.StatusCode + " " + clock.ElapsedMilliseconds + " ms " + acceptedText);
+            Check("a load is answered 202 loading while the switch is still running",
+                accepted.StatusCode == HttpStatusCode.Accepted && acceptedText.Contains("\"loading\""), accepted.StatusCode + " " + acceptedText);
             var again = await rig.Http.SendAsync(LoadPost(rig, "{\"engine\":\"strata\",\"id\":\"script-c\"}"));
             Check("a second load of the same pair is accepted too", again.StatusCode == HttpStatusCode.Accepted);
             Check("busy while the switch runs", rig.Board.Busy);
             Check("status shows it loading", await LoadState(rig, "strata/script-c") == "loading");
+            release.SetResult(null);
             Check("then ready", await WaitLoad(rig, "strata/script-c") == "ready");
             Check("the engine was started once, under its entry id's target", rig.Host.EnsureLog.SequenceEqual(new[] { "model-c" }), string.Join(",", rig.Host.EnsureLog));
             Check("and nothing was sent to an engine", rig.A.Bodies.Count == 0 && rig.B.Bodies.Count == 0);
@@ -541,6 +541,38 @@ static class Tests
             Check("with the host's reason, though no client is connected", status.Contains("Strata did not start"), status);
             await Task.Delay(100);
             Check("and the slot is released", !rig.Board.Busy);
+        });
+
+        // Share on the network or the front-door toggle replaces the Switchboard; a load the page is still following
+        // must survive that, or the page reports a load that worked as lost.
+        await Run("load records survive a rebind", async rig =>
+        {
+            rig.Host.TargetList.Add(new SwitchTarget("strata", "model-c", rig.B.BaseUrl, null, "script-c"));
+            await rig.Http.SendAsync(LoadPost(rig, "{\"engine\":\"strata\",\"id\":\"script-c\"}"));
+            Check("the load finishes", await WaitLoad(rig, "strata/script-c") == "ready");
+            var next = new Switchboard(rig.Host, Token, line => { });
+            next.CopyLoadsFrom(rig.Board);
+            string url = "http://127.0.0.1:" + FreePort();
+            next.Start(new[] { url + "/" });
+            try
+            {
+                var request = new HttpRequestMessage(HttpMethod.Get, url + "/switchboard/status");
+                request.Headers.Add("Authorization", "Bearer " + Token);
+                string status = await (await rig.Http.SendAsync(request)).Content.ReadAsStringAsync();
+                Check("the new front door still reports it", status.Contains("\"strata/script-c\"") && status.Contains("\"ready\""), status);
+            }
+            finally { next.Stop(); }
+        });
+
+        await Run("a load that is still running keeps the front door busy", async rig =>
+        {
+            var release = new TaskCompletionSource<string>();
+            rig.Host.Ensure = t => release.Task;
+            await rig.Http.SendAsync(LoadPost(rig, "{\"engine\":\"router\",\"id\":\"model-a\"}"));
+            Check("busy while loading", rig.Board.Busy);
+            release.SetResult("no VRAM");
+            Check("the load fails", await WaitLoad(rig, "router/model-a") == "failed");
+            Check("idle once the record says failed", !rig.Board.Busy);
         });
 
         await Run("the model finder page may call the front door, and no other origin", async rig =>
