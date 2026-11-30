@@ -257,8 +257,9 @@ Other moving parts:
   HF repo, 512K; **its newest revision needs a release after 2026-11-25.3**, do not re-download until one exists;
   the 2026-11-21 artifacts in `models\inkling2-iq4xs\` and `models\inkling2-q8kxl\` are kept for rollback). Only the routed experts
   split; the KV cache (MXFP8 since 2026-11-23.9, half of F16) stays whole on GPU 1, so GPU 1's free memory bounds the
-  context; RAM cannot extend it. Each profile answers only under its own
-  model id (`inkling-2-mini[-2gpu|-q8]`), and Pi, VS Code and Hermes list all three. Measured against llama.cpp
+  context; RAM cannot extend it. `inkling2-mini-text` (since 2026-11-30) is the one-GPU profile without `--vision`
+  (`Vision = $false` in the `$Inkling` table): 288K, prompts read ~13% slower (estimate, one run each). Each profile answers only under its own
+  model id (`inkling-2-mini[-text|-2gpu|-q8]`), and Pi, VS Code, Hermes and opencode list all four. Measured against llama.cpp
   b12613 the same day: about 2x the decode speed and 2.7x the prompt reads, and llama.cpp tops out at 64K on one card. Why it is not a router preset yet (llama.cpp
   #32752, #32718 and #32751 open; #32740 merged 2026-11-23), the 2026-11-23.9 numbers and the other engines checked
   (maya-inkling-mini, a vLLM 2x3090 image, Unsloth's runtime) are in

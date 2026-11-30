@@ -34,7 +34,7 @@ $fx = Build @{ Presets = (Join-Path $Fixtures 'presets.ini'); NinferScript = (Jo
 
 Check 'entry order: router, Strata, ninfer' ($fx.entries.id) @('vision-mtp', 'short-dflash', 'gpu1-always', 'half-gpu1',
     'not-in-json', 'budget-zero', 'off-unlimited', 'auto-thinking', 'big-gpu1', 'big', 'blind', 'inkling2-mini',
-    'inkling2-mini-q8', 'qwen38-27b')
+    'inkling2-mini-text', 'inkling2-mini-blind', 'inkling2-mini-q8', 'qwen38-27b')
 Check 'router: mmproj, mtp, reasoning on' (Pick $fx 'vision-mtp') ([ordered]@{ engine = 'router'; modelId = 'vision-mtp'
     context = 262144; vision = $true; gpus = 'both'; thinking = 'on'; drafter = 'mtp'; codeOnly = $false })
 Check 'router: dflash, reasoning off, codeOnly from the JSON' (Pick $fx 'short-dflash') ([ordered]@{ engine = 'router'
@@ -54,6 +54,10 @@ Check 'Strata: --vision off is no images' ((Pick $fx 'blind').vision) $false
 Check 'Strata: a config without run-*.bat is left out' (Pick $fx 'orphan') $null
 Check 'ninfer: one-GPU Inkling' (Pick $fx 'inkling2-mini') ([ordered]@{ engine = 'ninfer'; modelId = 'inkling-2-mini'
     context = 262144; vision = $true; gpus = 'gpu1'; thinking = 'on'; drafter = $null; codeOnly = $false })
+Check 'ninfer: Vision = $false is a text-only Inkling' (Pick $fx 'inkling2-mini-text') ([ordered]@{ engine = 'ninfer'
+    modelId = 'inkling-2-mini-text'; context = 294912; vision = $false; gpus = 'gpu1'; thinking = 'on'; drafter = $null; codeOnly = $false })
+Check 'ninfer: Vision before Gpus and a trailing comment still parse' ((Pick $fx 'inkling2-mini-blind') |
+    ForEach-Object { @($_.context, $_.vision, $_.gpus) }) @(131072, $false, 'gpu1')
 Check 'ninfer: two-GPU Inkling' ((Pick $fx 'inkling2-mini-q8').gpus) 'both'
 Check 'ninfer: Qwen3.8-27B, text, GPU 1, 188416' (Pick $fx 'qwen38-27b') ([ordered]@{ engine = 'ninfer'; modelId = 'qwen3.8-27b'
     context = 188416; vision = $false; gpus = 'gpu1'; thinking = 'on'; drafter = $null; codeOnly = $false })
@@ -81,12 +85,13 @@ finally { Remove-Item $noContextDir -Recurse -Force }
 
 Write-Host 'Real files'
 $real = Build @{}
-Check 'gemma4-31b: 65536 with images, both GPUs' ((Pick $real 'gemma4-31b') | ForEach-Object { @($_.context, $_.vision, $_.gpus) }) @(65536, $true, 'both')
+Check 'gemma4-31b: 262144 with images, both GPUs' ((Pick $real 'gemma4-31b') | ForEach-Object { @($_.context, $_.vision, $_.gpus) }) @(262144, $true, 'both')
 Check 'qwen3.8-27b-single: 131072, text, GPU 1' ((Pick $real 'qwen3.8-27b-single') | ForEach-Object { @($_.context, $_.vision, $_.gpus) }) @(131072, $false, 'gpu1')
 Check 'muse-glimmer-30b: always reasons, dflash, GPU 1' ((Pick $real 'muse-glimmer-30b') | ForEach-Object { @($_.thinking, $_.drafter, $_.gpus) }) @('always', 'dflash', 'gpu1')
 Check 'Strata swift-iq3_s: 262144 with images' ((Pick $real 'swift-iq3_s') | ForEach-Object { @($_.modelId, $_.context, $_.vision) }) @('swift-1.5-iq3_s', 262144, $true)
 Check 'Strata inkling-2-mini-sq-20: 368640 on both GPUs' ((Pick $real 'inkling-2-mini-sq-20') | ForEach-Object { @($_.context, $_.gpus) }) @(368640, 'both')
 Check 'ninfer inkling2-mini-2gpu: 786432 on both GPUs' ((Pick $real 'inkling2-mini-2gpu') | ForEach-Object { @($_.context, $_.gpus) }) @(786432, 'both')
+Check 'ninfer inkling2-mini-text: 294912, text, GPU 1' ((Pick $real 'inkling2-mini-text') | ForEach-Object { @($_.context, $_.vision, $_.gpus) }) @(294912, $false, 'gpu1')
 Check 'every real entry has a model-catalog.json row' (@($real.missing)) @()
 
 if ($script:Failures) { Write-Host "$script:Failures check(s) failed."; exit 1 }

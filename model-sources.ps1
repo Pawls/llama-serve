@@ -49,15 +49,17 @@ function Get-NinferProfiles([string]$ScriptPath) {
     $quants = @{}
     [regex]::Matches($text, '(?m)^\$(\w+)\s*=\s*''models\\[^\\]+\\Inkling-2-Mini-(UD-\w+?)-ninfer') |
         ForEach-Object { $quants[$_.Groups[1].Value] = $_.Groups[2].Value }
-    $rows = foreach ($m in [regex]::Matches($text, "(?m)^\s*'(inkling2-[\w-]+)'\s*=\s*@\{ File = \`$(\w+); Context = (\d+); Gpus = ('')?")) {
+    # Each row's keys are read from its body, in any order; start-ninfer.ps1 drops --vision only for Vision = $false.
+    $rows = foreach ($m in [regex]::Matches($text, "(?m)^\s*'(inkling2-[\w-]+)'\s*=\s*@\{([^}]*)\}")) {
+        $body = $m.Groups[2].Value
         [pscustomobject]@{
             Profile = $m.Groups[1].Value
             # The model id is the profile name with dashes, as start-ninfer.ps1 passes it.
             Id      = $m.Groups[1].Value -replace '^inkling2', 'inkling-2'
-            Context = [int]$m.Groups[3].Value
-            Gpu1    = $m.Groups[4].Success
-            Vision  = $true
-            Quant   = $quants[$m.Groups[2].Value]
+            Context = [int]([regex]::Match($body, 'Context\s*=\s*(\d+)').Groups[1].Value)
+            Gpu1    = $body -match "Gpus\s*=\s*''"
+            Vision  = $body -notmatch 'Vision\s*=\s*\$false'
+            Quant   = $quants[[regex]::Match($body, 'File\s*=\s*\$(\w+)').Groups[1].Value]
         }
     }
     if (-not $rows) { throw "No Inkling profiles found in $ScriptPath; its `$Inkling table changed shape." }
