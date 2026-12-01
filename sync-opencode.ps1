@@ -6,6 +6,7 @@
 # Sources: presets.ini (router: ctx-size, mmproj, reasoning, chat-template-kwargs), F:\AI\strata\terminal\strata-*.json
 # (Strata: model_name, --max-context) and the $Inkling table in start-ninfer.ps1 (ninfer: context, GPUs, file).
 # Run it after editing any of those. Strata's and ninfer's start-up scripts stay the owners of those values.
+# "default" in the effort picker sends no effort: each server pins what it answers then (README § opencode).
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [string]$Config = (Join-Path $HOME '.config\opencode\opencode.jsonc'),

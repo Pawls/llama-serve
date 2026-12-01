@@ -57,9 +57,11 @@ if ($Inkling.ContainsKey($Model)) {
     New-Item -ItemType Directory -Force (Split-Path $CacheFile), $LogDir | Out-Null
     if (-not (Test-Path $TokenFile)) { [guid]::NewGuid().ToString('N') | Set-Content -NoNewline $TokenFile }
     $Vision = if ($Spec.Vision -eq $false) { '' } else { '--vision' }
+    # --default-reasoning-effort: requests that name no effort think at high (the template's own default), so a
+    # client's "default" means high (README § opencode).
     $Command = "`"$Server`" `"$Artifact`" --model-id $($Model -replace '^inkling2', 'inkling-2')" +
         " --host 127.0.0.1 --port 8412 --max-context $($Spec.Context) $Vision --structured-output $($Spec.Gpus)" +
-        " --host-cache-mib 20480 --prefix-cache-file `"$CacheFile`" --admin-token $(Get-Content -Raw $TokenFile)"
+        " --default-reasoning-effort high --host-cache-mib 20480 --prefix-cache-file `"$CacheFile`" --admin-token $(Get-Content -Raw $TokenFile)"
 } else {
     $RunScript = Join-Path $NinferDir "$Build\run.bat"
     if (-not (Test-Path $RunScript)) { throw "$RunScript not found." }
