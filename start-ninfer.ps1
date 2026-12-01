@@ -15,7 +15,7 @@ $ErrorActionPreference = 'Stop'
 $NinferDir = 'F:\AI\ninfer-3090'
 $Build     = 'ninfer-rtx3090-windows-x64-0.18.0-rtx3090'
 # ninfer-all continues the ninfer-3090 line and is the only build with Inkling 2; its run.bat has no profile for it.
-$InklingBuild = 'ninfer-windows-x64-cuda12.9-sm70-75-80-86-89-5fe3107796c0'
+$InklingBuild = 'ninfer-windows-x64-cuda12.9-sm70-75-80-86-89-7c5553000779'
 # The 2026-11-24 artifacts carry the mainline DSpark drafter and incoai's DFlash2; the 2026-11-21 files stay beside them.
 $IQ4XS = 'models\inkling2-iq4xs-20261124\Inkling-2-Mini-UD-IQ4_XS-ninfer-v3.ninfer'
 $Q8KXL = 'models\inkling2-q8kxl-20261124\Inkling-2-Mini-UD-Q8_K_XL-ninfer-v3.ninfer'

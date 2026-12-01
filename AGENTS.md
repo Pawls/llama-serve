@@ -253,12 +253,14 @@ Other moving parts:
   (tested; `127.0.0.1` and `localhost` pass); per its release notes other Host names need `NINFER_ALLOWED_HOST`. Upstream
   status, known bugs and which build has which fix are in the README section.
 - **Inkling 2 Mini runs through ninfer-all** (iamwavecut/ninfer-all, which carries the ninfer-3090 line on) since
-  2026-11-21; release `2026-11-25.3` since 2026-11-25 (`$InklingBuild` in `start-ninfer.ps1`; `2026-11-23.9` and
-  `2026-11-21.4` stay beside it for rollback), artifact `F:\AI\ninfer-3090\models\inkling2-iq4xs-20261124\` (UD-IQ4_XS,
+  2026-11-21; release `2026-12-01.4` since 2026-12-01, **not yet started here** (`$InklingBuild` in
+  `start-ninfer.ps1`; `2026-11-25.3`, the last build that ran, `2026-11-23.9` and `2026-11-21.4` stay beside it for
+  rollback; README.md § ninfer-all 2026-12-01.4), artifact `F:\AI\ninfer-3090\models\inkling2-iq4xs-20261124\` (UD-IQ4_XS,
   16.05 GiB, carries the mainline DSpark and DFlash2 drafters; `--default-reasoning-effort high` since 2026-11-30), 256K context
   with vision and `--structured-output` on GPU 1 (23,040 MiB peak). Two-GPU profiles: `inkling2-mini-2gpu` (same file,
   768K, split 1,7) and `inkling2-mini-q8` (UD-Q8_K_XL in `models\inkling2-q8kxl-20261124\`, revision `8063174c` of the
-  HF repo, 512K; **its newest revision needs a release after 2026-11-25.3**, do not re-download until one exists;
+  HF repo, BF16 banks, 512K; its newest revision stores layers 20-23 as MXFP8, 19.1 GiB, which `2026-12-01.4` loads;
+  not downloaded;
   the 2026-11-21 artifacts in `models\inkling2-iq4xs\` and `models\inkling2-q8kxl\` are kept for rollback). Only the routed experts
   split; the KV cache (MXFP8 since 2026-11-23.9, half of F16) stays whole on GPU 1, so GPU 1's free memory bounds the
   context; RAM cannot extend it. `inkling2-mini-text` (since 2026-11-30) is the one-GPU profile without `--vision`
@@ -302,7 +304,12 @@ Other moving parts:
   listed under "Installed sizes" above and in the Swift and UD-Q4_K_XL bullets, and re-add any that dropped.
   Every config also carries a hand-added `"reasoning_effort": "high"` (2026-11-30; Strata rejects `xhigh`, serves `high`
   to Qwen as `xhigh`; README § opencode), so opencode's "default" effort is known; re-add it to a recreated config.
-- **Strata 0.2.22 (code v0.2.22, Qwen engine and Inkling engine 0.1.69) is installed since 2026-11-25**: `UPDATE.bat`
+- **Strata 0.2.23 (code v0.2.23, Qwen engine 0.1.70, Inkling engine 0.1.71) is installed since 2026-12-01, not yet
+  started**: same three steps as 0.2.22 below (configs and `run-*.bat` byte-identical, copies in
+  `F:\AI\strata-backup-pre-0.2.23`; 0.1.69 in `engine\.previous`). `UPDATE.bat` also fetched the Inkling DFlash 2
+  drafter. At the first Swift start read the `VRAM free with everything loaded` line and run `test-tool-calls.ps1`
+  against 8411 (README.md § Engine 0.1.70).
+- **Strata 0.2.22 (code v0.2.22, Qwen engine and Inkling engine 0.1.69) was installed 2026-11-25 to 2026-12-01**: `UPDATE.bat`
   for the code (configs and `run-*.bat` byte-identical; copies in `F:\AI\strata-backup-pre-0.2.22`), the
   `engine_from_feed` snippet above for the Qwen engine (0.1.66 is in `engine\.previous`), and the Inkling snippet below
   for `strata-inkling`. **Swift now starts LOW on the desktop card with the old `--vram-reserve-later-mib 1310`**
