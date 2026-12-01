@@ -253,12 +253,14 @@ Other moving parts:
   (tested; `127.0.0.1` and `localhost` pass); per its release notes other Host names need `NINFER_ALLOWED_HOST`. Upstream
   status, known bugs and which build has which fix are in the README section.
 - **Inkling 2 Mini runs through ninfer-all** (iamwavecut/ninfer-all, which carries the ninfer-3090 line on) since
-  2026-11-21; release `2026-11-25.3` since 2026-11-25 (`$InklingBuild` in `start-ninfer.ps1`; `2026-11-23.9` and
-  `2026-11-21.4` stay beside it for rollback), artifact `F:\AI\ninfer-3090\models\inkling2-iq4xs-20261124\` (UD-IQ4_XS,
+  2026-11-21; release `2026-12-01.4` since 2026-12-01 (`$InklingBuild` in `start-ninfer.ps1`; `inkling2-mini` tool
+  calls 3/3, code +4-5%; the two-GPU profiles not yet started on it; `2026-11-25.3`, `2026-11-23.9` and `2026-11-21.4`
+  stay beside it for rollback; README.md § ninfer-all 2026-12-01.4), artifact `F:\AI\ninfer-3090\models\inkling2-iq4xs-20261124\` (UD-IQ4_XS,
   16.05 GiB, carries the mainline DSpark and DFlash2 drafters; `--default-reasoning-effort high` since 2026-11-30), 256K context
   with vision and `--structured-output` on GPU 1 (23,040 MiB peak). Two-GPU profiles: `inkling2-mini-2gpu` (same file,
   768K, split 1,7) and `inkling2-mini-q8` (UD-Q8_K_XL in `models\inkling2-q8kxl-20261124\`, revision `8063174c` of the
-  HF repo, 512K; **its newest revision needs a release after 2026-11-25.3**, do not re-download until one exists;
+  HF repo, BF16 banks, 512K; its newest revision stores layers 20-23 as MXFP8, 19.1 GiB, which `2026-12-01.4` loads;
+  not downloaded;
   the 2026-11-21 artifacts in `models\inkling2-iq4xs\` and `models\inkling2-q8kxl\` are kept for rollback). Only the routed experts
   split; the KV cache (MXFP8 since 2026-11-23.9, half of F16) stays whole on GPU 1, so GPU 1's free memory bounds the
   context; RAM cannot extend it. `inkling2-mini-text` (since 2026-11-30) is the one-GPU profile without `--vision`
@@ -302,7 +304,16 @@ Other moving parts:
   listed under "Installed sizes" above and in the Swift and UD-Q4_K_XL bullets, and re-add any that dropped.
   Every config also carries a hand-added `"reasoning_effort": "high"` (2026-11-30; Strata rejects `xhigh`, serves `high`
   to Qwen as `xhigh`; README § opencode), so opencode's "default" effort is known; re-add it to a recreated config.
-- **Strata 0.2.22 (code v0.2.22, Qwen engine and Inkling engine 0.1.69) is installed since 2026-11-25**: `UPDATE.bat`
+- **Strata 0.2.23 (code v0.2.23, Qwen engine 0.1.70, Inkling engine 0.1.71) is installed since 2026-12-01**: same
+  three steps as 0.2.22 below (configs and `run-*.bat` byte-identical after `UPDATE.bat`, copies in
+  `F:\AI\strata-backup-pre-0.2.23`; 0.1.69 in `engine\.previous`). Swift on it: no LOW (1,504 / 1,956 MiB free), RAM
+  copy pinned, tool calls 3/3, code level with 0.1.69. **Swift slows 20-30% when another program loads the CPU**
+  (a pytest run elsewhere did it); check the CPU before a Swift bench. Both Inkling configs run the SQ-20 v2 file
+  (`Inkling-2-Mini-SQv2-20.strata` and `Inkling-2-Mini-Vision-v2.strata`, same weights, 16 KiB layout; the v1 files
+  stay beside them). 0.2.23 reads the old `"drafting": "dspark"` as DFlash 2, which on GPU 1 alone costs ~15k
+  tokens of VRAM context (14.7 tok/s at 50k); the GPU 1 config therefore sets `"env": {"STRATA_INK_DRAFTER":
+  "dspark"}`. README.md § Engine 0.1.70 has the table.
+- **Strata 0.2.22 (code v0.2.22, Qwen engine and Inkling engine 0.1.69) was installed 2026-11-25 to 2026-12-01**: `UPDATE.bat`
   for the code (configs and `run-*.bat` byte-identical; copies in `F:\AI\strata-backup-pre-0.2.22`), the
   `engine_from_feed` snippet above for the Qwen engine (0.1.66 is in `engine\.previous`), and the Inkling snippet below
   for `strata-inkling`. **Swift now starts LOW on the desktop card with the old `--vram-reserve-later-mib 1310`**
@@ -329,8 +340,8 @@ Other moving parts:
   tokens in VRAM and decode fell from 48 to 2.7 tok/s at 108k (the rest streamed from host RAM over the x4 link);
   Paul's rule is no config under 262k. Needle prompts of 299,538, 330,384 and 355,260 tokens were found, peak
   20.7 GiB on GPU 1 (README.md § Inkling 2 Mini on Strata, "Context ceiling on the split"). Between 2026-11-24
-  morning and afternoon it ran on **GPU 1 alone** (`"gpu": 1`). The DSpark drafter does nothing on the split
-  (`draft_n` 0) and works on one GPU: one greedy code sample decoded 58 tok/s split against 104-107 on GPU 1 (not a
+  morning and afternoon it ran on **GPU 1 alone** (`"gpu": 1`). No drafter runs on the split (`draft_n` 0; the
+  split's engine path loads none, DFlash 2 forced included, checked on 0.1.71) and DSpark works on one GPU: one greedy code sample decoded 58 tok/s split against 104-107 on GPU 1 (not a
   bench; 22.6 GiB used there, ~0.9 GiB free, 205k tokens of KV in host RAM). Re-benched 2026-11-26 on engine 0.1.69
   (README.md § Re-bench on engine 0.1.69): split 56.5 / 48.2 net tok/s on code at 2k / 51k, GPU 1 alone 85 / 59.6; the
   split stays installed. The GPU 1 config sits beside it as `strata-inkling-2-mini-sq-20-gpu1.json`.

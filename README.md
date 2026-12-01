@@ -504,6 +504,34 @@ Essay decode is unchanged. **Code decode is 12-15% lower at 52k and 128k** than 
 
 Logs: `logs\bench-depth-20261125-1630.txt` (Swift), `logs\bench-depth-20261125-1658.txt` (Inkling), `logs\tool-calls-20261125-*.json`.
 
+### Engine 0.1.70 (Strata 0.2.23, measured 2026-12-01)
+
+`UPDATE.bat` took the clone from v0.2.22 to v0.2.23 (`8db8753d5`); every `strata-*.json` and `run-*.bat` came through byte-identical (copies and checksums in `F:\AI\strata-backup-pre-0.2.23`). It also downloaded the DFlash 2 drafter (`dflash2.safetensors`, 552 MB) for the Inkling SQ-20 install. The Qwen engine went 0.1.69 -> 0.1.70 by the `engine_from_feed` snippet (0.1.69 in `terminal\engine\.previous`), the Inkling engine 0.1.69 -> 0.1.71 by `shape_engine.ensure("inkling2", ...)`, which test-started it. What the release notes change for this PC:
+
+- **Qwen engine 0.1.70** is mainly a rebuild for a Windows crash at start with GGUF models (#7131, #7155, #7206), which this PC never hit. Also on by default: 4-row CPU expert kernels when two or more tokens share an expert (`STRATA_DOT_X4=0` restores 0.2.22). Opt-in: `--turbo` / `--turbo-max`, which skip the weakest expert picks in late layers (lossy: tool calls 22/26 against 23/26 on an RTX 4090).
+- **Inkling engine 0.1.71:** many-user throughput, IQ3_S prompt reads about 2x, and DFlash 2 replacing DSpark as the default drafter. Measured below.
+- **New SQ-20 "v2" file** (`Inkling-2-Mini-SQv2-20.strata`, 19.37 GB, with `Inkling-2-Mini-Vision-v2.strata`): the same lossless weights in a re-laid file whose sections are 16 KiB-aligned (header table at `0x20` with a `tile_layout_id`; `tools\squant\strata_format.py`). Upstream offers only this file from 0.2.23 on and keeps the old one running. Installed 2026-12-01 (SHA-256 of both matched the pin in `strata_control\inkling_family.py`); both Inkling configs point at it, the old files stay beside it.
+
+**Swift on 0.1.70.** No LOW line (1,504 and 1,956 MiB free with everything loaded on the two cards, reserve 3092), RAM copy page-locked (23.08 GiB in 12 s), tool calls 3/3. `bench-depth.ps1 -Runs 3`, one run, CPU idle, net tok/s: code 120 / 119 / 108 and essay 87 / 89 / 76 at 2k / 52k / 128k, against 126 / 117 / 110 and 94 / 92 / 90 on 0.1.69 (one run each, so an estimate: code level, essay lower at 128k). **A run the same afternoon while another session ran a pytest suite (CPU at ~40%) gave 94 / 77 / 84 on code**: Swift's CPU workers make it sensitive to other CPU load, so check the CPU before trusting a Swift number. Logs: `logs\bench-depth-20261201-1528.txt` (quiet), `-1417.txt` (loaded).
+
+**Inkling SQ-20 on 0.1.71: drafters and the v2 file.** `bench-depth.ps1 -Depth 2000,51000 -Runs 3` (the 51k cell came out at 49,981 tokens), thinking off, temperature 1.0, one run per arm unless noted, net tok/s:
+
+| Config, file, drafter | Code 2k / 50k | Essay 2k / 50k | KV tokens in VRAM (rest in host RAM) |
+|---|---|---|---|
+| GPU 1 alone, v1, DFlash 2 (the new default) | 73.5 / **14.7** | 68.4 / **14.9** | 41,728 |
+| GPU 1 alone, v1, no drafter | 71.8 / 59.9 | 71.8 / 60.0 | 51,200 |
+| GPU 1 alone, v1, DSpark (`STRATA_INK_DRAFTER=dspark`) | 84.3 / 58.9 | 66.2 / 52.8 | 56,064 |
+| GPU 1 alone, **v2, DSpark** (installed) | **93.3 / 60.6** | 65.7 / 51.3 | 55,552 |
+| GPU 1 alone, v1, DSpark, engine 0.1.69 (2026-11-26) | 85.0 / 59.6 | 66.5 / 53.5 | 56,320 |
+| Split, v1, two rounds | 52.4, 48.5 / 47.0 | 52.2, 53.9 / 46.9 | all 368,640 |
+| Split, **v2**, two rounds (installed) | 50.6, 54.6 / 45.5, 46.1 | 50.9, 54.8 / 32.4, 46.9 | all 368,640 |
+
+- **No drafter runs on the two-GPU split.** The split's engine path loads none: no `[InkDFlash2]` line, `draft_n` 0, also with `STRATA_INK_DFLASH2_FORCE=1` (tried, not kept), although 12.8 GiB of VRAM is free. The release note's rule (no drafter when part of the model sits in RAM) is not the reason here; the split simply has no drafting.
+- **DFlash 2 loses on this PC.** On GPU 1 alone it takes 432 MiB, which shrinks the VRAM part of the context from ~56k to 41,728 tokens, so a 50k prompt already reads its cache over PCIe: 14.7 tok/s. At 2k it is about level with no drafter (+2% code, -5% essay) and 13% behind DSpark on code. 0.2.23 maps the old `"drafting": "dspark"` to DFlash 2, so the GPU 1 config now sets `"env": {"STRATA_INK_DRAFTER": "dspark"}`, which selects DSpark (its weights are inside both the v1 and v2 files).
+- **DSpark helps only code at 2k** (+17% over no drafter); on the essay and at 50k no drafter is level or faster, as its acceptance is 0.21-0.24 on prose.
+- **v2 against v1:** the split is the same within its spread (the 32.4 essay cell is one run, not repeated in the second round). On GPU 1 v2 read 93.3 on code at 2k against 84-85 for v1 in three sessions (one run, acceptance 0.45 against 0.40, so likely sampling luck); 50k equal. Tool calls 3/3 on both configs with v2.
+- Other sessions' CPU jobs ran during the first split and GPU 1 runs; Inkling holds every expert on the GPU, so it is less sensitive than Swift. Logs: `logs\bench-depth-20261201-14{29,32,35,46,52,57}.txt`, `-1504.txt`, `-1512.txt`, `-1520.txt`.
+
 ### Swift 1.5 IQ3_S against Unsloth 3.1 UD-IQ3_XXS (measured 2026-11-13)
 
 Swift 1.5 GSQ-RCO IQ3_S (84 GB, the default) against Unsloth's Dynamic 3.1 UD-IQ3_XXS (83.6 GB, installed 2026-11-05, first started for this test, deleted 2026-11-16), the same size. Engine 0.1.59, both GPUs, 262k context, images on, `--resident-experts`, conversation cache off, memory saver off, Firefox open (see the LOW bullet below). Three rounds, the arm order swapped each round, a Strata restart before every arm, then a short warm-up reply and 30 s of settle. Each arm per round ran `test-tool-calls.ps1` (3 runs), `bench-depth.ps1` and `bench-thinking.ps1 -Arms off -Effort xhigh` (20 HumanEval and 30 MATH tasks, 32,768-token cap).
@@ -640,7 +668,7 @@ Contexts and speeds of the image profiles are those of ninfer-all 2026-11-23.9 (
 
 What runs:
 
-- **Engine:** [iamwavecut/ninfer-all](https://github.com/iamwavecut/ninfer-all) release `2026-11-25.3` (commit `5fe3107`) since 2026-11-25, the Windows CUDA 12.9 package (archive SHA-256 matched), unpacked into `F:\AI\ninfer-3090\ninfer-windows-x64-cuda12.9-sm70-75-80-86-89-5fe3107796c0`. Release `2026-11-23.9` (`5fdefb3`, folder `...-5fdefb3764c9`, all 73 inner checksums matched) and `2026-11-21.4` (`bd8195f`), measured below, stay beside it for rollback (`$InklingBuild` in `start-ninfer.ps1`; the 2026-11-21 artifacts go with them). ninfer-all continues the ninfer-3090 line and also serves Qwen3.8-27B, but `start-ninfer.ps1` keeps Qwen on v0.18.0 (not re-measured on ninfer-all). The release notes of both say their CI does not run inference on a GPU; both run here. For 2026-11-21.4, both archive parts also matched.
+- **Engine:** [iamwavecut/ninfer-all](https://github.com/iamwavecut/ninfer-all) release `2026-12-01.4` (commit `7c55530`) since 2026-12-01, the Windows CUDA 12.9 package (archive SHA-256 matched), unpacked into `F:\AI\ninfer-3090\ninfer-windows-x64-cuda12.9-sm70-75-80-86-89-7c5553000779` ([below](#ninfer-all-2026-12-014-measured-2026-12-01)). Release `2026-11-25.3` (`5fe3107`, folder `...-5fe3107796c0`) is the previous one. Release `2026-11-23.9` (`5fdefb3`, folder `...-5fdefb3764c9`, all 73 inner checksums matched) and `2026-11-21.4` (`bd8195f`), measured below, stay beside it for rollback (`$InklingBuild` in `start-ninfer.ps1`; the 2026-11-21 artifacts go with them). ninfer-all continues the ninfer-3090 line and also serves Qwen3.8-27B, but `start-ninfer.ps1` keeps Qwen on v0.18.0 (not re-measured on ninfer-all). The release notes of both say their CI does not run inference on a GPU; both run here. For 2026-11-21.4, both archive parts also matched.
 - **Weights:** `F:\AI\ninfer-3090\models\inkling2-iq4xs-20261124\Inkling-2-Mini-UD-IQ4_XS-ninfer-v3.ninfer` (16.05 GiB, SHA-256 `2edfaa11…`; the 2026-11-21 file in `models\inkling2-iq4xs\` was 15.4 GiB, `a4a1bbfb…`), from [WaveCut/Inkling-2-Mini-UD-IQ4_XS-NInfer-v3](https://huggingface.co/WaveCut/Inkling-2-Mini-UD-IQ4_XS-NInfer-v3): Unsloth's UD-IQ4_XS GGUF blocks unchanged, plus the vision tower and the DSpark drafter.
 - **Flags** (`start-ninfer.ps1`): `--max-context 262144 --vision --structured-output`. With them, the start log says `free 536.0 MiB` and GPU 1 holds 23.0 GiB, also with a 259k-token prompt (2026-11-23.9; on 2026-11-25.3 the start log says `free 538.0 MiB` and the bench peaked at 23,040 MiB). The KV cache is MXFP8 (16.5 KiB per token; on 2026-11-21.4 it was F16 only, 32 KiB, and this profile held 128K). DSpark drafting is on by default for one request at a time. `--structured-output` makes `response_format` JSON work; without it the request gets HTTP 400.
 - **Checks:** tool calls 5/5, plus 3/3 and 2/2 on later starts (`test-tool-calls.ps1 -BaseUrl http://127.0.0.1:8412 -Model inkling-2-mini`); JSON mode parses; a red test image is named red; a code hidden in 7k-, 44k- and 122k-token prompts was found each time (the 122k prompt took 218 s).
@@ -812,6 +840,17 @@ All three profiles start through `start-ninfer.ps1` and pass `test-tool-calls.ps
 | UD-Q8_K_XL, 512K, 2026-11-23.9 | 21.8 / 15.6 GiB (as measured then) | 75 / 65 | 59 / 52 |
 
 So no clear speed change on this PC: the one-GPU profile is +4% on code at 2k and equal elsewhere, and the Q8 profile is +7% on code at 2k (75 to 80), all inside one round's noise; Q8's essay is equal (59) and its 51k cells were not run. The reason to update is the artifact and drafter layout, DFlash2 as an option, and staying on a build upstream still fixes. The 768K profile was started and tool-checked, not benched. Logs: `logs\bench-depth-20261125-1644.txt` (one GPU), `-1651.txt` (Q8), `logs\ink-new-start.out`.
+
+### ninfer-all 2026-12-01.4 (measured 2026-12-01)
+
+`inkling2-mini` starts on it with `free 560.0 MiB` (538 on 2026-11-25.3) and passes `test-tool-calls.ps1` 3/3. `bench-depth.ps1 -Depth 2000,52000 -Runs 3`, one round, net tok/s: code 124.8 / 98.5, essay 105.1 / 91.0 at 2k / 51k, against 119 / 94 and 105 / 89 on 2026-11-25.3 (+4-5% on code, an estimate; `logs\bench-depth-20261201-1400.txt`). The old `.pfx` cache did not restore, as expected. The two-GPU profiles were not started. The release notes again carry no changelog; this comes from the 340 commits between `5fe3107` and `7c55530`, the repository's What's New and [docs/inkling2.md](https://github.com/iamwavecut/ninfer-all/blob/7c5553000779eec3f0a3f79f3cb7c6a1b9b98453/docs/inkling2.md). Upstream figures, not this PC's. For Inkling on this PC:
+
+- **Tool calls:** a call the model closed without its trailing JSON delimiters is now repaired instead of failing (`22ace19`, `4d24e93`).
+- **Prompt reads:** Inkling prefill is faster (shared prompt passes, the MoE row sums formed once per chunk, FP32 products in k-split tiles instead of cuBLAS, cheaper controller products); upstream measured 1.7% on an A40 for one of these.
+- **UD-Q8_K_XL with MXFP8 banks now loads.** The Q8 repository's newest revision stores layers 20-23's experts as MXFP8: 19.1 GiB against the installed 22.7 GiB with BF16 banks, the same products bit for bit, and slightly faster (81.7 against 79.7 tok/s on an RTX 3090). It would free ~3.6 GiB across the two cards for the `inkling2-mini-q8` profile; not downloaded.
+- **New options, none enabled:** `--loop-cd-omega` (LoopCD-Hidden, a reasoning steer the release did not train with; changes the output), `--loop-kv last-full` (halves the context cache for +0.85% NLL, so GPU 1 alone could hold far more than 256K), a KV host tier, and up to 64 requests at once.
+- **WDDM and pinning:** a refused pin now leaves room for later pins; host and disk experts decode without CUDA graphs under WDDM unless `--cuda-graph` (no profile here uses host experts).
+- **Rollback:** `2026-11-25.3` stays in `F:\AI\ninfer-3090`; put its folder back in `$InklingBuild`. Expect the `.pfx` cache files not to restore across builds, as on the last update.
 
 **Other Inkling engines (checked 2026-11-23), none adopted:**
 
