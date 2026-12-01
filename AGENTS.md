@@ -255,7 +255,7 @@ Other moving parts:
 - **Inkling 2 Mini runs through ninfer-all** (iamwavecut/ninfer-all, which carries the ninfer-3090 line on) since
   2026-11-21; release `2026-11-25.3` since 2026-11-25 (`$InklingBuild` in `start-ninfer.ps1`; `2026-11-23.9` and
   `2026-11-21.4` stay beside it for rollback), artifact `F:\AI\ninfer-3090\models\inkling2-iq4xs-20261124\` (UD-IQ4_XS,
-  16.05 GiB, carries the mainline DSpark and DFlash2 drafters), 256K context
+  16.05 GiB, carries the mainline DSpark and DFlash2 drafters; `--default-reasoning-effort high` since 2026-11-30), 256K context
   with vision and `--structured-output` on GPU 1 (23,040 MiB peak). Two-GPU profiles: `inkling2-mini-2gpu` (same file,
   768K, split 1,7) and `inkling2-mini-q8` (UD-Q8_K_XL in `models\inkling2-q8kxl-20261124\`, revision `8063174c` of the
   HF repo, 512K; **its newest revision needs a release after 2026-11-25.3**, do not re-download until one exists;
@@ -300,6 +300,8 @@ Other moving parts:
   (`idle_unload_s`, `before_load`, `sampling`) and carries hand-added `args` into `user_args` (`SETUP_KEYS`,
   `carry_user_args`); read in the code, not yet run here. After a setup run, check those keys and the `args` flags
   listed under "Installed sizes" above and in the Swift and UD-Q4_K_XL bullets, and re-add any that dropped.
+  Every config also carries a hand-added `"reasoning_effort": "high"` (2026-11-30; Strata rejects `xhigh`, serves `high`
+  to Qwen as `xhigh`; README § opencode), so opencode's "default" effort is known; re-add it to a recreated config.
 - **Strata 0.2.22 (code v0.2.22, Qwen engine and Inkling engine 0.1.69) is installed since 2026-11-25**: `UPDATE.bat`
   for the code (configs and `run-*.bat` byte-identical; copies in `F:\AI\strata-backup-pre-0.2.22`), the
   `engine_from_feed` snippet above for the Qwen engine (0.1.66 is in `engine\.previous`), and the Inkling snippet below

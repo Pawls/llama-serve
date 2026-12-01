@@ -136,11 +136,15 @@ What it does with a request, and what it will not do:
   door must be ticked in the tray. Add `--archived` to `opencode run` for scripted runs.
 - **What "default" means in opencode's effort picker.** Picking no variant sends no effort, so the server's own default
   applies. Each is pinned since 2026-11-30: router Qwen3.8 presets `xhigh` (`chat-template-kwargs` in `presets.ini`),
-  Strata Qwen sizes and Strata Inkling `high` (its config accepts only none, low, medium, high: `xhigh` made Strata exit at start) (`"reasoning_effort"` in each `strata-*.json`), ninfer Inkling `high`
-  (`--default-reasoning-effort` in `start-ninfer.ps1`; Inkling's own template defaults to 0.9 = high, while Strata's server
-  would otherwise pick `low`). Checked 2026-11-30: with no effort, Strata Inkling's reply was identical to `high`'s
-  (3,220 reasoning characters, 1,442 tokens; `low` gave 671 / 532); on ninfer (`inkling2-mini-2gpu`, three rounds, one
-  sample each) the default tracked `high`, not `low`, but the samples are noisy.
+  every Strata config `high` (`"reasoning_effort"` in each `strata-*.json`; Strata accepts only none, low, medium and
+  high there, and `xhigh` made it exit at start; it serves `high` to the Qwen sizes as `xhigh`, so they match the
+  router), ninfer Inkling `high` (`--default-reasoning-effort` in `start-ninfer.ps1`; Inkling's own template defaults
+  to 0.9 = high, while Strata's server would otherwise pick `low`). Checked 2026-11-30, spot checks and not a bench:
+  with no effort, Strata Inkling's reply (`strata-inkling-2-mini-sq-20.json`, engine 0.1.69, one sample per arm) was
+  identical to `high`'s (3,220 reasoning characters, 1,442 tokens; `low` gave 671 / 532); on ninfer
+  (`inkling2-mini-2gpu`, three rounds, one sample per arm each) the default tracked `high`, not `low`. Chat settings
+  saved in Strata's web app replace the config's value for every client (`strata-<size>.shared-settings.json` beside
+  the config; delete it to undo).
 
 Tests: `.\test-switchboard.ps1` runs the proxy against fake engines on loopback ports (no GPU use).
 
@@ -706,7 +710,7 @@ Strata 0.2.20 added Inkling 2 Mini with its own engine (`strata-inkling`) and pa
 - Checks (S1): tool calls 3/3, a red picture named red, JSON mode parses, thinking `high` / `none` / default `low` as asked; a `reasoning_budget_tokens` budget is ignored, so only `max_tokens` caps a long think.
 - Logs: `logs\ink-s2-{strata,ninfer}-r{1,2}.console.txt`, `logs\bench-depth-20261124-{0137,0152,0156,0211}.txt` (the rounds), `-0225.txt` (GPU 1), `-0344.txt` (`--kv-offload on`), `logs\ink-s2-enginebench.txt`, `logs\ink-s2-needle-strata.txt`, `logs\ink-s2-think-{strata,ninfer}.txt`, engine log `F:\AI\strata\terminal\strata-inkling-2-mini-sq-20.log`.
 
-**Thinking.** Strata 0.2.20's server forces `reasoning_effort: "none"` and throws the model's thinking away (`terminal\serve\inkling_dialect.py`, upstream commit `5d84abe07`, issue Niko1221/Strata#6612). The model thinks anyway, so replies come back empty or wrong. Until 2026-11-24 `strata_overrides/inkling_thinking.py` patched that module in memory. **Strata 0.2.21's server fixes it** (`serve/inkling_dialect.py` passes a request's effort to the template, defaults to `low`, honors `STRATA_INKLING_EFFORT`, and returns the thinking as `reasoning_content`; it also has default thinking budgets per level), so the override and its hook in `start-strata.ps1` were deleted (see git history for the code).
+**Thinking.** Strata 0.2.20's server forces `reasoning_effort: "none"` and throws the model's thinking away (`terminal\serve\inkling_dialect.py`, upstream commit `5d84abe07`, issue Niko1221/Strata#6612). The model thinks anyway, so replies come back empty or wrong. Until 2026-11-24 `strata_overrides/inkling_thinking.py` patched that module in memory. **Strata 0.2.21's server fixes it** (`serve/inkling_dialect.py` passes a request's effort to the template, defaults to `low` (the installed configs set `"reasoning_effort": "high"` since 2026-11-30, see § opencode), honors `STRATA_INKLING_EFFORT`, and returns the thinking as `reasoning_content`; it also has default thinking budgets per level), so the override and its hook in `start-strata.ps1` were deleted (see git history for the code).
 
 ### ninfer-all 2026-11-23.9: MXFP8 KV cache (measured 2026-11-23)
 
