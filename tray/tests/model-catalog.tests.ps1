@@ -62,6 +62,10 @@ Check 'ninfer: Vision before Gpus and a trailing comment still parse' ((Pick $fx
 Check 'ninfer: two-GPU Inkling' ((Pick $fx 'inkling2-mini-q8').gpus) 'both'
 Check 'ninfer: profile names come from the artifact file, fine-tune and quant included' (@(Get-NinferProfiles (Join-Path $Fixtures 'start-ninfer.ps1') |
     Where-Object Profile -in 'inkling2-mini', 'inkling2-mini-swift' | ForEach-Object Name)) @('Inkling 2 Mini UD-IQ4_XS', 'Swift Inkling 2 Mini IQ4_XS')
+$otherTune = Join-Path ([IO.Path]::GetTempPath()) 'model-catalog-other-tune.ps1'
+Set-Content $otherTune "`$Tune = 'models	une\Other-Tune-Q4-ninfer-v3.ninfer'`n    'inkling2-mini-tune' = @{ File = `$Tune; Context = 262144; Gpus = '' }"
+Check 'ninfer: an artifact name it cannot parse falls back to the profile name' (Get-NinferProfiles $otherTune).Name 'inkling2-mini-tune'
+Remove-Item $otherTune
 Check 'ninfer: Qwen3.8-27B, text, GPU 1, 188416' (Pick $fx 'qwen38-27b') ([ordered]@{ engine = 'ninfer'; modelId = 'qwen3.8-27b'
     context = 188416; vision = $false; gpus = 'gpu1'; thinking = 'on'; drafter = $null; codeOnly = $false })
 Check 'metadata: description, family and speed carried' (($fx.entries | Where-Object id -eq 'vision-mtp') |
