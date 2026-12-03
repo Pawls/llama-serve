@@ -1,6 +1,7 @@
 # Starts ninfer at 127.0.0.1:8412, after stopping Strata and the router. Ready in 8-15 s.
 #   .\start-ninfer.ps1                             Qwen3.8-27B on GPU 1 (ninfer-3090 v0.18.0, run.bat's qwen38-27b profile)
 #   .\start-ninfer.ps1 -Model inkling2-mini        Inkling 2 Mini UD-IQ4_XS (ninfer-all) on GPU 1, 256K context
+#   .\start-ninfer.ps1 -Model inkling2-mini-swift  Swift Inkling 2 Mini IQ4_XS (thinks less) on GPU 1, 256K context
 #   .\start-ninfer.ps1 -Model inkling2-mini-text   the same file on GPU 1 without images, 288K context
 #   .\start-ninfer.ps1 -Model inkling2-mini-2gpu   the same file on both GPUs, 768K context
 #   .\start-ninfer.ps1 -Model inkling2-mini-q8     Inkling 2 Mini UD-Q8_K_XL on both GPUs, 512K context
@@ -15,9 +16,11 @@ $ErrorActionPreference = 'Stop'
 $NinferDir = 'F:\AI\ninfer-3090'
 $Build     = 'ninfer-rtx3090-windows-x64-0.18.0-rtx3090'
 # ninfer-all continues the ninfer-3090 line and is the only build with Inkling 2; its run.bat has no profile for it.
-$InklingBuild = 'ninfer-windows-x64-cuda12.9-sm70-75-80-86-89-7c5553000779'
+$InklingBuild = 'ninfer-windows-x64-cuda12.9-sm70-75-80-86-89-1df7897c45a6'
 # The 2026-11-24 artifacts carry the mainline DSpark drafter and incoai's DFlash2; the 2026-11-21 files stay beside them.
 $IQ4XS = 'models\inkling2-iq4xs-20261124\Inkling-2-Mini-UD-IQ4_XS-ninfer-v3.ninfer'
+# ukisai's fine-tune, converted here from its GGUF with the base model's drafters (README § Swift Inkling 2 Mini).
+$SwiftIQ4XS = 'models\swift-inkling2-iq4xs\Swift-Inkling-2-Mini-IQ4_XS-ninfer-v3.ninfer'
 $Q8KXL = 'models\inkling2-q8kxl-20261124\Inkling-2-Mini-UD-Q8_K_XL-ninfer-v3.ninfer'
 # The KV cache (MXFP8 by default, ~22 KiB a token on 2026-11-25.3) stays whole on the first device, so context is bounded by GPU 1.
 # Two GPUs divide only the routed experts (--tensor-parallel); the split puts most of them on GPU 0 to leave GPU 1
@@ -30,6 +33,7 @@ $Q8KXL = 'models\inkling2-q8kxl-20261124\Inkling-2-Mini-UD-Q8_K_XL-ninfer-v3.nin
 $TwoGpus = '--devices 1,0 --tensor-parallel'
 $Inkling = @{
     'inkling2-mini'      = @{ File = $IQ4XS; Context = 262144; Gpus = '' }
+    'inkling2-mini-swift' = @{ File = $SwiftIQ4XS; Context = 262144; Gpus = ''; Effort = 'max' }   # trained for max
     'inkling2-mini-text' = @{ File = $IQ4XS; Context = 294912; Gpus = ''; Vision = $false }
     'inkling2-mini-2gpu' = @{ File = $IQ4XS; Context = 786432; Gpus = "$TwoGpus --tensor-split 1,7" }
     'inkling2-mini-q8'   = @{ File = $Q8KXL; Context = 524288; Gpus = "$TwoGpus --tensor-split 1,3" }
@@ -57,11 +61,12 @@ if ($Inkling.ContainsKey($Model)) {
     New-Item -ItemType Directory -Force (Split-Path $CacheFile), $LogDir | Out-Null
     if (-not (Test-Path $TokenFile)) { [guid]::NewGuid().ToString('N') | Set-Content -NoNewline $TokenFile }
     $Vision = if ($Spec.Vision -eq $false) { '' } else { '--vision' }
-    # --default-reasoning-effort: requests that name no effort think at high (the template's own default), so a
-    # client's "default" means high (README § opencode).
+    # --default-reasoning-effort: what a request that names no effort gets, so a client's "default" is known: high
+    # (the template's own default) unless the profile sets Effort (README § opencode).
+    $Effort = $Spec.Effort ?? 'high'
     $Command = "`"$Server`" `"$Artifact`" --model-id $($Model -replace '^inkling2', 'inkling-2')" +
         " --host 127.0.0.1 --port 8412 --max-context $($Spec.Context) $Vision --structured-output $($Spec.Gpus)" +
-        " --default-reasoning-effort high --host-cache-mib 20480 --prefix-cache-file `"$CacheFile`" --admin-token $(Get-Content -Raw $TokenFile)"
+        " --default-reasoning-effort $Effort --host-cache-mib 20480 --prefix-cache-file `"$CacheFile`" --admin-token $(Get-Content -Raw $TokenFile)"
 } else {
     $RunScript = Join-Path $NinferDir "$Build\run.bat"
     if (-not (Test-Path $RunScript)) { throw "$RunScript not found." }

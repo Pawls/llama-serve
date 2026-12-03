@@ -139,7 +139,10 @@ the four client configs, GPU 1 and GPU 0 · **After:** A1 (for `bench-needle.py`
 
 ### A3 — Inkling 2 Mini's answer quality on the 50-task set · Sonnet 5.5 / medium {#a3}
 
-**Status:** not started. No quality comparison of Inkling has run here. Swift 1.5 IQ3_S set the bar on
+**Status:** not started. **Note (from A5):** the effort check passes on ninfer-all 2026-12-03.1, and one round at `high`
+and `max` ran on 2026-12-03 for the base and Swift Inkling ([README.md](../README.md#swift-inkling-2-mini-measured-2026-12-03));
+the base solved 49 and 50 of 50, so the set will saturate. What remains is three rounds
+at `xhigh` of both models, interleaved. Swift 1.5 IQ3_S set the bar on
 2026-11-13: 90/90 math and 60/60 code over three rounds at xhigh, 948 s per 50-task round, median 347 thinking
 tokens ([README.md](../README.md#swift-15-iq3_s-against-unsloth-31-ud-iq3_xxs-measured-2026-11-13)).
 
@@ -200,13 +203,14 @@ which thinks less, and approved the 14 GB download, the ninfer-all 2026-12-03.1 
 [tray/LlamaTray.cs](../tray/LlamaTray.cs), README.md, AGENTS.md, the client configs, GPU 1 · **After:** none ·
 **Seam:** `Get-NinferProfiles` for the parser; ninfer-serve's `/v1/chat/completions` on :8412 for the model
 
-- [ ] `Swift-Inkling-2-Mini-IQ4_XS.gguf` converted on the CPU with the base model's drafters and vision tower.
-- [ ] ninfer-all 2026-12-03.1 installed beside 2026-12-01.4; `inkling2-mini` still passes tool calls on it.
-- [ ] Profile `inkling2-mini-swift` starts on GPU 1 at 262,144 tokens with vision, without a VRAM spill, and passes
+- [x] `Swift-Inkling-2-Mini-IQ4_XS.gguf` converted on the CPU with the base model's drafters and vision tower.
+- [ ] ninfer-all 2026-12-03.1 installed beside 2026-12-01.4; `inkling2-mini` still passes tool calls on it
+      (installed; the tool-call check waits for the GPUs).
+- [x] Profile `inkling2-mini-swift` starts on GPU 1 at 262,144 tokens with vision, without a VRAM spill, and passes
       `test-tool-calls.ps1` 3/3.
-- [ ] `bench-depth.ps1` numbers against the base on the same build, interleaved.
-- [ ] A3's 50-task set on both models: solved tasks, thinking tokens, seconds per task.
-- [ ] The profile is in the tray, the catalog, and the Pi, VS Code, Hermes and opencode configs.
+- [x] `bench-depth.ps1` numbers against the base on the same build (one round each; interleaved rounds are A3's).
+- [x] A3's 50-task set on both models at `high` and `max`, one round: solved tasks, thinking tokens, seconds.
+- [x] The profile is in the tray, the catalog, and the Pi, VS Code, Hermes and opencode configs.
 - [ ] PR opened and its review answered.
 
 **Strike when:** the profile is live, or dropped with its numbers in README.md.

@@ -24,7 +24,8 @@
     "unsloth-ud-q4_k_xl": { "family": "qwen3.8-flash-next", "description": "Qwen3.8-Flash-Next 125B, Unsloth 4-bit: the most accurate Strata quant, slower, leaves ~4 GB of RAM (use the memory saver).", "thinking": "on", "speed": { "code": 75, "prose": 72 } },
     "inkling-2-mini-sq-20": { "family": "inkling-2-mini", "description": "Inkling 2 Mini, lossless SQ-20, on Strata across both GPUs.", "thinking": "on", "speed": { "code": 56, "prose": 56 } },
     "inkling-2-mini-sq-20-gpu1": { "family": "inkling-2-mini", "description": "Inkling 2 Mini SQ-20 on Strata, GPU 1 alone (the cache spills to RAM past ~56k tokens). Not in the tray menu.", "thinking": "on", "speed": { "code": 85, "prose": 66 } },
-    "inkling2-mini": { "family": "inkling-2-mini", "description": "Inkling 2 Mini UD-IQ4_XS on ninfer, GPU 1 alone.", "thinking": "on", "speed": { "code": 119, "prose": 105 } },
+    "inkling2-mini": { "family": "inkling-2-mini", "description": "Inkling 2 Mini UD-IQ4_XS on ninfer, GPU 1 alone.", "thinking": "on", "speed": { "code": 124, "prose": 108 } },
+    "inkling2-mini-swift": { "family": "swift-inkling-2-mini", "description": "Swift Inkling 2 Mini IQ4_XS on ninfer, GPU 1 alone: Inkling 2 Mini retrained to think less.", "thinking": "on", "speed": { "code": 140, "prose": 107 } },
     "inkling2-mini-text": { "family": "inkling-2-mini", "description": "Inkling 2 Mini UD-IQ4_XS on ninfer, GPU 1 alone, without the picture reader: 32K more context, prompts read ~13% slower (estimate, one run each).", "thinking": "on" },
     "inkling2-mini-2gpu": { "family": "inkling-2-mini", "description": "Inkling 2 Mini UD-IQ4_XS on ninfer across both GPUs: the longest context here.", "thinking": "on" },
     "inkling2-mini-q8": { "family": "inkling-2-mini", "description": "Inkling 2 Mini UD-Q8_K_XL on ninfer, both GPUs: closer to full precision.", "thinking": "on", "speed": { "code": 80, "prose": 59 } },
@@ -118,6 +119,17 @@
         "swe-bench-multilingual": { "value": 73.7, "setting": "bash only" },
         "deepswe-1.1": { "value": 48.2, "setting": "mini-swe-agent 2.4.6" },
         "jobbench": { "value": 49.6 }
+      }
+    },
+    "swift-inkling-2-mini": {
+      "source": "https://huggingface.co/ukisai/Swift-Inkling-2-Mini", "measuredOn": "Swift Inkling 2 Mini, native mixed precision, thinking max, mean of five seeds",
+      "scores": {
+        "gpqa-diamond": { "value": 85.45 },
+        "livecodebench-v6": { "value": 85.99 },
+        "terminal-bench-2.1": { "value": 57.75, "setting": "Harbor, Terminus 2, five trials per task, 131K context" },
+        "ifbench": { "value": 73.73 },
+        "deepswe-1.1": { "value": 36.58, "setting": "mini-swe-agent 2.4.6, 262K context" },
+        "mmlu-pro": { "value": 82.41 }
       }
     },
     "swift-1.5-27b": {
