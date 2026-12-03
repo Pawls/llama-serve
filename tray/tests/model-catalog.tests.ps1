@@ -3,6 +3,7 @@
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path (Split-Path $PSScriptRoot)
 $Fixtures = Join-Path $PSScriptRoot 'fixtures'
+. (Join-Path $Root 'model-sources.ps1')
 $script:Failures = 0
 
 function Check([string]$Name, $Actual, $Expected) {
@@ -34,7 +35,7 @@ $fx = Build @{ Presets = (Join-Path $Fixtures 'presets.ini'); NinferScript = (Jo
 
 Check 'entry order: router, Strata, ninfer' ($fx.entries.id) @('vision-mtp', 'short-dflash', 'gpu1-always', 'half-gpu1',
     'not-in-json', 'budget-zero', 'off-unlimited', 'auto-thinking', 'big-gpu1', 'big', 'blind', 'inkling2-mini',
-    'inkling2-mini-text', 'inkling2-mini-blind', 'inkling2-mini-q8', 'qwen38-27b')
+    'inkling2-mini-text', 'inkling2-mini-blind', 'inkling2-mini-swift', 'inkling2-mini-q8', 'qwen38-27b')
 Check 'router: mmproj, mtp, reasoning on' (Pick $fx 'vision-mtp') ([ordered]@{ engine = 'router'; modelId = 'vision-mtp'
     context = 262144; vision = $true; gpus = 'both'; thinking = 'on'; drafter = 'mtp'; codeOnly = $false })
 Check 'router: dflash, reasoning off, codeOnly from the JSON' (Pick $fx 'short-dflash') ([ordered]@{ engine = 'router'
@@ -59,6 +60,8 @@ Check 'ninfer: Vision = $false is a text-only Inkling' (Pick $fx 'inkling2-mini-
 Check 'ninfer: Vision before Gpus and a trailing comment still parse' ((Pick $fx 'inkling2-mini-blind') |
     ForEach-Object { @($_.context, $_.vision, $_.gpus) }) @(131072, $false, 'gpu1')
 Check 'ninfer: two-GPU Inkling' ((Pick $fx 'inkling2-mini-q8').gpus) 'both'
+Check 'ninfer: profile names come from the artifact file, fine-tune and quant included' (@(Get-NinferProfiles (Join-Path $Fixtures 'start-ninfer.ps1') |
+    Where-Object Profile -in 'inkling2-mini', 'inkling2-mini-swift' | ForEach-Object Name)) @('Inkling 2 Mini UD-IQ4_XS', 'Swift Inkling 2 Mini IQ4_XS')
 Check 'ninfer: Qwen3.8-27B, text, GPU 1, 188416' (Pick $fx 'qwen38-27b') ([ordered]@{ engine = 'ninfer'; modelId = 'qwen3.8-27b'
     context = 188416; vision = $false; gpus = 'gpu1'; thinking = 'on'; drafter = $null; codeOnly = $false })
 Check 'metadata: description, family and speed carried' (($fx.entries | Where-Object id -eq 'vision-mtp') |
