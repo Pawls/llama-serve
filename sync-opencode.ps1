@@ -59,7 +59,7 @@ $ninfer = [ordered]@{}
 $ninferEffort = [ordered]@{ supported = $true; effort = @('minimal', 'low', 'medium', 'high', 'xhigh'); toggle = $true }
 foreach ($n in Get-NinferProfiles (Join-Path $PSScriptRoot 'start-ninfer.ps1')) {
     $gpus = if ($n.Gpu1) { 'GPU 1' } else { '2 GPUs' }
-    $name = "Inkling 2 Mini $($n.Quant) (ninfer, $gpus, $($n.Context / 1024)K)"
+    $name = "$($n.Name) (ninfer, $gpus, $($n.Context / 1024)K)"
     $ninfer[$n.Id] = New-Model $name $n.Context $n.Vision $ninferEffort
 }
 
