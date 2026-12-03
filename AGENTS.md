@@ -54,7 +54,9 @@ Clients that consume these servers (none of their configs are in this repo):
 - **Both cards are undervolted in MSI Afterburner** (always in the tray): flat from 850 mV at 1680 MHz (GPU 0) and
   1650 MHz (GPU 1), each board's own stock clock at 850 mV, power limit 100%. `nvidia-smi` shows only the stock power
   limits, not the curve. The scheduled task `Afterburner_Reapply_Undervolt_On_TDR` re-applies Profile 1 after a
-  driver reset. State the undervolt with any published benchmark.
+  driver reset. Installing a driver drops the undervolt too and does not fire that task: re-apply Profile 1 by hand,
+  then check that GPU 1 holds 1650 MHz under load (done for 621.47 on 2026-12-02). State the undervolt with any
+  published benchmark.
 - `CUDA_DEVICE_ORDER=PCI_BUS_ID` is set in `start-router.ps1`. Without it two identical cards tie and `tensor-split`
   can land reversed.
 - **WDDM spills VRAM into system RAM instead of failing.** A preset that does not fit loads and runs 5-10x slower.
@@ -253,9 +255,8 @@ Other moving parts:
   (tested; `127.0.0.1` and `localhost` pass); per its release notes other Host names need `NINFER_ALLOWED_HOST`. Upstream
   status, known bugs and which build has which fix are in the README section.
 - **Inkling 2 Mini runs through ninfer-all** (iamwavecut/ninfer-all, which carries the ninfer-3090 line on) since
-  2026-11-21; release `2026-12-01.4` since 2026-12-01 (`$InklingBuild` in `start-ninfer.ps1`; `inkling2-mini` tool
-  calls 3/3, code +4-5%; the two-GPU profiles not yet started on it; `2026-11-25.3`, `2026-11-23.9` and `2026-11-21.4`
-  stay beside it for rollback; README.md § ninfer-all 2026-12-01.4), artifact `F:\AI\ninfer-3090\models\inkling2-iq4xs-20261124\` (UD-IQ4_XS,
+  2026-11-21; release `2026-12-03.1` since 2026-12-03 (`$InklingBuild` in `start-ninfer.ps1`; the two-GPU profiles not
+  yet started on it or on `2026-12-01.4`; the four builds before it stay for rollback), artifact `F:\AI\ninfer-3090\models\inkling2-iq4xs-20261124\` (UD-IQ4_XS,
   16.05 GiB, carries the mainline DSpark and DFlash2 drafters; `--default-reasoning-effort high` since 2026-11-30), 256K context
   with vision and `--structured-output` on GPU 1 (23,040 MiB peak). Two-GPU profiles: `inkling2-mini-2gpu` (same file,
   768K, split 1,7) and `inkling2-mini-q8` (UD-Q8_K_XL in `models\inkling2-q8kxl-20261124\`, revision `8063174c` of the
@@ -265,8 +266,11 @@ Other moving parts:
   split; the KV cache (MXFP8 since 2026-11-23.9, half of F16) stays whole on GPU 1, so GPU 1's free memory bounds the
   context; RAM cannot extend it. `inkling2-mini-text` (since 2026-11-30) is the one-GPU profile without `--vision`
   (`Vision = $false` in the `$Inkling` table): 288K, prompts read ~13% slower (estimate, one run each). Each profile answers only under its own
-  model id (`inkling-2-mini[-text|-2gpu|-q8]`), and Pi, VS Code, Hermes and opencode list all four. Measured against llama.cpp
-  b12613 the same day: about 2x the decode speed and 2.7x the prompt reads, and llama.cpp tops out at 64K on one card. Why it is not a router preset yet (llama.cpp
+  model id (`inkling-2-mini[-swift|-text|-2gpu|-q8]`), and Pi, VS Code, Hermes and opencode list all five.
+  **`inkling2-mini-swift`** (since 2026-12-03) is ukisai's fine-tune that thinks about a third less, GPU 1, 256K, images,
+  default effort `max` (the `Effort` key of its `$Inkling` row); converted here from its GGUF
+  ([README.md](./README.md#swift-inkling-2-mini-measured-2026-12-03)). The base model was measured against llama.cpp
+  b12613 on 2026-11-21: about 2x the decode speed and 2.7x the prompt reads, and llama.cpp tops out at 64K on one card. Why it is not a router preset yet (llama.cpp
   #32752, #32718 and #32751 open; #32740 merged 2026-11-23), the 2026-11-23.9 numbers and the other engines checked
   (maya-inkling-mini, a vLLM 2x3090 image, Unsloth's runtime) are in
   [README.md](./README.md#inkling-2-mini-measured-2026-11-21). The tray's ninfer submenu has one item per

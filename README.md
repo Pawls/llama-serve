@@ -138,7 +138,7 @@ What it does with a request, and what it will not do:
   applies. Each is pinned since 2026-11-30: router Qwen3.8 presets `xhigh` (`chat-template-kwargs` in `presets.ini`),
   every Strata config `high` (`"reasoning_effort"` in each `strata-*.json`; Strata accepts only none, low, medium and
   high there, and `xhigh` made it exit at start; it serves `high` to the Qwen sizes as `xhigh`, so they match the
-  router), ninfer Inkling `high` (`--default-reasoning-effort` in `start-ninfer.ps1`; Inkling's own template defaults
+  router), ninfer Inkling `high`, Swift Inkling `max` (`--default-reasoning-effort` in `start-ninfer.ps1`; Inkling's own template defaults
   to 0.9 = high, while Strata's server would otherwise pick `low`). Checked 2026-11-30, spot checks and not a bench:
   with no effort, Strata Inkling's reply (`strata-inkling-2-mini-sq-20.json`, engine 0.1.69, one sample per arm) was
   identical to `high`'s (3,220 reasoning characters, 1,442 tokens; `low` gave 671 / 532); on ninfer
@@ -653,22 +653,23 @@ v0.18.0 (2026-11-12) is the first release with both of our reports fixed: the ou
 
 ## Inkling 2 Mini (measured 2026-11-21)
 
-Thinking Machines' Inkling 2 Mini is a looped MoE: 26.4B parameters, 3.4B active per token, and its middle 12 layers run three times with the same weights, so a token passes through 48 layers. It reasons (effort `none` to `xhigh`; `none` still reasons briefly) and reads images. It runs through **ninfer-all**, on GPU 1 or on both GPUs, not through the router: ninfer-all decodes it about twice as fast as llama.cpp, reads prompts about 2.7 times as fast, and holds 256K of context on one card where llama.cpp stops at 64K.
+Thinking Machines' Inkling 2 Mini is a looped MoE: 26.4B parameters, 3.4B active per token, and its middle 12 layers run three times with the same weights, so a token passes through 48 layers. It reasons (effort `none` to `max`; `none` still reasons briefly) and reads images. It runs through **ninfer-all**, on GPU 1 or on both GPUs, not through the router: ninfer-all decodes it about twice as fast as llama.cpp, reads prompts about 2.7 times as fast, and holds 256K of context on one card where llama.cpp stops at 64K.
 
-**Start it** from the tray (**Start ninfer → Inkling 2 Mini on GPU 1 / text-only on GPU 1 / on both GPUs / Q8 on both GPUs**) or with `.\start-ninfer.ps1 -Model <profile>`. It shares port 8412 and the start/stop rules of [ninfer-3090](#ninfer-3090-measured-2026-10-18): starting it stops the router and Strata, and stopping it from the tray starts the router again. It answers in about 7-10 s. Four profiles, each with JSON mode, all but the text-only one with images, each answering only under its own model id (ninfer refuses any other name with `model_not_found`):
+**Start it** from the tray (**Start ninfer → Inkling 2 Mini on GPU 1 / Swift Inkling 2 Mini on GPU 1 / text-only on GPU 1 / on both GPUs / Q8 on both GPUs**) or with `.\start-ninfer.ps1 -Model <profile>`. It shares port 8412 and the start/stop rules of [ninfer-3090](#ninfer-3090-measured-2026-10-18): starting it stops the router and Strata, and stopping it from the tray starts the router again. It answers in about 7-10 s. Five profiles, each with JSON mode, all but the text-only one with images, each answering only under its own model id (ninfer refuses any other name with `model_not_found`):
 
 | Profile (`-Model`) | Model id | Weights | GPUs | Context | Code, net tok/s 2k / 51k |
 |---|---|---|---|---|---|
 | `inkling2-mini` | `inkling-2-mini` | UD-IQ4_XS | GPU 1 | 256K | 114 / 94-95 |
+| `inkling2-mini-swift` | `inkling-2-mini-swift` | Swift IQ4_XS, thinks less ([below](#swift-inkling-2-mini-measured-2026-12-03)) | GPU 1 | 256K | 140 / 117 (2026-12-03, estimate) |
 | `inkling2-mini-text` | `inkling-2-mini-text` | UD-IQ4_XS, no images | GPU 1 | 288K | not benched ([below](#inkling-2-mini-text-only-on-gpu-1-measured-2026-11-30)) |
 | `inkling2-mini-2gpu` | `inkling-2-mini-2gpu` | UD-IQ4_XS | both | 768K | 100 / 80 |
 | `inkling2-mini-q8` | `inkling-2-mini-q8` | UD-Q8_K_XL | both | 512K | 75 / 65 |
 
-Contexts and speeds of the image profiles are those of ninfer-all 2026-11-23.9 ([below](#ninfer-all-2026-11-239-mxfp8-kv-cache-measured-2026-11-23)); 2026-11-25.3 has the same contexts and, measured, the same speed ([below](#ninfer-all-2026-11-253-measured-2026-11-25)). The text-only profile was measured only on 2026-11-25.3. All four ids are in Pi (provider `ninfer`), VS Code chat (group **ninfer**), Hermes (`hermes --provider ninfer`) and opencode with these context sizes; pick the one that is running. Use `inkling2-mini` unless the conversation needs more than 256K: it is the fastest and leaves GPU 0 free. `inkling2-mini-text` is for 256-288K without pictures while GPU 0 stays free.
+Contexts and speeds of the base model's image profiles are those of ninfer-all 2026-11-23.9 ([below](#ninfer-all-2026-11-239-mxfp8-kv-cache-measured-2026-11-23)); 2026-11-25.3 has the same contexts and, measured, the same speed ([below](#ninfer-all-2026-11-253-measured-2026-11-25)). The text-only profile was measured only on 2026-11-25.3. All five ids are in Pi (provider `ninfer`), VS Code chat (group **ninfer**), Hermes (`hermes --provider ninfer`) and opencode with these context sizes; pick the one that is running. Use `inkling2-mini` unless the conversation needs more than 256K: it is the fastest and leaves GPU 0 free. `inkling2-mini-text` is for 256-288K without pictures while GPU 0 stays free.
 
 What runs:
 
-- **Engine:** [iamwavecut/ninfer-all](https://github.com/iamwavecut/ninfer-all) release `2026-12-01.4` (commit `7c55530`) since 2026-12-01, the Windows CUDA 12.9 package (archive SHA-256 matched), unpacked into `F:\AI\ninfer-3090\ninfer-windows-x64-cuda12.9-sm70-75-80-86-89-7c5553000779` ([below](#ninfer-all-2026-12-014-measured-2026-12-01)). Release `2026-11-25.3` (`5fe3107`, folder `...-5fe3107796c0`) is the previous one. Release `2026-11-23.9` (`5fdefb3`, folder `...-5fdefb3764c9`, all 73 inner checksums matched) and `2026-11-21.4` (`bd8195f`), measured below, stay beside it for rollback (`$InklingBuild` in `start-ninfer.ps1`; the 2026-11-21 artifacts go with them). ninfer-all continues the ninfer-3090 line and also serves Qwen3.8-27B, but `start-ninfer.ps1` keeps Qwen on v0.18.0 (not re-measured on ninfer-all). The release notes of both say their CI does not run inference on a GPU; both run here. For 2026-11-21.4, both archive parts also matched.
+- **Engine:** [iamwavecut/ninfer-all](https://github.com/iamwavecut/ninfer-all) release `2026-12-03.1` (commit `1df7897`) since 2026-12-03, the Windows CUDA 12.9 package (archive SHA-256 matched), unpacked into `F:\AI\ninfer-3090\ninfer-windows-x64-cuda12.9-sm70-75-80-86-89-1df7897c45a6` ([below](#swift-inkling-2-mini-measured-2026-12-03)). Release `2026-12-01.4` (`7c55530`, folder `...-7c5553000779`, [below](#ninfer-all-2026-12-014-measured-2026-12-01)) is the previous one, `2026-11-25.3` (`5fe3107`, folder `...-5fe3107796c0`) the one before. Release `2026-11-23.9` (`5fdefb3`, folder `...-5fdefb3764c9`, all 73 inner checksums matched) and `2026-11-21.4` (`bd8195f`), measured below, stay beside it for rollback (`$InklingBuild` in `start-ninfer.ps1`; the 2026-11-21 artifacts go with them). ninfer-all continues the ninfer-3090 line and also serves Qwen3.8-27B, but `start-ninfer.ps1` keeps Qwen on v0.18.0 (not re-measured on ninfer-all). The release notes of both say their CI does not run inference on a GPU; both run here. For 2026-11-21.4, both archive parts also matched.
 - **Weights:** `F:\AI\ninfer-3090\models\inkling2-iq4xs-20261124\Inkling-2-Mini-UD-IQ4_XS-ninfer-v3.ninfer` (16.05 GiB, SHA-256 `2edfaa11…`; the 2026-11-21 file in `models\inkling2-iq4xs\` was 15.4 GiB, `a4a1bbfb…`), from [WaveCut/Inkling-2-Mini-UD-IQ4_XS-NInfer-v3](https://huggingface.co/WaveCut/Inkling-2-Mini-UD-IQ4_XS-NInfer-v3): Unsloth's UD-IQ4_XS GGUF blocks unchanged, plus the vision tower and the DSpark drafter.
 - **Flags** (`start-ninfer.ps1`): `--max-context 262144 --vision --structured-output`. With them, the start log says `free 536.0 MiB` and GPU 1 holds 23.0 GiB, also with a 259k-token prompt (2026-11-23.9; on 2026-11-25.3 the start log says `free 538.0 MiB` and the bench peaked at 23,040 MiB). The KV cache is MXFP8 (16.5 KiB per token; on 2026-11-21.4 it was F16 only, 32 KiB, and this profile held 128K). DSpark drafting is on by default for one request at a time. `--structured-output` makes `response_format` JSON work; without it the request gets HTTP 400.
 - **Checks:** tool calls 5/5, plus 3/3 and 2/2 on later starts (`test-tool-calls.ps1 -BaseUrl http://127.0.0.1:8412 -Model inkling-2-mini`); JSON mode parses; a red test image is named red; a code hidden in 7k-, 44k- and 122k-token prompts was found each time (the 122k prompt took 218 s).
@@ -857,6 +858,44 @@ So no clear speed change on this PC: the one-GPU profile is +4% on code at 2k an
 - **Unsloth's "1.9x faster" (2026-11-23)** applies only to Unsloth's own desktop runtime: the updated GGUFs load in llama.cpp without the speedup. Its 125 tok/s is on an RTX Pro 6000; ninfer-all's own measurement of 1.9x over llama.cpp on a 3090 is the same gain, already in use here.
 - **[alesha-pro/maya-inkling-mini](https://github.com/alesha-pro/maya-inkling-mini)**, an engine from the Strata line (Project Maya): one 3090 on Linux, 124 tok/s at 4K, 90.6 at 128K, 344K context with an FP8 cache, its own DSpark drafter. That is level with ninfer-all 2026-11-23.9. It loads only UD-Q4_K_XL, its Windows build is a community port to compile from source with no published numbers, and its two-GPU mode was tested on a 5080 with a 4060 Ti.
 - **[peaster/inkling-2-mini-vllm-2x3090](https://github.com/peaster/inkling-2-mini-vllm-2x3090)**, a patched vLLM image: tensor parallel over two NVLinked 3090s, 196K context, 143 tok/s decode (223 on code with DSpark) and about 7,000 tok/s prompt reads. It is Docker on Linux only, untested without NVLink, and every layer would cross GPU 1's PCIe x4 link here. Worth a trial only on the [Ubuntu dual boot](plans/ubuntu-dual-boot.md), if prompt reads become the bottleneck.
+
+### Swift Inkling 2 Mini (measured 2026-12-03)
+
+[ukisai/Swift-Inkling-2-Mini](https://huggingface.co/ukisai/Swift-Inkling-2-Mini) is Inkling 2 Mini retrained to think less. It runs beside the base model as `inkling2-mini-swift`: IQ4_XS, GPU 1 alone, 256K context, images, thinking at `max` by default (the effort it was trained for). Everything here ran on ninfer-all `2026-12-03.1`, driver 621.47, GPU 1 undervolted to 1650 MHz.
+
+**Against the base model**, one round each, base first (not interleaved, so an estimate): the 50-task set of `bench-thinking.ps1` (20 HumanEval, 30 MATH, 32,768-token cap).
+
+| | Solved | Thinking tokens, mean / median | Whole set |
+|---|---|---|---|
+| Base, `high` (its default) | 49/50 | 2,862 / 926 | 1,141 s |
+| Base, `max` | 50/50 | 2,898 / 867 | 1,144 s |
+| Swift, `high` | 50/50 | 1,281 / 495 | 491 s |
+| **Swift, `max` (its default)** | 49/50 | 1,882 / 577 | 700 s |
+
+Swift at its default thinks 34% less than the base at its default and finishes the set 39% sooner. Both misses are the same task (HumanEval/32); the set is too easy to rank the two on quality. On harder questions the publisher reports GPQA Diamond 85.45% at `max` and 84.44% at `high`, against 86.67% and 86.46% for the base. Pick `high` in the client for the shortest thinking.
+
+`bench-depth.ps1`, thinking off, 2 runs per model, not interleaved (an estimate), net tok/s at 2k / 51k:
+
+| | Code | Essay | GPU 1 peak |
+|---|---|---|---|
+| Base | 124 / 103 | 108 / 93 | 23,018 MiB |
+| Swift | 140 / 117 | 107 / 94 | 22,926 MiB |
+
+Swift passes `test-tool-calls.ps1` 3/3, reads images, and found a code hidden in a 256,761-token prompt (152.8 s, GPU 1 peak 22,932 MiB, no spill). Logs: `logs\bench-thinking-20261203-{0202,0221,0243,0252}.txt`, `logs\bench-depth-20261203-{0200,0241}.txt`.
+
+**The artifact** was converted here on the CPU in 21 s: `F:\AI\ninfer-3090\models\swift-inkling2-iq4xs\`, 16,578,757,632 bytes. Swift's config, tokenizer, chat template and drafter weights are byte-identical to the base model's, so the base model's drafters and vision tower go in. From a clone of ninfer-all at `1df7897c45a6`, in a venv with CPU torch and `gguf`:
+
+```powershell
+python -m tools.convert --model <hf> --recipe inkling2_gguf `
+  --source gguf=Swift-Inkling-2-Mini-IQ4_XS.gguf --source vision=mmproj-Inkling-2-Mini-Q8_0.gguf `
+  --source dspark=dspark-Inkling-2-Mini-Q8_0.gguf --source dflash2=<dflash2> `
+  --components text,vision,dspark,dflash2 --name Swift-Inkling-2-Mini-IQ4_XS `
+  --out Swift-Inkling-2-Mini-IQ4_XS-ninfer-v3.ninfer --device cpu
+```
+
+`<hf>` holds the model repo's `config.json`, `generation_config.json`, tokenizer files and `chat_template.jinja`; the GGUF is from `ukisai/Swift-Inkling-2-Mini-GGUF`. Gabt123's two ready-made Swift `.ninfer` files (24.2 GB and 18.9 GiB) should not fit 262K on one card (estimate).
+
+**ninfer-all `2026-12-03.1`** is 19 commits after `2026-12-01.4`. For Inkling they add LoopCD-Logits (off by default) and a decode change; the base model's speed is unchanged (124 / 103 code against 124.8 / 98.5). The base profile's tool calls and the two-GPU profiles have not been run on it yet. `2026-12-01.4` stays on disk for rollback (`$InklingBuild` in `start-ninfer.ps1`).
 
 ### Inkling 2 Mini, text only on GPU 1 (measured 2026-11-30)
 

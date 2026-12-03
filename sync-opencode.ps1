@@ -1,6 +1,7 @@
 # Regenerates the llama-router, strata, ninfer and llama-serve (front door :8409) providers in opencode's config from the files that define them,
 # so the model list, context sizes and image/reasoning flags never drift from the servers. Keeps every other key of
-# the file (mcp, ...) and keeps a model's display name when the file already has one for that id.
+# the file (mcp, ...) and keeps a router or Strata model's display name when the file already has one for that id
+# (ninfer names carry the file and context, so they are always regenerated).
 #   .\sync-opencode.ps1            write ~\.config\opencode\opencode.jsonc (restart opencode to pick it up)
 #   .\sync-opencode.ps1 -WhatIf    print what would change, write nothing
 # Sources: presets.ini (router: ctx-size, mmproj, reasoning, chat-template-kwargs), F:\AI\strata\terminal\strata-*.json
@@ -56,10 +57,10 @@ foreach ($s in Get-StrataConfigs $StrataDir) {
 
 # ninfer: the Inkling profiles.
 $ninfer = [ordered]@{}
-$ninferEffort = [ordered]@{ supported = $true; effort = @('minimal', 'low', 'medium', 'high', 'xhigh'); toggle = $true }
+$ninferEffort = [ordered]@{ supported = $true; effort = @('minimal', 'low', 'medium', 'high', 'xhigh', 'max'); toggle = $true }
 foreach ($n in Get-NinferProfiles (Join-Path $PSScriptRoot 'start-ninfer.ps1')) {
     $gpus = if ($n.Gpu1) { 'GPU 1' } else { '2 GPUs' }
-    $name = "Inkling 2 Mini $($n.Quant) (ninfer, $gpus, $($n.Context / 1024)K)"
+    $name = "$($n.Name) (ninfer, $gpus, $($n.Context / 1024)K)"
     $ninfer[$n.Id] = New-Model $name $n.Context $n.Vision $ninferEffort
 }
 

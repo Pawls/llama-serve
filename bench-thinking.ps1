@@ -13,7 +13,7 @@ param(
     [Parameter(Mandatory)][string]$Model,
     [string[]]$Arms = @('off', 'paper', 'narrow'),
     [string[]]$Set = @('math', 'code'),
-    [ValidateSet('low', 'medium', 'high', 'xhigh')][string]$Effort = 'medium',
+    [ValidateSet('low', 'medium', 'high', 'xhigh', 'max')][string]$Effort = 'medium',
     [int]$Samples = 1,
     [int]$MaxTokens = 32768,
     [int]$Limit = 0,   # first N tasks of each set; 0 = all

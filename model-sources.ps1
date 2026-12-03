@@ -42,13 +42,13 @@ function Get-StrataConfigs([string]$StrataDir) {
 }
 
 # ninfer-3090's run.bat Qwen3.8-27B profile; 188416 is its NINFER_SPEC=dflash2 maximum context.
-$NinferQwen = [pscustomobject]@{ Profile = 'qwen38-27b'; Id = 'qwen3.8-27b'; Context = 188416; Gpu1 = $true; Vision = $false; Quant = $null }
+$NinferQwen = [pscustomobject]@{ Profile = 'qwen38-27b'; Id = 'qwen3.8-27b'; Context = 188416; Gpu1 = $true; Vision = $false }
 
 function Get-NinferProfiles([string]$ScriptPath) {
     $text = Get-Content $ScriptPath -Raw
-    $quants = @{}
-    [regex]::Matches($text, '(?m)^\$(\w+)\s*=\s*''models\\[^\\]+\\Inkling-2-Mini-(UD-\w+?)-ninfer') |
-        ForEach-Object { $quants[$_.Groups[1].Value] = $_.Groups[2].Value }
+    $names = @{}
+    [regex]::Matches($text, '(?m)^\$(\w+)\s*=\s*''models\\[^\\]+\\((?:Swift-)?Inkling-2-Mini)-([\w-]+?)-ninfer') |
+        ForEach-Object { $names[$_.Groups[1].Value] = ($_.Groups[2].Value -replace '-', ' ') + ' ' + $_.Groups[3].Value }
     # Each row's keys are read from its body, in any order; start-ninfer.ps1 drops --vision only for Vision = $false.
     $rows = foreach ($m in [regex]::Matches($text, "(?m)^\s*'(inkling2-[\w-]+)'\s*=\s*@\{([^}]*)\}")) {
         $body = $m.Groups[2].Value
@@ -59,7 +59,7 @@ function Get-NinferProfiles([string]$ScriptPath) {
             Context = [int]([regex]::Match($body, 'Context\s*=\s*(\d+)').Groups[1].Value)
             Gpu1    = $body -match "Gpus\s*=\s*''"
             Vision  = $body -notmatch 'Vision\s*=\s*\$false'
-            Quant   = $quants[[regex]::Match($body, 'File\s*=\s*\$(\w+)').Groups[1].Value]
+            Name    = $names[[regex]::Match($body, 'File\s*=\s*\$(\w+)').Groups[1].Value] ?? $m.Groups[1].Value
         }
     }
     if (-not $rows) { throw "No Inkling profiles found in $ScriptPath; its `$Inkling table changed shape." }
