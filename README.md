@@ -138,7 +138,7 @@ What it does with a request, and what it will not do:
   applies. Each is pinned since 2026-11-30: router Qwen3.8 presets `xhigh` (`chat-template-kwargs` in `presets.ini`),
   every Strata config `high` (`"reasoning_effort"` in each `strata-*.json`; Strata accepts only none, low, medium and
   high there, and `xhigh` made it exit at start; it serves `high` to the Qwen sizes as `xhigh`, so they match the
-  router), ninfer Inkling `high` (`--default-reasoning-effort` in `start-ninfer.ps1`; Inkling's own template defaults
+  router), ninfer Inkling `high`, Swift Inkling `max` (`--default-reasoning-effort` in `start-ninfer.ps1`; Inkling's own template defaults
   to 0.9 = high, while Strata's server would otherwise pick `low`). Checked 2026-11-30, spot checks and not a bench:
   with no effort, Strata Inkling's reply (`strata-inkling-2-mini-sq-20.json`, engine 0.1.69, one sample per arm) was
   identical to `high`'s (3,220 reasoning characters, 1,442 tokens; `low` gave 671 / 532); on ninfer
@@ -653,18 +653,19 @@ v0.18.0 (2026-11-12) is the first release with both of our reports fixed: the ou
 
 ## Inkling 2 Mini (measured 2026-11-21)
 
-Thinking Machines' Inkling 2 Mini is a looped MoE: 26.4B parameters, 3.4B active per token, and its middle 12 layers run three times with the same weights, so a token passes through 48 layers. It reasons (effort `none` to `xhigh`; `none` still reasons briefly) and reads images. It runs through **ninfer-all**, on GPU 1 or on both GPUs, not through the router: ninfer-all decodes it about twice as fast as llama.cpp, reads prompts about 2.7 times as fast, and holds 256K of context on one card where llama.cpp stops at 64K.
+Thinking Machines' Inkling 2 Mini is a looped MoE: 26.4B parameters, 3.4B active per token, and its middle 12 layers run three times with the same weights, so a token passes through 48 layers. It reasons (effort `none` to `max`; `none` still reasons briefly) and reads images. It runs through **ninfer-all**, on GPU 1 or on both GPUs, not through the router: ninfer-all decodes it about twice as fast as llama.cpp, reads prompts about 2.7 times as fast, and holds 256K of context on one card where llama.cpp stops at 64K.
 
-**Start it** from the tray (**Start ninfer → Inkling 2 Mini on GPU 1 / text-only on GPU 1 / on both GPUs / Q8 on both GPUs**) or with `.\start-ninfer.ps1 -Model <profile>`. It shares port 8412 and the start/stop rules of [ninfer-3090](#ninfer-3090-measured-2026-10-18): starting it stops the router and Strata, and stopping it from the tray starts the router again. It answers in about 7-10 s. Four profiles, each with JSON mode, all but the text-only one with images, each answering only under its own model id (ninfer refuses any other name with `model_not_found`):
+**Start it** from the tray (**Start ninfer → Inkling 2 Mini on GPU 1 / Swift Inkling 2 Mini on GPU 1 / text-only on GPU 1 / on both GPUs / Q8 on both GPUs**) or with `.\start-ninfer.ps1 -Model <profile>`. It shares port 8412 and the start/stop rules of [ninfer-3090](#ninfer-3090-measured-2026-10-18): starting it stops the router and Strata, and stopping it from the tray starts the router again. It answers in about 7-10 s. Five profiles, each with JSON mode, all but the text-only one with images, each answering only under its own model id (ninfer refuses any other name with `model_not_found`):
 
 | Profile (`-Model`) | Model id | Weights | GPUs | Context | Code, net tok/s 2k / 51k |
 |---|---|---|---|---|---|
 | `inkling2-mini` | `inkling-2-mini` | UD-IQ4_XS | GPU 1 | 256K | 114 / 94-95 |
+| `inkling2-mini-swift` | `inkling-2-mini-swift` | Swift IQ4_XS, thinks less ([below](#swift-inkling-2-mini-measured-2026-12-03)) | GPU 1 | 256K | 140 / 117 (2026-12-03, estimate) |
 | `inkling2-mini-text` | `inkling-2-mini-text` | UD-IQ4_XS, no images | GPU 1 | 288K | not benched ([below](#inkling-2-mini-text-only-on-gpu-1-measured-2026-11-30)) |
 | `inkling2-mini-2gpu` | `inkling-2-mini-2gpu` | UD-IQ4_XS | both | 768K | 100 / 80 |
 | `inkling2-mini-q8` | `inkling-2-mini-q8` | UD-Q8_K_XL | both | 512K | 75 / 65 |
 
-Contexts and speeds of the image profiles are those of ninfer-all 2026-11-23.9 ([below](#ninfer-all-2026-11-239-mxfp8-kv-cache-measured-2026-11-23)); 2026-11-25.3 has the same contexts and, measured, the same speed ([below](#ninfer-all-2026-11-253-measured-2026-11-25)). The text-only profile was measured only on 2026-11-25.3. All four ids are in Pi (provider `ninfer`), VS Code chat (group **ninfer**), Hermes (`hermes --provider ninfer`) and opencode with these context sizes; pick the one that is running. Use `inkling2-mini` unless the conversation needs more than 256K: it is the fastest and leaves GPU 0 free. `inkling2-mini-text` is for 256-288K without pictures while GPU 0 stays free.
+Contexts and speeds of the base model's image profiles are those of ninfer-all 2026-11-23.9 ([below](#ninfer-all-2026-11-239-mxfp8-kv-cache-measured-2026-11-23)); 2026-11-25.3 has the same contexts and, measured, the same speed ([below](#ninfer-all-2026-11-253-measured-2026-11-25)). The text-only profile was measured only on 2026-11-25.3. All five ids are in Pi (provider `ninfer`), VS Code chat (group **ninfer**), Hermes (`hermes --provider ninfer`) and opencode with these context sizes; pick the one that is running. Use `inkling2-mini` unless the conversation needs more than 256K: it is the fastest and leaves GPU 0 free. `inkling2-mini-text` is for 256-288K without pictures while GPU 0 stays free.
 
 What runs:
 
@@ -873,7 +874,7 @@ So no clear speed change on this PC: the one-GPU profile is +4% on code at 2k an
 
 Swift at its default thinks 34% less than the base at its default and finishes the set 39% sooner. Both misses are the same task (HumanEval/32); the set is too easy to rank the two on quality. On harder questions the publisher reports GPQA Diamond 85.45% at `max` and 84.44% at `high`, against 86.67% and 86.46% for the base. Pick `high` in the client for the shortest thinking.
 
-`bench-depth.ps1`, thinking off, 2 runs, net tok/s at 2k / 51k:
+`bench-depth.ps1`, thinking off, 2 runs per model, not interleaved (an estimate), net tok/s at 2k / 51k:
 
 | | Code | Essay | GPU 1 peak |
 |---|---|---|---|

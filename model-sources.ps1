@@ -59,7 +59,7 @@ function Get-NinferProfiles([string]$ScriptPath) {
             Context = [int]([regex]::Match($body, 'Context\s*=\s*(\d+)').Groups[1].Value)
             Gpu1    = $body -match "Gpus\s*=\s*''"
             Vision  = $body -notmatch 'Vision\s*=\s*\$false'
-            Name    = $names[[regex]::Match($body, 'File\s*=\s*\$(\w+)').Groups[1].Value]
+            Name    = $names[[regex]::Match($body, 'File\s*=\s*\$(\w+)').Groups[1].Value] ?? $m.Groups[1].Value
         }
     }
     if (-not $rows) { throw "No Inkling profiles found in $ScriptPath; its `$Inkling table changed shape." }

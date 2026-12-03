@@ -269,8 +269,8 @@ Other moving parts:
   model id (`inkling-2-mini[-swift|-text|-2gpu|-q8]`), and Pi, VS Code, Hermes and opencode list all five.
   **`inkling2-mini-swift`** (since 2026-12-03) is ukisai's fine-tune that thinks about a third less, GPU 1, 256K, images,
   default effort `max` (the `Effort` key of its `$Inkling` row); converted here from its GGUF
-  ([README.md](./README.md#swift-inkling-2-mini-measured-2026-12-03)). Measured against llama.cpp
-  b12613 the same day: about 2x the decode speed and 2.7x the prompt reads, and llama.cpp tops out at 64K on one card. Why it is not a router preset yet (llama.cpp
+  ([README.md](./README.md#swift-inkling-2-mini-measured-2026-12-03)). The base model was measured against llama.cpp
+  b12613 on 2026-11-21: about 2x the decode speed and 2.7x the prompt reads, and llama.cpp tops out at 64K on one card. Why it is not a router preset yet (llama.cpp
   #32752, #32718 and #32751 open; #32740 merged 2026-11-23), the 2026-11-23.9 numbers and the other engines checked
   (maya-inkling-mini, a vLLM 2x3090 image, Unsloth's runtime) are in
   [README.md](./README.md#inkling-2-mini-measured-2026-11-21). The tray's ninfer submenu has one item per
