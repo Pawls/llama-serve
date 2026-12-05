@@ -1,7 +1,8 @@
 # Builds the model finder's catalog (README.md § Using the model finder): one entry per router preset, Strata size and ninfer
-# profile, with context, images, GPUs, thinking and drafter read from the launch files (model-sources.ps1), and the
-# description, family, measured speed and code-only flag from model-catalog.json. The tray runs it when the catalog
-# is older than a source; run it by hand to see what the page will show.
+# profile, with context, images, GPUs, thinking and drafter read from the launch files (model-sources.ps1), the
+# description, family, measured speed and code-only flag from model-catalog.json, and its files on disk
+# (model-files.ps1): location, files, bytes (each file once) and freeBytes (files no other entry uses). The tray runs
+# it when the catalog is older than a source; run it by hand to see what the page will show.
 #   .\model-catalog.ps1                      write logs\model-catalog.json
 #   .\model-catalog.ps1 -Out <file>          write elsewhere
 # An entry with no model-catalog.json row is still listed and named under "missing"; add its row.
@@ -14,6 +15,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'model-sources.ps1')
+. (Join-Path $PSScriptRoot 'model-files.ps1')
 
 $meta = Get-Content $Metadata -Raw | ConvertFrom-Json -AsHashtable
 $missing = [Collections.Generic.List[string]]::new()
@@ -49,6 +51,12 @@ function Get-RouterThinking($Preset) {
 }
 
 $entries = [Collections.Generic.List[object]]::new()
+# Per entry, in the same order: the files it runs (weights first) and those counted only when they exist.
+$refs = [Collections.Generic.List[object]]::new()
+function Add-Entry($Entry, $Paths, $Extras) {
+    $entries.Add($Entry)
+    $refs.Add(@{ Paths = @($Paths); Extras = @($Extras | Where-Object { $_ -and (Test-Path -LiteralPath $_) }) })
+}
 $routerPresets = Get-RouterPresets $Presets
 foreach ($id in $routerPresets.Keys) {
     $p = $routerPresets[$id]
@@ -56,13 +64,41 @@ foreach ($id in $routerPresets.Keys) {
     $devices = @($p['device'], $p['spec-draft-device']) | Where-Object { $_ }
     $gpu1 = $devices.Count -gt 0 -and -not ($devices | Where-Object { $_ -ne 'CUDA1' })
     $drafter = switch ($p['spec-type']) { 'draft-mtp' { 'mtp' } 'draft-dflash' { 'dflash' } default { $null } }
-    $entries.Add((New-Entry $id 'router' $id ([int]$p['ctx-size']) ([bool]$p['mmproj']) $gpu1 (Get-RouterThinking $p) $drafter))
+    Add-Entry (New-Entry $id 'router' $id ([int]$p['ctx-size']) ([bool]$p['mmproj']) $gpu1 (Get-RouterThinking $p) $drafter) (Get-RouterPaths $p) @()
 }
 foreach ($s in Get-StrataConfigs $StrataDir) {
-    $entries.Add((New-Entry $s.Size 'strata' $s.ModelName $s.Context $s.Vision $s.Gpu1 $null $null))
+    Add-Entry (New-Entry $s.Size 'strata' $s.ModelName $s.Context $s.Vision $s.Gpu1 $null $null) $s.Paths $s.Extras
 }
+$ninferDir = Get-NinferDir $NinferScript
 foreach ($n in @(Get-NinferProfiles $NinferScript) + $NinferQwen) {
-    $entries.Add((New-Entry $n.Profile 'ninfer' $n.Id $n.Context $n.Vision $n.Gpu1 $null $null))
+    Add-Entry (New-Entry $n.Profile 'ninfer' $n.Id $n.Context $n.Vision $n.Gpu1 $null $null) (Join-Path $ninferDir $n.File) (
+        Join-Path $ninferDir "cache\$($n.Profile).pfx")
+}
+
+# A file is one file id however many hardlinks name it; a missing one is keyed by its path.
+$users = @{}
+$facts = for ($i = 0; $i -lt $entries.Count; $i++) {
+    $seen = [ordered]@{}
+    foreach ($f in Get-FileFacts ($refs[$i].Paths + $refs[$i].Extras)) { $seen[$f.Id ?? $f.Path] ??= $f }
+    foreach ($key in $seen.Keys) {
+        if (-not $users.Contains($key)) { $users[$key] = [Collections.Generic.List[string]]::new() }
+        $users[$key].Add($entries[$i].id)
+    }
+    , @($seen.Values)
+}
+function Get-Sum($Files) { [long]($Files | ForEach-Object { $_.bytes } | Measure-Object -Sum).Sum }
+for ($i = 0; $i -lt $entries.Count; $i++) {
+    $entry = $entries[$i]
+    $files = @(foreach ($f in $facts[$i]) {
+        $file = [ordered]@{ path = $f.Path; bytes = $f.Bytes; links = $f.Links
+            sharedWith = @($users[$f.Id ?? $f.Path] | Where-Object { $_ -ne $entry.id }) }
+        if ($f.Missing) { $file.missing = $true }
+        $file
+    })
+    $entry.location = if ($refs[$i].Paths) { Split-Path ([IO.Path]::GetFullPath($refs[$i].Paths[0])) }
+    $entry.files = $files
+    $entry.bytes = Get-Sum $files
+    $entry.freeBytes = Get-Sum ($files | Where-Object { -not $_.sharedWith.Count })
 }
 
 $catalog = [ordered]@{
