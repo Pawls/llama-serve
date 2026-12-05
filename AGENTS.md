@@ -11,7 +11,7 @@ configs, launch scripts and a tray app. It does not contain any inference engine
 
 | | The router | Strata |
 |---|---|---|
-| What | llama.cpp's `llama-server` in router mode, serving the models listed in [presets.ini](./presets.ini) | A separate engine for one model family, Qwen3.8-Flash-Next (125B MoE) and its Coder, Swift 1.5 and Unsloth 4-bit variants |
+| What | llama.cpp's `llama-server` in router mode, serving the models listed in [presets.ini](./presets.ini) | A separate engine, mainly for Qwen3.8-Flash-Next (125B MoE) and its Coder, Swift 1.5 and Unsloth 4-bit variants; also Qwen4-35B-A3B and Inkling 2 Mini, each through an engine component of its own |
 | Port | `http://127.0.0.1:8410` | `http://127.0.0.1:8411` |
 | Where it lives | `F:\AI\llama.cpp\b10951\llama-server.exe` (pinned build, set by `$Build` in [start-router.ps1](./start-router.ps1)) | `F:\AI\strata` (engine and server), `F:\AI\Strata-data` (`models\`, `packs\`, `mtp\`) |
 | Source | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) release zips | [github.com/Niko1221/Strata](https://github.com/Niko1221/Strata) |
@@ -329,6 +329,17 @@ Other moving parts:
 - **Engine 0.1.66 was installed 2026-11-24 to 2026-11-25** (0.1.59 is in
   `engine\.previous`). Swift on it: tool calls 3/3, no LOW (1,698 and 1,361 MiB free with everything loaded on
   the two cards), and **its 21.53 GiB RAM copy is page-locked again** (pinned in 11 s). Never benched.
+- **Qwen4-35B-A3B on Strata** (installed 2026-12-04, [plans/qwen4-35b-a3b.md](./plans/qwen4-35b-a3b.md), numbers in
+  [README.md](./README.md#qwen4-35b-a3b-on-strata-measured-2026-12-04-and-2026-12-05)): replaced Qwen3.6-35B-A3B.
+  Two configs, `strata-qwen4-35b-a3b-custom-ud-q8-k-xl.json` (UD-Q8_K_XL, both GPUs, 1M, picture reader on the GPU)
+  and `strata-qwen4-35b-a3b-ud-q4_k_xl.json` (UD-Q4_K_XL, GPU 1 alone, 1M, picture reader on the CPU, allowed while
+  GPU 0 is reserved). **Both use the model id `qwen4-35b-a3b-ud-q4_k_xl` on purpose**: Strata 0.2.27 turns pictures
+  and the draft layer off for a Qwen4 id it does not know (`build_of_model_name` in `strata_control\qwen4_family.py`),
+  so the tray tells the two apart by the size it started. Both set `vision.max_tokens` 2048 by hand: setup's 300 cannot
+  read a 1080p screenshot. Its engine is the component `%LOCALAPPDATA%\Strata\components\shapes\q4_lite\engine\<version>\`,
+  matched by folder like Inkling's. `Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf` (25 GB) in
+  `F:\AI\Strata-data\models\qwen4-35b-a3b\` is used by neither config (it was the conversion's input), but setup
+  lists it as part of the install, so deleting it may make an update download it again (unchecked).
 - **Inkling 2 Mini SQ-20 on Strata** (installed 2026-11-24, [plans/strata-inkling.md](./plans/strata-inkling.md)):
   config `strata-inkling-2-mini-sq-20.json`, run script `run-inkling-2-mini-sq-20.bat`, model id
   `inkling-2-mini-sq-20`, written by `setup.py --family inkling-2-mini --model SQ-20 --gpus 0,1 --no-start

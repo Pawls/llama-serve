@@ -12,13 +12,13 @@
 >
 > **Flow:** lean
 >
-> **Next:** Q1, from its **Note** (clients, tray, cleanup, the Inkling decision, docs, PR)
+> **Next:** Q1's last two boxes, after Paul answers hitl tasks #55 (delete Qwen3.6's files) and #56 (Inkling)
 >
 > **Branch:** `feat/qwen4-35b-a3b`
 
 ## Q1 — Qwen4 on Strata, Qwen3.6 removed, Inkling decided · Opus 5.5 / high {#q1}
 
-**Status:** in progress. Qwen4 runs on Strata and passes its checks; clients, cleanup and docs are not done.
+**Status:** in progress. Every check passes; Qwen3.6's files and the Inkling decision wait on Paul (hitl tasks #55, #56).
 **Touches:** Strata install (outside the repo), `tray/LlamaTray.cs`, `stop-strata.ps1`, `model-catalog.json`,
 `presets.ini`, `README.md`, `AGENTS.md`, client configs.
 **After:** none
@@ -29,34 +29,34 @@
 - [x] Starts without a `LOW` line: 2,568 / 1,400 MiB of VRAM free, all 10,240 experts in VRAM, ~18 GB of RAM free.
 - [x] Tool calls 3/3.
 - [x] Reads a simple test picture (large text, two shapes), through the CPU picture reader.
-- [ ] **Reads a real screenshot.** At setup's default limit (`vision.max_tokens` 300, a 640x480 picture) it got 0 and 1
-      of 24 codes right in a 1920x1080 screenshot with 15 px text, and made the others up. Both Qwen4 configs now say
-      2048, untested: rerun `screenshot_test.py` (Note). Qwen3.6's and Inkling's files stay until this passes.
-- [ ] Single card: UD-Q4_K_XL on GPU 1 (`strata-qwen4-35b-a3b-ud-q4_k_xl`, 1M context) loads with 590 MiB of VRAM free,
-      8,296 of 10,240 experts on the card, 15 GB of RAM free. Tool calls, speed and the needle not run yet.
+- [x] **Reads a real screenshot** (1920x1080, 15 px text, 24 codes): 0-1 at setup's limit of 300 picture tokens, 22 at
+      1024, 22-23 at 2048 on both builds; both configs say 2048. The Q8 build reads on the GPU (`"gpu": true`: 4.6 s
+      for the first picture instead of 41 s, 1,484 MiB still free); the single card stays on the CPU (38 s).
+- [x] Single card: UD-Q4_K_XL on GPU 1 (`strata-qwen4-35b-a3b-ud-q4_k_xl`, 1M context) loads with 590 MiB of VRAM free,
+      8,296 of 10,240 experts on the card, 17.5 GB of RAM free; tool calls 3/3; net tok/s code 192 / 176 / 166, essay
+      159 / 147 / 139 (`logsench-depth-20261205-0121.txt`); needle found at 798,299 tokens (499 s).
 - [x] Code for it: `start-strata.ps1` and the tray let a GPU 1 model run while GPU 0 is reserved, and tell two sizes with
       one model id apart (both Qwen4 builds share `qwen4-35b-a3b-ud-q4_k_xl`). Compiles; `test-switchboard.ps1` 97/97.
 - [x] Needle found at 377,083 tokens (96 s) and 798,299 tokens (261 s); peak VRAM 23,472 / 21,010 MiB.
 - [x] Needle found at 1,031,496 tokens (388 s). Net tok/s at 2K / 52K / 128K, medians of 5: code 179 / 168 / 154,
       essay 148 / 136 / 128 (`logs\bench-depth-20261204-1814.txt`); peak VRAM 23,742 / 21,010 MiB.
 - [x] `stop-strata.ps1` stops the new engine and frees both cards.
-- [ ] Tray rebuilt with `install-tray.ps1` (restarts Paul's tray, so say so); the menu item and engine check exercised.
+- [x] Tray rebuilt with `install-tray.ps1` (2026-12-05); with the single-card build loaded, a router load made the tray
+      unload Strata within ~12 s. The menu click itself was not driven.
 - [x] Catalog row added (`test-model-finder.ps1` passes).
 - [x] Pi, VS Code, Hermes and opencode list Qwen4 (one entry, "Qwen4 35B-A3B 1M") and no longer list Qwen3.6.
 - [x] Qwen3.6 presets, catalog rows and README table rows removed (on the branch; the router was not restarted).
 - [ ] Qwen3.6 model files deleted.
 - [ ] Inkling: removed if the decision in the Note goes that way; otherwise kept, with the reason here.
-- [ ] README.md and AGENTS.md updated.
+- [x] README.md and AGENTS.md updated.
 
-**Note (2026-12-04, GPU tests paused: Paul's PC was busy with a BoxelBuilder agent):**
+**Note (2026-12-04, updated 2026-12-05):**
 
-- **Next GPU run, when the PC is free (hitl task #52):** `logs\single_card_checks.sh` with `logs\screenshot_test.py`
-  tries the picture limits (300, 1024, 2048) on the single-card build, then tool calls, speed and a 798K needle. Then run
-  `screenshot_test.py` on the Q8 build too. If the CPU reader is too slow at 2048, try `"gpu": true` in the config's
-  `vision` section, as Swift has.
-- **Results still to copy into README.md:** the boxes above, `logs\qwen4-needle-20261204.txt` and
-  `logs\bench-depth-20261204-1814.txt`. The Q8 build on GPU 1 alone also ran: code 56, essay 80 tok/s, 4-6 GB of RAM
-  free (2 runs; its config is deleted).
+- **GPU checks done 2026-12-05** with `logs\single_card_checks.sh`, `logs\q8_screenshot.sh` and `logs\q4_handover.sh`;
+  results are in the boxes above and README.md § Qwen4-35B-A3B on Strata. The Q8 build on GPU 1 alone also ran on
+  2026-12-04: code 56, essay 80 tok/s, 4-6 GB of RAM free (2 runs; its config is deleted; not in the README).
+- **ninfer-all 2026-12-05.1 runs Qwen4-35B-A3B** (unpacked in `F:\AI\ninfer-3090`, not in use). Its n-gram tables are
+  Strata's shard 2 files byte for byte, so only the `.ninfer` model needs downloading. Whether to try it is hitl task #54.
 - **The model id says Q4, the weights are Q8.** `model_name` in
   `F:\AI\strata\terminal\strata-qwen4-35b-a3b-custom-ud-q8-k-xl.json` is `qwen4-35b-a3b-ud-q4_k_xl` on purpose:
   Strata 0.2.27 turns pictures and the draft layer off for a Qwen4 id it does not know (`build_of_model_name` in
