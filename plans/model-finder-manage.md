@@ -39,7 +39,7 @@
 - Removed now (user): `inkling2-mini-text` (`inkling2-mini` has images on the same file; 32K more context is not
   worth a lane), `qwen3.8-27b-single` (no images, no use for BoxelBuilder), `gemma4-26b-a4b-single` (user's pick;
   frees no disk, the two-GPU `gemma4-26b-a4b` uses the same file).
-- **Kept: ninfer `qwen38-27b`** (agent's recommendation under the family rule, pending Paul's word). Once
+- **Kept: ninfer `qwen38-27b`** (Paul confirmed 2026-12-05, on the agent's recommendation under the family rule). Once
   `qwen3.8-27b-single` goes it is the only Qwen3.8-27B that runs on GPU 1 alone, and it is the fastest single
   stream here (204 t/s code against 57 for the router's two-GPU lanes). No family member with images runs on one
   card, so nothing in its family bests it. It costs ~21 GB (18 GB `.ninfer` + 3.1 GB v0.18.0 build); revisit when
@@ -120,7 +120,9 @@ from the main checkout). 36.3 GB freed (17.6 GB Q4_K_XL, 18.7 GB `inkling2-mini-
       row", which fails on `main` too (the installed Qwen4 Strata configs have their rows only on the unmerged
       `feat/qwen4-35b-a3b`).
 - [ ] After the merge: `install-tray.ps1` in the main checkout (restarts the tray); the ninfer submenu lacks the
-      text item.
+      text item. Blocked: #41 merged 2026-12-05, but the main checkout `F:\AI\llama-serve` is on
+      `feat/qwen4-35b-a3b` (another session's arc, no PR yet), which does not have #41. Run it once that branch has
+      main merged in or the checkout is back on `main`.
 - Cancel if: Paul reverses a pick before the PR.
 
 ### S2 — Files, sizes and location in the catalog and page · Opus 5.5 / medium {#s2}
@@ -215,4 +217,11 @@ new `remove-model.ps1`, `tray/Switchboard.cs` + `tray/TraySwitchboard.cs` (`POST
       Test on fixtures.
 - [ ] `-UnusedPath` deletes only a path the fresh scan lists as unused (else exit 1). Front door endpoint like S4.
 - [ ] Page section **Not used by llama-serve**, sortable by size, with Delete and the same confirm dialog.
+- [ ] **Context caches:** `F:\AI\ninfer-3090\cache\<profile>.pfx` of a profile that still exists is in use, so the
+      unused scan skips it, yet together they held 65 GB on 2026-12-05 (up to ~20 GB each, `--host-cache-mib 20480`).
+      The catalog adds `caches: [{profile, path, bytes}]`; the page lists them in their own **Context caches** rows
+      with a **Clear** button ("loses nothing permanent: the next long conversation reads its prompt again"). The
+      front door refuses a clear while ninfer runs (409), because a running ninfer writes its cache on shutdown.
+      Clearing goes through `remove-model.ps1 -CachePath <p>`, which accepts only a `.pfx` in that folder. Test:
+      a fixture cache is listed, cleared, and a path outside the folder is refused.
 - [ ] README § Using the model finder documents storage, columns, search, delete and the unused list.
