@@ -37,7 +37,20 @@
   }
   h1 { font-size: 1.25rem; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
   #count { color: var(--muted); font-variant-numeric: tabular-nums; }
-  .sort { margin-left: auto; display: flex; align-items: center; gap: 0.5rem; color: var(--muted); }
+
+  .toolbar { position: relative; display: flex; align-items: center; gap: 0.9rem; flex-wrap: wrap; margin: 1rem 0 0.25rem; }
+  .toolbar .hint { margin: 0; }
+  input#search { width: 20rem; max-width: 100%; }
+  #columns-button { margin-left: auto; }
+  .panel {
+    position: absolute; right: 0; top: calc(100% + 0.4rem); z-index: 5; min-width: 17rem; max-height: 70vh; overflow: auto;
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.9rem 1rem;
+    box-shadow: 0 10px 30px rgb(0 0 0 / 0.5);
+  }
+  .panel ol { list-style: none; margin: 0 0 0.8rem; padding: 0; }
+  .panel li { display: flex; align-items: center; gap: 0.3rem; }
+  .panel li label.check { flex: 1; }
+  button.move { padding: 0 0.45rem; font-size: 0.8rem; line-height: 1.5; }
 
   main { display: grid; grid-template-columns: 19rem 1fr; min-height: calc(100vh - 3.6rem); }
   aside { border-right: 1px solid var(--line); padding: 1.25rem 1.5rem 2rem; }
@@ -52,7 +65,7 @@
   .context-row { display: flex; align-items: center; gap: 0.75rem; }
   .speed-row { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.6rem; white-space: nowrap; }
   input[type=range] { flex: 1; min-width: 0; }
-  input[type=text], input[type=number], select {
+  input[type=text], input[type=number], input[type=search], select {
     font: inherit; color: var(--text); background: var(--panel);
     border: 1px solid var(--line); border-radius: var(--radius); padding: 0.3rem 0.5rem;
   }
@@ -98,6 +111,13 @@
   .reason { color: var(--warn); font-size: 0.82rem; margin-top: 0.2rem; }
   td a { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
   td a:hover { color: var(--accent); text-decoration-color: var(--accent); }
+  th button.head {
+    font: inherit; color: inherit; background: none; border: 0; border-radius: 3px; padding: 0; margin: 0;
+    text-align: inherit; cursor: pointer;
+  }
+  th button.head:hover { color: var(--accent); }
+  th[draggable=true] { cursor: grab; }
+  th.drop { box-shadow: inset 2px 0 0 var(--accent); }
   td.sorted, th.sorted { color: var(--accent); font-weight: 600; }
   td.sorted.muted { color: var(--faint); font-weight: 400; }
   .explain { margin: 1rem 0 0; color: var(--muted); font-size: 0.9rem; max-width: 80ch; }
@@ -137,13 +157,6 @@
   <h1>Model finder</h1>
   <span id="count">loading…</span>
   <button id="forget-token" type="button" hidden title="Ask for the front-door token again at the next Load">Forget token</button>
-  <label class="sort">Sort by
-    <select id="sort">
-      <option value="speed">Speed on code</option>
-      <option value="context">Context</option>
-      <option value="name">Name</option>
-    </select>
-  </label>
 </header>
 <main>
   <aside>
@@ -200,26 +213,32 @@
     <p class="notice error" id="error" hidden></p>
     <p class="notice" id="offline" hidden>The tray is not answering, so the loaded model is not shown.</p>
     <p class="notice" id="door" hidden></p>
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="Search: ink swft, q4 qwen…" aria-label="Search models by name, family or location" autocomplete="off">
+      <span class="hint">Click a column heading to sort, again to reverse; drag a heading to move it.</span>
+      <button id="columns-button" type="button" aria-expanded="false" aria-controls="columns-panel">Columns</button>
+      <div id="columns-panel" class="panel" hidden>
+        <p class="label">Show and order columns</p>
+        <ol id="columns-list"></ol>
+        <button id="columns-reset" type="button">Show all, default order</button>
+      </div>
+    </div>
     <p class="explain" id="explain" hidden><strong id="explain-name"></strong> <span id="explain-text"></span>
       Scores are each publisher's own, run on different setups: a few points apart is a tie.
       <a id="explain-about" target="_blank" rel="noopener" hidden>About this benchmark</a></p>
     <div class="table-wrap">
     <table>
-      <thead>
-        <tr><th>Model</th><th>Engine</th><th class="num">Context</th><th>Images</th><th>GPUs</th><th>Thinking</th><th class="num">Code t/s</th><th class="num">Prose t/s</th><th class="num" title="On disk, each file once however many hardlinks name it">Disk</th><th class="num" title="What removing it frees: its files no other model uses">Frees</th><th>Location</th></tr>
-      </thead>
+      <thead></thead>
       <tbody id="fit"></tbody>
     </table>
     </div>
-    <p class="notice" id="empty" hidden>Nothing fits all of these. Loosen a filter, or open the list below to see what each model misses.</p>
+    <p class="notice" id="empty" hidden></p>
 
     <details id="nofit-section">
       <summary>Not fitting (<span id="nofit-count">0</span>), with what each misses</summary>
       <div class="table-wrap">
       <table>
-        <thead>
-          <tr><th>Model</th><th>Engine</th><th class="num">Context</th><th>Images</th><th>GPUs</th><th>Thinking</th><th class="num">Code t/s</th><th class="num">Prose t/s</th><th class="num" title="On disk, each file once however many hardlinks name it">Disk</th><th class="num" title="What removing it frees: its files no other model uses">Frees</th><th>Location</th></tr>
-        </thead>
+        <thead></thead>
         <tbody id="nofit"></tbody>
       </table>
       </div>

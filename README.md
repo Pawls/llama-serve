@@ -153,9 +153,13 @@ Tests: `.\test-switchboard.ps1` runs the proxy against fake engines on loopback 
 Tray menu: **Model finder (which models fit)** opens `http://127.0.0.1:8407/`, a page that lists every router
 preset, Strata size and ninfer profile and drops the ones that miss what you need: the context (a slider from 8K to
 1M, or type `32k`, `262144` or `1M`), images, GPU 1 only (ticked by itself while Reserve GPU 0 is on), engine,
-thinking, code-only drafter lanes and a minimum speed. Sort by a benchmark, speed on code, context or name. The model an engine is
-serving now is marked **loaded**, and the list of models that do not fit says what each one misses. Filters are kept
-in the browser between visits. The page itself only reads; each row that is not loaded has a **Load** button that
+thinking, code-only drafter lanes and a minimum speed. Click a column heading to sort by it (numbers start largest
+first, text A to Z; click again to reverse; a missing value stays last either way). **Columns** shows or hides each
+column and moves it up or down; dragging a heading onto another also moves it, just before that one. The search field
+filters both lists: every word must match, either as letters in order in the id, model id, family or location
+(`ink swft` finds `inkling2-mini-swift`, `q4 qwen` the 4-bit Qwen sizes) or as the start of a word in the description.
+The model an engine is serving now is marked **loaded**, and the list of models that do not fit says what each one
+misses. Filters, column order, hidden columns and the sort are kept in the browser between visits; the search is not. The page itself only reads; each row that is not loaded has a **Load** button that
 asks the front door to start it (below).
 
 Context, images, GPUs and thinking are read from the files the engines start with (`presets.ini`, the Strata
@@ -170,7 +174,7 @@ ran the older `allow-switchboard.ps1`, run `allow-tray-ports.ps1` once: it adds 
 
 **Benchmark columns.** Each model shows the scores its publisher gives on its own page (read 2026-11-27), for the
 full-precision model: the quant and drafter lanes this PC runs share that number, and none of it was measured here.
-Picking a benchmark in **Sort by** puts the highest score first and shows a line on what it tests and what a higher
+Sorting by a benchmark's column puts the highest score first and shows a line on what it tests and what a higher
 number means; a score links to the page it came from and its tooltip names the model and harness. The page opens
 sorted by the benchmark the most model families report (GPQA Diamond) until you pick a sort. Publishers run different
 harnesses, so a few points apart is a tie. A dash means the publisher gives no number: `qwen3-coder-30b` (its card

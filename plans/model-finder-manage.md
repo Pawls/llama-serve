@@ -10,12 +10,12 @@
 > that model is loaded or a switch is in flight is refused (S4); a delete-unused path outside the scanned roots or
 > now in use is refused (S5); column state saved before a new benchmark column existed (S3).
 > **Flow:** lean
-> **Next:** S3 — column chooser, two-way sort, fuzzy search (S1 waits only on its tray reinstall after the merge)
+> **Next:** S4 — delete a model from the page (S1 waits only on its tray reinstall after the merge)
 > **Branch:** S1 `chore/prune-text-lanes` (its own PR); S2-S5 `feat/finder-manage` (one PR), both off `main`
 
 - [S1 — Remove three text-only GPU 1 lanes](#s1)
 - ~~[S2 — Files, sizes and location in the catalog and page](#s2)~~
-- [S3 — Column chooser, two-way sort, fuzzy search](#s3)
+- ~~[S3 — Column chooser, two-way sort, fuzzy search](#s3)~~
 - [S4 — Delete a model from the page](#s4)
 - [S5 — Files no model uses](#s5)
 
@@ -182,25 +182,47 @@ Playwright on the worktree's `web/` with a real catalog: no page errors, and siz
 - **Note (for S5):** `F:\AI\strata\terminal\data\expert-profile.bin` is shared by three Strata sizes and lies outside
   the scanned roots; `F:\AI\Strata-data\mtp\rt` is shared by three sizes too.
 
-### S3 — Column chooser, two-way sort, fuzzy search · Opus 5.5 / medium {#s3}
+### ~~S3 — Column chooser, two-way sort, fuzzy search · Opus 5.5 / medium~~ {#s3}
 
-**Status:** not started.
+**Status:** done on `feat/finder-manage` 2026-12-05 (not merged; S4-S5 follow on the same branch).
 **Touches:** `web/model-finder.js`, `web/model-finder.html`, `web/model-finder.test.mjs`, README § Using the model finder.
 **After:** S2.
 **Seam:** the page's pure exports under node; a Playwright screenshot of the page from `logs` fixtures.
 
-- [ ] One `COLUMNS` table (key, label, numeric, value, cell) drives the header and rows; the name column is fixed
+- [x] One `COLUMNS` table (key, label, numeric, value, cell) drives the header and rows; the name column is fixed
       first. The **sort** `<select>` goes: clicking a header sorts by it, clicking again flips the direction
       (numbers start descending, text ascending), `aria-sort` set; missing values sort last both ways.
       `sortModels(entries, key, dir, families)` tested for both directions and missing values.
-- [ ] A **Columns** button opens a panel listing every column (benchmarks included) with a checkbox and up/down
+- [x] A **Columns** button opens a panel listing every column (benchmarks included) with a checkbox and up/down
       buttons; headers can also be dragged to reorder. State `{order, hidden, sort, dir}` in `localStorage`;
       `mergeColumnState(saved, available)` keeps saved order, appends new columns, drops gone ones (tested).
       Default until Paul picks: today's columns and order, sorted by the most-reported benchmark.
-- [ ] A search field above the table: `fuzzyMatch(query, entry)` matches when every space-separated word is a
+- [x] A search field above the table: `fuzzyMatch(query, entry)` matches when every space-separated word is a
       case-insensitive subsequence of id, model id, description, family or location (tested: `q4 qwen` finds
       `qwen4-35b-a3b-ud-q4_k_xl`, `ink swft` finds `inkling2-mini-swift`, `zzz` finds none). It filters both lists.
-- [ ] Playwright screenshot at 1440 px and 900 px: header, chooser open, search active.
+- [x] Playwright screenshot at 1440 px and 900 px: header, chooser open, search active.
+
+Verified 2026-12-05: `node --test web/model-finder.test.mjs` 52/52; `.\test-model-finder.ps1` passes except the known
+"every real entry has a model-catalog.json row". Playwright on the worktree's `web/` with a catalog built from the real
+launch files, 18 checks, no page errors: default sort GPQA Diamond descending; Context click descending then
+ascending; Location starts ascending; hiding Engine, moving Disk up (focus stays on the moved row's button), dragging
+Frees onto Context (lands just before it) all survive a reload; Escape closes the panel; `ink swft` finds only
+`inkling2-mini-swift`; `zzz` shows "No model matches the search."; reset restores every column; an old picked sort in
+`model-finder.filters` carries over.
+
+- **Ruling:** cells are data, not DOM: each column's `cell(e, families)` returns `{text, className, title, href}`
+  and the page turns it into a `<td>`, so the table stays importable and testable under node. The name column has no
+  `cell`: the page draws it with its Load button.
+- **Ruling:** a migrated old sort keeps the column's own first direction (name ascending, the rest descending), not
+  `desc` for all, since that is what the old page showed. It is read from `model-finder.filters` until the column
+  state is first changed, then lives in `model-finder.columns`. The old `sort`/`sortChosen` keys are no longer written.
+- **Ruling:** the column state is fitted to the catalog's columns on each catalog load and saved only on a user
+  change, so a saved benchmark column or sort is not lost while the catalog is still loading.
+- **Ruling:** a description matches a search word by word start, not letters in order: "ink" is in order inside
+  "thinking", and `ink swft` found three Swift lanes besides `inkling2-mini-swift`. Id, model id, family and location
+  keep the letter-order match. The search is not saved between visits.
+- **Ruling:** headers are rebuilt only when the columns or the sort change, so the 5 s status poll neither takes
+  focus off a header nor drops a drag in progress. Images sorts like a number (models that read images first).
 
 ### S4 — Delete a model from the page · Opus 5.5 / high {#s4}
 
