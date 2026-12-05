@@ -90,8 +90,91 @@ try {
 catch { Check 'Strata: a config without --max-context does not break the build' $_.Exception.Message 'no error' }
 finally { Remove-Item $noContextDir -Recurse -Force }
 
+Write-Host 'Files and sizes'
+. (Join-Path $Root 'model-files.ps1')
+$disk = Join-Path ([IO.Path]::GetTempPath()) "model-catalog-test-files-$PID"
+function Put([string]$Rel, [int]$Bytes) {
+    $path = Join-Path $disk $Rel
+    New-Item -ItemType Directory -Force (Split-Path $path) | Out-Null
+    [IO.File]::WriteAllBytes($path, [byte[]]::new($Bytes))
+    $path
+}
+try {
+    $shard1 = Put 'm\x-00001-of-00002.gguf' 1000
+    $shard2 = Put 'm\x-00002-of-00002.gguf' 2000
+    $shared = Put 'm\mm.gguf' 300
+    $blob = Put 'hub\blobs\abc' 4000
+    $linked = Join-Path $disk 'm\linked.gguf'
+    New-Item -ItemType HardLink -Path $linked -Target $blob | Out-Null
+    Put 's\q-00001-of-00002.gguf' 7000 | Out-Null
+    $ple = Put 's\q-00002-of-00002.gguf' 500
+    Put 's\pack\a.bin' 10 | Out-Null
+    Put 's\pack\tokenizer\t.json' 20 | Out-Null
+    Put 'strata-root\learned.bin' 40 | Out-Null
+    Put 'n\models\ink\ink.ninfer' 600 | Out-Null
+    Put 'n\cache\inkling2-mini.pfx' 70 | Out-Null
+    Put 'n\models\qwen3_8_27b.ninfer' 800 | Out-Null
+
+    $twin = @($blob, $linked | Sort-Object)
+    Check 'file facts: a hardlink twin is one file id with both paths' (@(Get-FileFacts @($blob, $linked)) |
+        ForEach-Object { @(($_.Id -eq (Get-FileFacts $blob).Id), $_.Bytes, @($_.Links | Sort-Object)) }) @(
+        $true, 4000, $twin, $true, 4000, $twin)
+    Check 'file facts: a shard 1 brings its siblings, a missing path is flagged' (@(Get-FileFacts @($shard1, "$disk\m\none.gguf")) |
+        ForEach-Object { @($_.Path, $_.Bytes, $_.Missing) }) @($shard1, 1000, $false, $shard2, 2000, $false, "$disk\m\none.gguf", 0, $true)
+
+    $presets = Join-Path $disk 'presets.ini'
+    Set-Content $presets @"
+[sharded]
+model = $($shard1 -replace '\\', '/')
+mmproj = $($shared -replace '\\', '/')
+ctx-size = 8192
+[shares]
+model = $($linked -replace '\\', '/')
+mmproj = $($shared -replace '\\', '/')
+ctx-size = 8192
+[gone]
+model = $disk/m/none.gguf
+ctx-size = 8192
+"@
+    $strataDir = Join-Path $disk 'strata-root\terminal'
+    New-Item -ItemType Directory -Force $strataDir | Out-Null
+    $cfg = @{ model_name = 'q'; expert_profile_save = 'learned.bin'; tokenizer = "$disk\s\pack\tokenizer"
+        args = @('--max-context', '262144', '--pack', "$disk\s\pack", '--native', $ple, '--ple-gguf', $ple) }
+    Set-Content (Join-Path $strataDir 'strata-q.json') ($cfg | ConvertTo-Json)
+    Set-Content (Join-Path $strataDir 'run-q.bat') '@echo off'
+    $ninferScript = Join-Path $disk 'start-ninfer.ps1'
+    Set-Content $ninferScript @"
+`$NinferDir = '$disk\n'
+`$Ink = 'models\ink\ink.ninfer'
+`$Inkling = @{
+    'inkling2-mini'      = @{ File = `$Ink; Context = 262144; Gpus = '' }
+    'inkling2-mini-2gpu' = @{ File = `$Ink; Context = 786432; Gpus = 'x' }
+}
+"@
+    $sz = Build @{ Presets = $presets; NinferScript = $ninferScript; Metadata = (Join-Path $Fixtures 'model-catalog.json'); StrataDir = $strataDir }
+    function Sizes([string]$Id) { $sz.entries | Where-Object id -eq $Id | ForEach-Object { @($_.location, $_.bytes, $_.freeBytes) } }
+    Check 'router: shards and mmproj counted; the mmproj another preset uses is not freed' (Sizes 'sharded') @("$disk\m", 3300, 3000)
+    Check 'router: a hardlinked model counts once, with every link listed' ($sz.entries | Where-Object id -eq 'shares' |
+        ForEach-Object { @($_.bytes, $_.freeBytes, @($_.files[0].links | Sort-Object), @($_.files[1].sharedWith)) }) @(
+        4300, 4000, $twin, @('sharded'))
+    Check 'router: a missing model file is listed as missing and sized 0' ($sz.entries | Where-Object id -eq 'gone' |
+        ForEach-Object { @($_.bytes, $_.files[0].path, $_.files[0].missing) }) @(0, "$disk\m\none.gguf", $true)
+    Check 'Strata: pack, shard 2 (not shard 1), tokenizer and the saved profile, each once' (Sizes 'q') @("$disk\s", 570, 570)
+    Check 'ninfer: the artifact and its cache file; two profiles on one file free only the cache' (@(Sizes 'inkling2-mini') +
+        @(Sizes 'inkling2-mini-2gpu')) @("$disk\n\models\ink", 670, 70, "$disk\n\models\ink", 600, 0)
+    Check 'ninfer: Qwen3.8-27B is run.bat''s file under models' (Sizes 'qwen38-27b') @("$disk\n\models", 800, 800)
+}
+finally { Remove-Item $disk -Recurse -Force }
+
 Write-Host 'Real files'
+$timer = [Diagnostics.Stopwatch]::StartNew()
 $real = Build @{}
+Check 'the real build, sizes included, stays under the tray''s 30 s timeout' ($timer.Elapsed.TotalSeconds -lt 30) $true
+Write-Host "        real build: $([math]::Round($timer.Elapsed.TotalSeconds, 1)) s"
+$swift = $real.entries | Where-Object id -eq 'swift-iq3_s'
+$swiftShards = (Get-ChildItem 'F:\AI\Strata-data\models\swift-IQ3_S\*.gguf' | Measure-Object Length -Sum).Sum
+Check 'swift-iq3_s: its folder, and a size no smaller than its two shards' @($swift.location, $swift.bytes -ge $swiftShards) @(
+    'F:\AI\Strata-data\models\swift-IQ3_S', $true)
 Check 'gemma4-31b: 262144 with images, both GPUs' ((Pick $real 'gemma4-31b') | ForEach-Object { @($_.context, $_.vision, $_.gpus) }) @(262144, $true, 'both')
 Check 'qwen3-coder-30b: 262144, text, both GPUs' ((Pick $real 'qwen3-coder-30b') | ForEach-Object { @($_.context, $_.vision, $_.gpus) }) @(262144, $false, 'both')
 Check 'muse-glimmer-30b: always reasons, dflash, GPU 1' ((Pick $real 'muse-glimmer-30b') | ForEach-Object { @($_.thinking, $_.drafter, $_.gpus) }) @('always', 'dflash', 'gpu1')
