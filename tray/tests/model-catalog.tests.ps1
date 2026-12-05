@@ -173,7 +173,7 @@ Check 'the real build, sizes included, stays under the tray''s 30 s timeout' ($t
 Write-Host "        real build: $([math]::Round($timer.Elapsed.TotalSeconds, 1)) s"
 $swift = $real.entries | Where-Object id -eq 'swift-iq3_s'
 $swiftShards = (Get-ChildItem 'F:\AI\Strata-data\models\swift-IQ3_S\*.gguf' | Measure-Object Length -Sum).Sum
-Check 'swift-iq3_s: its folder, and a size no smaller than its two shards' @($swift.location, $swift.bytes -ge $swiftShards) @(
+Check 'swift-iq3_s: its folder, and a size no smaller than its two shards' @($swift.location, ($swift.bytes -ge $swiftShards)) @(
     'F:\AI\Strata-data\models\swift-IQ3_S', $true)
 Check 'gemma4-31b: 262144 with images, both GPUs' ((Pick $real 'gemma4-31b') | ForEach-Object { @($_.context, $_.vision, $_.gpus) }) @(262144, $true, 'both')
 Check 'qwen3-coder-30b: 262144, text, both GPUs' ((Pick $real 'qwen3-coder-30b') | ForEach-Object { @($_.context, $_.vision, $_.gpus) }) @(262144, $false, 'both')
