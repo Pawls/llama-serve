@@ -386,6 +386,15 @@ test('fuzzyMatch: an empty query matches everything, and an entry without the op
   assert.ok(fuzzyMatch('bre', { id: 'bare' }));
 });
 
+// Letters in order turn up in almost any sentence, so a description matches only where one of its words starts
+// with the query word: "ink" is not found in "thinks".
+test('fuzzyMatch: a description matches by word start, not letters in order', () => {
+  const swiftLane = { id: 'swift-iq3_s', description: 'Thinks less than the base model' };
+  assert.ok(!fuzzyMatch('ink swft', swiftLane));
+  assert.ok(fuzzyMatch('less swft', swiftLane));
+  assert.ok(fuzzyMatch('BASE', swiftLane));
+});
+
 test('fuzzyMatch searches the model id, family and location too', () => {
   assert.ok(fuzzyMatch('strata-data', qwen4));
   assert.ok(fuzzyMatch('2-mini-swift', swift));
