@@ -12,7 +12,7 @@
 >
 > **Flow:** lean
 >
-> **Next:** Q1, from its **Note** (record the bench, then clients, cleanup, the Inkling decision, docs, PR)
+> **Next:** Q1, from its **Note** (clients, tray, cleanup, the Inkling decision, docs, PR)
 >
 > **Branch:** `feat/qwen4-35b-a3b`
 
@@ -30,7 +30,8 @@
 - [x] Tool calls 3/3.
 - [x] Reads a test picture correctly (text, shapes, colors), through the CPU picture reader.
 - [x] Needle found at 377,083 tokens (96 s) and 798,299 tokens (261 s); peak VRAM 23,472 / 21,010 MiB.
-- [ ] Needle just under 1M, and speed at 2K / 52K / 128K: running when the session stopped (see the Note).
+- [x] Needle found at 1,031,496 tokens (388 s). Net tok/s at 2K / 52K / 128K, medians of 5: code 179 / 168 / 154,
+      essay 148 / 136 / 128 (`logs\bench-depth-20261204-1814.txt`); peak VRAM 23,742 / 21,010 MiB.
 - [x] `stop-strata.ps1` stops the new engine and frees both cards.
 - [ ] Tray rebuilt with `install-tray.ps1` (restarts Paul's tray, so say so); the menu item and engine check exercised.
 - [x] Catalog row added (`test-model-finder.ps1` passes).
@@ -42,9 +43,9 @@
 
 **Note (2026-12-04, stopped at the context line):**
 
-- **Results to record.** `logs\qwen4-needle-20261204.txt` (its last entry is the 1M retry), `logs\qwen4-needle-vram.txt`
-  and the newest `logs\bench-depth-*.txt`. Short replies decoded at 120-170 tok/s; prompts read at 3,000-4,800 tok/s.
-  Strata was left running with Qwen4 loaded (it unloads itself when idle); `stop-strata.ps1` stops it.
+- **Results still to copy into README.md:** the boxes above, `logs\qwen4-needle-20261204.txt` and
+  `logs\bench-depth-20261204-1814.txt`. Prompts read at 3,000-4,800 tok/s. Strata was left running with Qwen4 loaded
+  (it unloads itself when idle); `stop-strata.ps1` stops it.
 - **The model id says Q4, the weights are Q8.** `model_name` in
   `F:\AI\strata\terminal\strata-qwen4-35b-a3b-custom-ud-q8-k-xl.json` is `qwen4-35b-a3b-ud-q4_k_xl` on purpose:
   Strata 0.2.27 turns pictures and the draft layer off for a Qwen4 id it does not know (`build_of_model_name` in
@@ -62,7 +63,7 @@
 - **Qwen3.6 files:** `F:\AI\models\llm\unsloth\Qwen3.6-35B-A3B-GGUF` (42 GB). Searches of `F:\AI` configs and LM Studio
   found no other user of it; the stopped WSL distro was not searched. The HauhauCS Qwen3.6 fine-tune is a separate
   model and stays.
-- **Inkling decision.** Paul's condition is met on two GPUs (798K against 768K). Not yet known: whether Qwen4 runs on
+- **Inkling decision.** Paul's condition is met on two GPUs (1.03M against 768K). Not yet known: whether Qwen4 runs on
   GPU 1 alone, which Inkling does at 256K with images. Also, Swift Inkling 2 Mini was added only on 2026-12-03, and
   `plans/context-and-quality-benches.md` (A2, A3) and hitl task #52 still use Inkling. Tell Paul both before deleting
   `F:\AI\ninfer-3090\models\*inkling*` and `F:\AI\Strata-data\models\inkling-2-mini`.
