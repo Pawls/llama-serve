@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as finder from './model-finder.js';
 
-const { filterModels, sortModels, defaultFilters, whyHidden, parseContext, formatContext, loadedIds, thinkingName,
-  scoreOf, benchmarkColumns, benchOf } = finder;
+const { filterModels, sortModels, defaultFilters, whyHidden, parseContext, formatContext, formatBytes, loadedIds,
+  thinkingName, scoreOf, benchmarkColumns, benchOf } = finder;
 
 const entries = [
   { id: 'big-vision', engine: 'router', context: 262144, vision: true, gpus: 'both', thinking: 'on', speed: { code: 57, prose: 50 } },
@@ -111,6 +111,14 @@ test('formatContext writes tokens in binary K and M, as the tray menu does', () 
   assert.equal(formatContext(1048576), '1M');
   assert.equal(formatContext(786432), '768K');
   assert.equal(formatContext(188416), '184K');
+});
+
+test('formatBytes writes GB with one decimal in binary units, as Explorer does', () => {
+  assert.equal(formatBytes(18982458624), '17.7 GB');   // qwen3_8_27b.ninfer: 18,982,458,624 bytes
+  assert.equal(formatBytes(1610612736), '1.5 GB');
+  assert.equal(formatBytes(1073741824), '1.0 GB');
+  assert.equal(formatBytes(0), '0.0 GB');
+  assert.equal(formatBytes(undefined), '–');
 });
 
 const running = [
