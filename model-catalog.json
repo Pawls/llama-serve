@@ -7,8 +7,6 @@
     "swift-qwen3.8-27b": { "family": "swift-1.5-27b", "description": "Swift 1.5 with the built-in MTP drafter; faster only for short prose chats.", "speed": { "code": 67, "prose": 53 } },
     "qwen3.8-27b-nopreserve": { "family": "qwen3.8-27b", "description": "Qwen3.8-27B like the default, but earlier turns' thinking is dropped from the prompt (BoxelBuilder).", "speed": { "code": 54 } },
     "qwen3.8-fable-q5": { "family": "qwen3.8-fable", "description": "DavidAU's Qwen3.8-27B coding merge (uncensored).", "speed": { "code": 59 } },
-    "qwen3.6-35b-a3b": { "family": "qwen3.6-35b-a3b", "description": "Older Qwen MoE, very fast (3B active). Qwen3.8 is better.", "speed": { "code": 112 } },
-    "qwen3.6-35b-a3b-dflash": { "family": "qwen3.6-35b-a3b", "description": "Qwen3.6-35B-A3B, text only, with a DFlash drafter: much faster on code, slower on prose.", "codeOnly": true, "speed": { "code": 156, "prose": 63 } },
     "qwen3-coder-30b": { "family": "qwen3-coder-30b-a3b", "description": "Coding-only MoE that never thinks.", "speed": { "code": 135 } },
     "qwen3-coder-30b-dflash": { "family": "qwen3-coder-30b-a3b", "description": "Qwen3-Coder-30B with a DFlash drafter: much faster on code, much slower on prose.", "codeOnly": true, "speed": { "code": 190, "prose": 56 } },
     "gemma4-31b": { "family": "gemma-4-31b", "description": "Google Gemma 4, dense, at its full context with images.", "speed": { "code": 36, "prose": 36 } },
@@ -22,6 +20,7 @@
     "swift-iq3_s": { "family": "swift-1.5-flash-next", "description": "Strata's default: Swift 1.5 of the 125B Qwen3.8-Flash-Next MoE, IQ3_S. The biggest local model; shorter thinking.", "thinking": "on", "speed": { "code": 126, "prose": 94 } },
     "iq3_xxs": { "family": "qwen3.8-flash-next", "description": "Qwen3.8-Flash-Next 125B on Strata, IQ3_XXS: the fastest Strata size, reads long prompts 1.4-2.5x faster than Swift.", "thinking": "on", "speed": { "code": 142, "prose": 106 } },
     "unsloth-ud-q4_k_xl": { "family": "qwen3.8-flash-next", "description": "Qwen3.8-Flash-Next 125B, Unsloth 4-bit: the most accurate Strata quant, slower, leaves ~4 GB of RAM (use the memory saver).", "thinking": "on", "speed": { "code": 75, "prose": 72 } },
+    "qwen4-35b-a3b-custom-ud-q8-k-xl": { "family": "qwen4-35b-a3b", "description": "Qwen4 35B-A3B on Strata, UD-Q8_K_XL: near full precision, the longest context here (1M), reads images.", "thinking": "on" },
     "inkling-2-mini-sq-20": { "family": "inkling-2-mini", "description": "Inkling 2 Mini, lossless SQ-20, on Strata across both GPUs.", "thinking": "on", "speed": { "code": 56, "prose": 56 } },
     "inkling-2-mini-sq-20-gpu1": { "family": "inkling-2-mini", "description": "Inkling 2 Mini SQ-20 on Strata, GPU 1 alone (the cache spills to RAM past ~56k tokens). Not in the tray menu.", "thinking": "on", "speed": { "code": 85, "prose": 66 } },
     "inkling2-mini": { "family": "inkling-2-mini", "description": "Inkling 2 Mini UD-IQ4_XS on ninfer, GPU 1 alone.", "thinking": "on", "speed": { "code": 124, "prose": 108 } },
@@ -57,18 +56,6 @@
         "ifbench": { "value": 81.3 },
         "deepswe-1.1": { "value": 58.7, "setting": "best of Claude Code and mini-SWE-agent" },
         "jobbench": { "value": 55.7 }
-      }
-    },
-    "qwen3.6-35b-a3b": {
-      "source": "https://huggingface.co/Qwen/Qwen3.6-35B-A3B", "measuredOn": "Qwen3.6-35B-A3B",
-      "scores": {
-        "gpqa-diamond": { "value": 86.0, "setting": "the page's row says GPQA; its Gemma 4 columns match Google's GPQA Diamond" },
-        "livecodebench-v6": { "value": 80.4 },
-        "hle": { "value": 21.4 },
-        "swe-bench-pro": { "value": 49.5, "setting": "Qwen's own agent scaffold" },
-        "swe-bench-verified": { "value": 73.4, "setting": "Qwen's own agent scaffold" },
-        "swe-bench-multilingual": { "value": 67.2, "setting": "Qwen's own agent scaffold" },
-        "mmlu-pro": { "value": 85.2 }
       }
     },
     "gemma-4-31b": {
@@ -109,6 +96,13 @@
         "swe-bench-pro": { "value": 59.6, "setting": "OpenHands harness" },
         "swe-bench-verified": { "value": 79, "setting": "OpenHands harness" },
         "swe-bench-multilingual": { "value": 71.4, "setting": "OpenHands harness" }
+      }
+    },
+    "qwen4-35b-a3b": {
+      "source": "https://huggingface.co/Qwen/Qwen4-35B-A3B", "measuredOn": "Qwen4-35B-A3B",
+      "scores": {
+        "gpqa-diamond": { "value": 86.9, "setting": "the page's chart says GPQA; its Qwen3.8 bars match the GPQA Diamond scores above" },
+        "deepswe-1.1": { "value": 61.8 }
       }
     },
     "inkling-2-mini": {

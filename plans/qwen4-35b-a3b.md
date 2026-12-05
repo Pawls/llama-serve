@@ -17,7 +17,7 @@
 >
 > **Branch:** `feat/qwen4-35b-a3b`
 
-### Q1 — Qwen4 on Strata, Qwen3.6 removed, Inkling decided · Opus 5.5 / high {#q1}
+## Q1 — Qwen4 on Strata, Qwen3.6 removed, Inkling decided · Opus 5.5 / high {#q1}
 
 **Status:** in progress.
 **Touches:** Strata install (outside the repo), `tray/LlamaTray.cs`, `stop-strata.ps1`, `model-catalog.json`,
@@ -29,6 +29,8 @@
 - [ ] UD-Q8_K_XL installed as a custom build at 1M context, both GPUs, pictures on if the engine reads them.
 - [ ] Starts without a `LOW` VRAM line; free VRAM per card and free RAM recorded.
 - [ ] Tool calls 3/3 (`test-tool-calls.ps1 -BaseUrl http://127.0.0.1:8411`).
+- [ ] Reads a test picture correctly. Qwen3.6 and Inkling both read images and Strata 0.2.27 says its app does not yet
+      for Qwen4 on NVIDIA, so neither is removed before this passes.
 - [ ] Needle found at 300K or deeper, at a depth Inkling also reached; speed at 2K and at depth recorded.
 - [ ] Tray item, `stop-strata.ps1` and the tray's engine check see the new engine; a stop frees both cards.
 - [ ] Catalog row, Pi, VS Code, Hermes and opencode list it.

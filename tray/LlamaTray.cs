@@ -567,13 +567,14 @@ static class ServerProcesses
     public static bool NinferRunning() { return AnyRunning("ninfer-serve", @"F:\AI\ninfer-3090\"); }
 
     // Strata's engine, which exists only while a model is loading or loaded (it exits on unload).
-    // Inkling has its own engine, which setup installs as a component under %LOCALAPPDATA%, not in the clone.
-    static readonly string InklingEngineDir = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Strata\components\shapes\inkling2\");
+    // Qwen4 and Inkling have their own engines, which setup installs as components under %LOCALAPPDATA%, not in the clone.
+    static readonly string ShapeEngineDir = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Strata\components\shapes\");
 
     public static bool StrataEngineRunning()
     {
-        return AnyRunning("strata", @"F:\AI\strata\terminal\engine\") || AnyRunning("strata-inkling", InklingEngineDir);
+        return AnyRunning("strata", @"F:\AI\strata\terminal\engine\")
+            || new[] { "strata", "strata-q4-lite", "strata-inkling" }.Any(name => AnyRunning(name, ShapeEngineDir));
     }
 
     static bool AnyRunning(string processName, string exeDir)
@@ -696,6 +697,7 @@ sealed partial class TrayApp : ApplicationContext
     static readonly StrataSize[] StrataSizes =
     {
         new StrataSize("swift-iq3_s", "Swift 1.5 IQ3_S", null),
+        new StrataSize("qwen4-35b-a3b-custom-ud-q8-k-xl", "Qwen4 35B-A3B UD-Q8_K_XL (1M context, images)", null),
         new StrataSize("iq3_xxs", "Flash-Next IQ3_XXS (fastest)", null),
         new StrataSize("unsloth-ud-q4_k_xl",
             "Flash-Next UD-Q4_K_XL (4-bit, more accurate, slower)",
