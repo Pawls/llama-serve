@@ -82,6 +82,12 @@ export function formatContext(tokens) {
   return trim(tokens / 1024) + 'K';
 }
 
+// Binary units labelled GB, as Explorer shows them, so a size here matches the one in a file's Properties.
+export function formatBytes(bytes) {
+  if (bytes == null) return '–';
+  return (bytes / 1073741824).toFixed(1) + ' GB';
+}
+
 // The ids of the entries an engine is serving now, from the tray's status.json. Strata sizes can share a model id,
 // so a size the tray reports picks one of them; without it every size with that id is marked.
 export function loadedIds(status, entries) {
@@ -277,9 +283,23 @@ function startPage() {
       cell('td', thinkingName(e.thinking)),
       cell('td', e.speed?.code ?? '–', 'num'),
       cell('td', e.speed?.prose ?? '–', 'num'),
+      ...diskCells(e),
       ...state.columns.map(bench => scoreCell(e, bench)));
     if (e.codeOnly) tr.classList.add('code-only');
     return tr;
+  }
+
+  // Disk counts each file once however many hardlinks name it; Frees leaves out files another entry uses.
+  function diskCells(e) {
+    const exact = bytes => bytes == null ? '' : bytes.toLocaleString('en-US') + ' bytes';
+    const disk = cell('td', formatBytes(e.bytes), 'num');
+    disk.title = exact(e.bytes);
+    const frees = cell('td', formatBytes(e.freeBytes), 'num' + (e.freeBytes ? '' : ' muted'));
+    frees.title = exact(e.freeBytes);
+    const where = cell('td', e.location ?? '–', 'path');
+    where.title = (e.files ?? []).map(f => f.path + (f.missing ? ' (missing)'
+      : '  ' + formatBytes(f.bytes) + (f.sharedWith?.length ? ', also ' + f.sharedWith.join(', ') : ''))).join('\n');
+    return [disk, frees, where];
   }
 
   function render() {

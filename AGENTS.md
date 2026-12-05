@@ -138,7 +138,9 @@ Other moving parts:
   ([tray/ModelFinder.cs](./tray/ModelFinder.cs), [tray/TrayModelFinder.cs](./tray/TrayModelFinder.cs), `web\`): every
   router preset, Strata size and ninfer profile, filtered by context, images, GPUs, engine, thinking and speed.
   [model-catalog.ps1](./model-catalog.ps1) builds `logs\model-catalog.json` from the launch files through
-  [model-sources.ps1](./model-sources.ps1) (which `sync-opencode.ps1` also uses) plus
+  [model-sources.ps1](./model-sources.ps1) (which `sync-opencode.ps1` also uses), each entry's files and sizes through
+  [model-files.ps1](./model-files.ps1) (hardlinks counted once by file id; `GET /catalog.json?rescan=1` rebuilds
+  after a change deep in a model folder), plus
   [model-catalog.json](./model-catalog.json) (descriptions, speeds, code-only lanes, Strata and ninfer thinking); the
   tray reruns it when a source is newer. **A new preset, Strata size or ninfer profile needs a row in
   `model-catalog.json`**; `.\test-model-finder.ps1` fails until it has one. Its `families` table holds each

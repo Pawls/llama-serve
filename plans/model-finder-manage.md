@@ -10,11 +10,11 @@
 > that model is loaded or a switch is in flight is refused (S4); a delete-unused path outside the scanned roots or
 > now in use is refused (S5); column state saved before a new benchmark column existed (S3).
 > **Flow:** lean
-> **Next:** S2 — files, sizes and location in the catalog (S1 waits only on its tray reinstall after the merge)
+> **Next:** S3 — column chooser, two-way sort, fuzzy search (S1 waits only on its tray reinstall after the merge)
 > **Branch:** S1 `chore/prune-text-lanes` (its own PR); S2-S5 `feat/finder-manage` (one PR), both off `main`
 
 - [S1 — Remove three text-only GPU 1 lanes](#s1)
-- [S2 — Files, sizes and location in the catalog and page](#s2)
+- ~~[S2 — Files, sizes and location in the catalog and page](#s2)~~
 - [S3 — Column chooser, two-way sort, fuzzy search](#s3)
 - [S4 — Delete a model from the page](#s4)
 - [S5 — Files no model uses](#s5)
@@ -125,32 +125,62 @@ from the main checkout). 36.3 GB freed (17.6 GB Q4_K_XL, 18.7 GB `inkling2-mini-
       main merged in or the checkout is back on `main`.
 - Cancel if: Paul reverses a pick before the PR.
 
-### S2 — Files, sizes and location in the catalog and page · Opus 5.5 / medium {#s2}
+### ~~S2 — Files, sizes and location in the catalog and page · Opus 5.5 / medium~~ {#s2}
 
-**Status:** not started.
+**Status:** done on `feat/finder-manage` 2026-12-05 (not merged; S3-S5 follow on the same branch).
 **Touches:** `model-sources.ps1`, new `model-files.ps1`, `model-catalog.ps1`, `tray/TrayModelFinder.cs`
 (`ModelCatalogSources`), `tray/ModelFinder.cs` (`?rescan=1`), `web/model-finder.js`, `web/model-finder.html`,
 `tray/tests/model-catalog.tests.ps1`, `web/model-finder.test.mjs`, `tray/tests/ModelFinderTests.cs`.
 **After:** S1.
 **Seam:** `model-catalog.ps1 -Out` on fixtures; the page's pure exports under node.
 
-- [ ] `model-sources.ps1` returns each entry's paths: router `model`, `mmproj`, `spec-draft-model`; Strata `--pack`,
+- [x] `model-sources.ps1` returns each entry's paths: router `model`, `mmproj`, `spec-draft-model`; Strata `--pack`,
       `--native`, `--ple-gguf`, `--native-dense-gguf`, `--mtp`, `--expert-profile`, `vision.mmproj`, `qwen4_mtp`;
       ninfer `File` under `F:\AI\ninfer-3090` plus `cache\<profile>.pfx`. A GGUF named `-00001-of-0000N` adds its
       sibling shards. Test on fixtures: shards expand, a missing path is listed with `missing: true`.
-- [ ] New `model-files.ps1` (dot-sourced): `Get-FileFacts <paths>` returns per file its bytes, a file id
+- [x] New `model-files.ps1` (dot-sourced): `Get-FileFacts <paths>` returns per file its bytes, a file id
       (volume serial + index, `GetFileInformationByHandle` through one `Add-Type`) and every hardlink path
       (`FindFirstFileNameW`/`FindNextFileNameW`); a folder expands to its files. Test: a fixture file with a
       `New-Item -ItemType HardLink` twin is one id with two paths.
-- [ ] Catalog entries gain `location` (the folder of the main weights file or the ninfer artifact), `files`
+- [x] Catalog entries gain `location` (the folder of the main weights file or the ninfer artifact), `files`
       (`[{path, bytes, links, sharedWith}]`), `bytes` (unique by file id) and `freeBytes` (files no other entry
       shares). Test: two fixture presets sharing a model file each show it in `bytes`, neither in `freeBytes`.
-- [ ] Catalog rebuild: `ModelCatalogSources` adds the model roots (`F:\AI\models\llm`, `F:\AI\Strata-data\models`,
+- [x] Catalog rebuild: `ModelCatalogSources` adds the model roots (`F:\AI\models\llm`, `F:\AI\Strata-data\models`,
       `F:\AI\ninfer-3090\models`); `GET /catalog.json?rescan=1` rebuilds whatever the times say (ModelFinderTests
       covers both). The full build stays under the tray's 30 s timeout on the real drive (time it).
-- [ ] Page columns **Disk** and **Frees** (GB, one decimal, tooltip with exact bytes) and **Location** (path,
+- [x] Page columns **Disk** and **Frees** (GB, one decimal, tooltip with exact bytes) and **Location** (path,
       tooltip lists every file); `formatBytes` is a tested pure export.
 - Cancel if: hardlink lookup needs admin rights (then report and size by path only).
+
+Verified 2026-12-05: `.\test-model-finder.ps1` passes except the known "every real entry has a model-catalog.json
+row" (the Qwen4 rows are on the unmerged `feat/qwen4-35b-a3b`). The real build, sizes included, took 0.9-1.7 s, so
+`CatalogBuildTimeout` stays 30 s. `FindFirstFileNameW` lists hardlinks without admin rights (10 multi-link files under
+the three roots). The tray compiles (into the scratchpad; not installed, since the tray runs from the main checkout).
+Playwright on the worktree's `web/` with a real catalog: no page errors, and sizes match `ls -l`: `qwen38-27b`
+18,982,458,624 bytes, `qwen3-coder-30b` 18,556,689,568, `inkling2-mini` 37,711,731,339 (its `.ninfer`,
+17,230,821,888, plus its 20,480,909,451-byte `.pfx`). Explorer itself was not opened.
+
+- **Ruling:** shard expansion lives in `model-files.ps1` (`Expand-Shards`), not `model-sources.ps1`, so
+  `sync-opencode.ps1`, which dot-sources the latter, touches no model file. Only a `-00001-of-` name expands: Qwen4's
+  `--ple-gguf` is shard 2 alone, and its shard 1 (the 25 GB conversion input) is not in use.
+- **Ruling:** Strata also counts `tokenizer` (the only reference to `packs\inkling-2-mini-sq-20`), Inkling's
+  `--vision <file>`, and `expert_profile_save` (relative to the clone root, where `run-*.bat` cd to). Not counted:
+  `custom_source` (the folder a custom build came from) and `vision.model` (repeats `--native`).
+- **Ruling:** a ninfer `cache\<profile>.pfx` and a Strata `expert_profile_save` file count only when they exist and
+  are never listed missing: both appear only after a first run.
+- **Ruling:** `qwen38-27b`'s file is `models\qwen3_8_27b.ninfer` (run.bat's `ARTIFACT` under the `NINFER_MODEL_DIR`
+  that `start-ninfer.ps1` sets), on `$NinferQwen.File` until S4 moves it to `ninfer-profiles.json`. `Get-NinferDir`
+  reads `$NinferDir` from the script; the fixture gained that line.
+- **Ruling:** `?rescan=1` rebuilds whatever the times say (a file grown deep in a model folder moves no source's
+  time). The page does not ask for it yet; S4's reload after a removal is its first user.
+- **Ruling:** sizes are binary GB, as Explorer labels them (`formatBytes`). A missing file stays in `files` with
+  `missing: true` and `bytes: 0`; the Qwen3.6 presets still on `main` show 0.0 GB with both files missing.
+- **Note (for S5):** an engine reads some files no config names: the Inkling Strata folder's `dflash2.safetensors`
+  (the DFlash 2 drafter, 551 MB), `tokenizer.json`, `config.json` and `chat_template.jinja`, and the `*.done` marker
+  beside each download. The unused scan must not offer them for deletion: skip `.done` files, and treat files beside
+  a used `--native` in a Strata model folder as in use, or list them with a "Strata may read it" note.
+- **Note (for S5):** `F:\AI\strata\terminal\data\expert-profile.bin` is shared by three Strata sizes and lies outside
+  the scanned roots; `F:\AI\Strata-data\mtp\rt` is shared by three sizes too.
 
 ### S3 — Column chooser, two-way sort, fuzzy search · Opus 5.5 / medium {#s3}
 

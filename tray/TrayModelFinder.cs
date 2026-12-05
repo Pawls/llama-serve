@@ -11,6 +11,7 @@ using System.Windows.Forms;
 sealed partial class TrayApp
 {
     static readonly TimeSpan CatalogBuildTimeout = TimeSpan.FromSeconds(30);
+    static readonly string[] ModelRoots = { @"F:\AI\models\llm", @"F:\AI\Strata-data\models", @"F:\AI\ninfer-3090\models" };
     static readonly string ModelFinderUrl = "http://127.0.0.1:" + ModelFinder.Port + "/";
 
     ModelFinder modelFinder;
@@ -27,13 +28,15 @@ sealed partial class TrayApp
         return RequestLoop.BindListener(modelFinder.Start, ModelFinder.Prefixes, shareOnNetwork,
             "The model finder (port " + ModelFinder.Port + ")", Notify);
     }
-    // Every file model-catalog.ps1 reads, and the Strata folder itself, whose time moves when a config or run
-    // script is added or deleted; the catalog is rebuilt when one is newer than it.
+    // Every file model-catalog.ps1 reads, the Strata folder itself, whose time moves when a config or run script is
+    // added or deleted, and the model roots (a new top-level folder); the catalog is rebuilt when one is newer than it.
+    // Changes deeper in a model folder need GET /catalog.json?rescan=1.
     IEnumerable<string> ModelCatalogSources()
     {
         var files = new List<string>();
-        foreach (string name in new[] { "presets.ini", "model-catalog.json", "start-ninfer.ps1", "model-catalog.ps1", "model-sources.ps1" })
+        foreach (string name in new[] { "presets.ini", "model-catalog.json", "start-ninfer.ps1", "model-catalog.ps1", "model-sources.ps1", "model-files.ps1" })
             files.Add(Path.Combine(root, name));
+        files.AddRange(ModelRoots);
         if (Directory.Exists(StrataSize.StrataDir))
         {
             files.Add(StrataSize.StrataDir);

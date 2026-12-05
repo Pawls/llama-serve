@@ -65,7 +65,7 @@ sealed class ModelFinder
             else if (WebFiles.TryGetValue(path, out file))
                 Write(response, 200, file[1], File.ReadAllBytes(Path.Combine(webDir, file[0])));
             else if (path == "/catalog.json")
-                await ServeCatalogAsync(response);
+                await ServeCatalogAsync(response, context.Request.QueryString["rescan"] == "1");
             else if (path == "/status.json")
             {
                 response.Headers["Cache-Control"] = "no-store";
@@ -85,15 +85,16 @@ sealed class ModelFinder
     }
 
     // The read happens under the same gate as the rebuild, so a request that arrives during a rebuild waits for it
-    // (rather than starting its own, or reading the file part way through its write).
-    async Task ServeCatalogAsync(HttpListenerResponse response)
+    // (rather than starting its own, or reading the file part way through its write). A rescan rebuilds whatever the
+    // times say: a file added or grown deep in a model folder moves no source's time.
+    async Task ServeCatalogAsync(HttpListenerResponse response, bool rescan)
     {
         string error = null;
         byte[] body = null;
         await rebuildGate.WaitAsync();
         try
         {
-            if (Stale()) error = await Task.Run(rebuild);
+            if (rescan || Stale()) error = await Task.Run(rebuild);
             if (File.Exists(catalogPath)) body = File.ReadAllBytes(catalogPath);
         }
         finally

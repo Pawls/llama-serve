@@ -89,6 +89,7 @@
   .id { display: flex; align-items: center; gap: 0.6rem; font-weight: 600; }
   .desc { color: var(--muted); font-size: 0.86rem; margin-top: 0.15rem; max-width: 62ch; }
   .muted { color: var(--faint); }
+  td.path { color: var(--muted); font-size: 0.86rem; }
   .loaded {
     font-size: 0.72rem; font-weight: 600; color: var(--ok);
     border: 1px solid color-mix(in srgb, var(--ok) 45%, transparent); border-radius: 999px; padding: 0 0.5rem;
@@ -205,7 +206,7 @@
     <div class="table-wrap">
     <table>
       <thead>
-        <tr><th>Model</th><th>Engine</th><th class="num">Context</th><th>Images</th><th>GPUs</th><th>Thinking</th><th class="num">Code t/s</th><th class="num">Prose t/s</th></tr>
+        <tr><th>Model</th><th>Engine</th><th class="num">Context</th><th>Images</th><th>GPUs</th><th>Thinking</th><th class="num">Code t/s</th><th class="num">Prose t/s</th><th class="num" title="On disk, each file once however many hardlinks name it">Disk</th><th class="num" title="What removing it frees: its files no other model uses">Frees</th><th>Location</th></tr>
       </thead>
       <tbody id="fit"></tbody>
     </table>
@@ -217,7 +218,7 @@
       <div class="table-wrap">
       <table>
         <thead>
-          <tr><th>Model</th><th>Engine</th><th class="num">Context</th><th>Images</th><th>GPUs</th><th>Thinking</th><th class="num">Code t/s</th><th class="num">Prose t/s</th></tr>
+          <tr><th>Model</th><th>Engine</th><th class="num">Context</th><th>Images</th><th>GPUs</th><th>Thinking</th><th class="num">Code t/s</th><th class="num">Prose t/s</th><th class="num" title="On disk, each file once however many hardlinks name it">Disk</th><th class="num" title="What removing it frees: its files no other model uses">Frees</th><th>Location</th></tr>
         </thead>
         <tbody id="nofit"></tbody>
       </table>
