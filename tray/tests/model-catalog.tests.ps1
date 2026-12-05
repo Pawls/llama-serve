@@ -93,7 +93,7 @@ finally { Remove-Item $noContextDir -Recurse -Force }
 Write-Host 'Real files'
 $real = Build @{}
 Check 'gemma4-31b: 262144 with images, both GPUs' ((Pick $real 'gemma4-31b') | ForEach-Object { @($_.context, $_.vision, $_.gpus) }) @(262144, $true, 'both')
-Check 'ninfer qwen38-27b: 188416, text, GPU 1' ((Pick $real 'qwen38-27b') | ForEach-Object { @($_.context, $_.vision, $_.gpus) }) @(188416, $false, 'gpu1')
+Check 'qwen3-coder-30b: 262144, text, both GPUs' ((Pick $real 'qwen3-coder-30b') | ForEach-Object { @($_.context, $_.vision, $_.gpus) }) @(262144, $false, 'both')
 Check 'muse-glimmer-30b: always reasons, dflash, GPU 1' ((Pick $real 'muse-glimmer-30b') | ForEach-Object { @($_.thinking, $_.drafter, $_.gpus) }) @('always', 'dflash', 'gpu1')
 Check 'Strata swift-iq3_s: 262144 with images' ((Pick $real 'swift-iq3_s') | ForEach-Object { @($_.modelId, $_.context, $_.vision) }) @('swift-1.5-iq3_s', 262144, $true)
 Check 'Strata inkling-2-mini-sq-20: 368640 on both GPUs' ((Pick $real 'inkling-2-mini-sq-20') | ForEach-Object { @($_.context, $_.gpus) }) @(368640, 'both')

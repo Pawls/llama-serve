@@ -226,7 +226,7 @@ Every model below was loaded and checked on 2026-09-14: correct answer, image te
 | `gemma4-26b-a4b-dflash` | Same, with a DFlash drafter: much faster on code, slower on prose | 262k | yes | off | ~190 code / ~65 prose | both |
 | `muse-glimmer-30b` | Strong reasoner with a DFlash drafter | 262k | yes | always reasons | ~90 t/s | GPU1 only |
 
-The text-only one-card lanes `qwen3.8-27b-single` and `gemma4-26b-a4b-single` were removed on 2026-12-05 (Paul's call, to free disk and drop lanes without images). On GPU 1 alone use `muse-glimmer-30b`, ninfer's Inkling 2 Mini profiles, or ninfer's Qwen3.8-27B.
+The text-only one-card lanes `qwen3.8-27b-single` and `gemma4-26b-a4b-single` were removed on 2026-12-05 (Paul's call: a lane goes only when a member of its own family bests it; the Qwen one freed 17.6 GB, the Gemma one shared its file with `gemma4-26b-a4b`). On GPU 1 alone use `muse-glimmer-30b`, ninfer's Inkling 2 Mini profiles, or ninfer's Qwen3.8-27B.
 
 **Keeping GPU 0 for ComfyUI:** tick **Reserve GPU 0 for ComfyUI** in the tray. The router restarts and lists only the GPU1-only presets (those whose `device` and `spec-draft-device` lines all say `CUDA1` in `presets.ini`; now only `muse-glimmer-30b`). With `muse-glimmer-30b` loaded and its image projector, GPU 0's memory did not change (4,289 to 4,276 MiB, 2026-10-31). Ticking it also stops Strata, and Strata cannot start (from the tray or `start-strata.ps1`) while it is ticked. Untick it to get the full list back. Clients that name a hidden preset get an error until then.
 

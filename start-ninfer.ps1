@@ -65,6 +65,10 @@ if ($Inkling.ContainsKey($Model)) {
 } else {
     $RunScript = Join-Path $NinferDir "$Build\run.bat"
     if (-not (Test-Path $RunScript)) { throw "$RunScript not found." }
+    # run.bat exits with "Unknown model" only after the router is stopped below, leaving nothing running.
+    if (-not (Select-String -Path $RunScript -SimpleMatch "if /i `"%MODEL_KEY%`"==`"$Model`"" -Quiet)) {
+        throw "Unknown model '$Model'. Inkling profiles: $(($Inkling.Keys | Sort-Object) -join ', '); run.bat models: see $RunScript."
+    }
     $Command = "`"$RunScript`" $Model"
 }
 if (Get-Process ninfer-serve -ErrorAction SilentlyContinue) { throw 'ninfer is already running.' }

@@ -109,7 +109,7 @@ Other moving parts:
   them, and the tray greys out their items). A new single-GPU preset needs `device = CUDA1` to show up, plus entries in
   Pi's `models.json` and VS Code's `chatLanguageModels.json` like any preset. The only such preset is
   `muse-glimmer-30b`: the text-only `gemma4-26b-a4b-single` and `qwen3.8-27b-single` were removed on 2026-12-05
-  (Paul's rule: a lane without images goes when a lane with images can do its job; README § The models). Other
+  (Paul's rule: a lane goes only when a member of its own family bests it; README § The models). Other
   GPU 1 choices are ninfer's Inkling 2 Mini profiles and Qwen3.8-27B. The toggle itself was checked through
   `tray-settings.json` and a router restart; the tray menu click was not driven.
 - **Share on network.** The tray toggle sets `ShareOnNetwork`; `start-router.ps1` then passes `--host 0.0.0.0`
