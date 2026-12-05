@@ -17,11 +17,11 @@
 >
 > **Flow:** lean
 >
-> **Next:** A1, `qwen3.8-27b-single` at 262K on GPU 1 (A5 is in progress on its own branch)
+> **Next:** A2, Inkling 2 Mini with the `rk8v4` cache (A5 is in progress on its own branch)
 >
 > **Branch:** per slice, `bench/<slice id>-<topic>` off `main` (e.g. `bench/a1-qwen-single-262k`), one PR each
 
-- [A1 — `qwen3.8-27b-single` at 262K on GPU 1](#a1)
+- [~~A1 — `qwen3.8-27b-single` at 262K on GPU 1~~ — CANCELLED 2026-12-05](#a1)
 - [A2 — Inkling 2 Mini with the `rk8v4` cache: more context in the same memory](#a2)
 - [A3 — Inkling 2 Mini's answer quality on the 50-task set](#a3)
 - [A4 — Qwen3.8-27B on ninfer-all](#a4)
@@ -73,34 +73,10 @@ print("found" if "MAGENTA-7193-OTTER" in content else "MISSED", repr(content[:20
 sys.exit(0 if "MAGENTA-7193-OTTER" in content else 1)
 ```
 
-### A1 — `qwen3.8-27b-single` at 262K on GPU 1 · Sonnet 5.5 / medium {#a1}
+### ~~A1 — `qwen3.8-27b-single` at 262K on GPU 1~~ — CANCELLED 2026-12-05 {#a1}
 
-**Status:** not started. The preset runs 131,072 tokens at q8_0 KV with 2.9 GiB of GPU 1 left (measured
-2026-10-31, peak 21,655 MiB); 262,144 was never tried. It matters for the Reserve GPU 0 toggle, which leaves only
-`CUDA1` presets.
-
-**Touches:** `presets.ini` (`[qwen3.8-27b-single]`), new `bench-needle.py`, README.md, the four client configs
-(see Traps), GPU 1 · **After:** none · **Seam:** the router's `/v1/chat/completions` on :8410
-
-- [ ] `nvidia-smi` shows both GPUs idle; `bench-needle.py` committed from the text in Traps.
-- [ ] Arm 1: `ctx-size = 262144`, KV unchanged (q8_0). Restart the router, load the preset with one short
-      request. Pass: `Select-String logs\server.log 'retrying without pipeline'` finds nothing, and GPU 1 is at or
-      under 23,300 MiB after load.
-- [ ] Only if arm 1 fails: arm 2, `cache-type-v = q4_0` in this preset (K stays q8_0: keys are the more
-      sensitive half). Same pass test. If arm 2 also fails, stop: restore 131072, record both peaks in README.md,
-      strike the slice as dropped.
-- [ ] On the arm that passed: `bench-depth.ps1 -Model qwen3.8-27b-single -Depth 2000,52000,128000`; then
-      `bench-needle.py` at the largest entry count whose `prompt_tokens` stays under 258,000. Pass: found, and peak
-      GPU 1 at or under 23,500 MiB during both (read `nvidia-smi` while the needle runs).
-- [ ] Quality, arm 2 only: `bench-thinking.ps1 -Model qwen3.8-27b-single -Arms off -Effort medium` on both
-      sets, once at the passing arm and once at 131072 / q8_0. Keep arm 2 only if it solves no more than one task
-      fewer in total.
-- [ ] `test-tool-calls.ps1 -Model qwen3.8-27b-single` exits 0.
-- [ ] Adopted: the preset's comment and the four client configs carry the new context; README.md's Reserve GPU 0
-      numbers and AGENTS.md's "Reserve GPU 0" bullet (which quotes 131k) say 262k. Dropped: README.md says why.
-- [ ] PR opened and its review answered.
-
-**Strike when:** the context is adopted or dropped with its numbers in README.md.
+The preset was removed on 2026-12-05 (Paul: a text-only lane goes when a lane with images does its job), so there
+is nothing to extend. Its bench plan was never started.
 
 ### A2 — Inkling 2 Mini with the `rk8v4` cache: more context in the same memory · Sonnet 5.5 / medium {#a2}
 

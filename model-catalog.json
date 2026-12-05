@@ -17,8 +17,6 @@
     "gemma4-26b-a4b-dflash": { "family": "gemma-4-26b-a4b", "description": "Gemma 4 26B-A4B with a DFlash drafter: much faster on code, slower on prose.", "codeOnly": true, "speed": { "code": 190, "prose": 65 } },
     "muse-glimmer-30b": { "family": "muse-glimmer-30b", "description": "Strong reasoner with a DFlash drafter; always reasons. GPU 1 only, about 1 GB spare.", "thinking": "always", "speed": { "code": 90 } },
     "ornith-35b": { "family": "ornith-1.5-35b", "description": "Fast MoE with a built-in MTP drafter.", "speed": { "code": 176 } },
-    "qwen3.8-27b-single": { "family": "qwen3.8-27b", "description": "The default model's Q4_K_XL on GPU 1 alone, text only; for when GPU 0 is reserved.", "speed": { "code": 39 } },
-    "gemma4-26b-a4b-single": { "family": "gemma-4-26b-a4b", "description": "Gemma 4 26B-A4B on GPU 1 alone, text only, at its full context.", "speed": { "code": 100 } },
     "swift-iq3_s": { "family": "swift-1.5-flash-next", "description": "Strata's default: Swift 1.5 of the 125B Qwen3.8-Flash-Next MoE, IQ3_S. The biggest local model; shorter thinking.", "thinking": "on", "speed": { "code": 126, "prose": 94 } },
     "iq3_xxs": { "family": "qwen3.8-flash-next", "description": "Qwen3.8-Flash-Next 125B on Strata, IQ3_XXS: the fastest Strata size, reads long prompts 1.4-2.5x faster than Swift.", "thinking": "on", "speed": { "code": 142, "prose": 106 } },
     "unsloth-ud-q4_k_xl": { "family": "qwen3.8-flash-next", "description": "Qwen3.8-Flash-Next 125B, Unsloth 4-bit: the most accurate Strata quant, slower, leaves ~4 GB of RAM (use the memory saver).", "thinking": "on", "speed": { "code": 75, "prose": 72 } },
@@ -26,7 +24,6 @@
     "inkling-2-mini-sq-20-gpu1": { "family": "inkling-2-mini", "description": "Inkling 2 Mini SQ-20 on Strata, GPU 1 alone (the cache spills to RAM past ~56k tokens). Not in the tray menu.", "thinking": "on", "speed": { "code": 85, "prose": 66 } },
     "inkling2-mini": { "family": "inkling-2-mini", "description": "Inkling 2 Mini UD-IQ4_XS on ninfer, GPU 1 alone.", "thinking": "on", "speed": { "code": 124, "prose": 108 } },
     "inkling2-mini-swift": { "family": "swift-inkling-2-mini", "description": "Swift Inkling 2 Mini IQ4_XS on ninfer, GPU 1 alone: Inkling 2 Mini retrained to think less.", "thinking": "on", "speed": { "code": 140, "prose": 107 } },
-    "inkling2-mini-text": { "family": "inkling-2-mini", "description": "Inkling 2 Mini UD-IQ4_XS on ninfer, GPU 1 alone, without the picture reader: 32K more context, prompts read ~13% slower (estimate, one run each).", "thinking": "on" },
     "inkling2-mini-2gpu": { "family": "inkling-2-mini", "description": "Inkling 2 Mini UD-IQ4_XS on ninfer across both GPUs: the longest context here.", "thinking": "on" },
     "inkling2-mini-q8": { "family": "inkling-2-mini", "description": "Inkling 2 Mini UD-Q8_K_XL on ninfer, both GPUs: closer to full precision.", "thinking": "on", "speed": { "code": 80, "prose": 59 } },
     "qwen38-27b": { "family": "qwen3.8-27b", "description": "Qwen3.8-27B on ninfer, GPU 1: the fastest single stream (a ~4-bit conversion; quality not compared).", "thinking": "on", "speed": { "code": 204 } }

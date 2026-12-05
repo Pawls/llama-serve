@@ -2,8 +2,7 @@
 #   .\start-ninfer.ps1                             Qwen3.8-27B on GPU 1 (ninfer-3090 v0.18.0, run.bat's qwen38-27b profile)
 #   .\start-ninfer.ps1 -Model inkling2-mini        Inkling 2 Mini UD-IQ4_XS (ninfer-all) on GPU 1, 256K context
 #   .\start-ninfer.ps1 -Model inkling2-mini-swift  Swift Inkling 2 Mini IQ4_XS (thinks less) on GPU 1, 256K context
-#   .\start-ninfer.ps1 -Model inkling2-mini-text   the same file on GPU 1 without images, 288K context
-#   .\start-ninfer.ps1 -Model inkling2-mini-2gpu   the same file on both GPUs, 768K context
+#   .\start-ninfer.ps1 -Model inkling2-mini-2gpu   Inkling 2 Mini UD-IQ4_XS on both GPUs, 768K context
 #   .\start-ninfer.ps1 -Model inkling2-mini-q8     Inkling 2 Mini UD-Q8_K_XL on both GPUs, 512K context
 #   .\start-ninfer.ps1 -Model <name>               another v0.18.0 run.bat model; its .ninfer file must be in F:\AI\ninfer-3090\models
 # Every Inkling profile has JSON mode, and images unless it says Vision = $false. Its model id is the profile name
@@ -27,14 +26,10 @@ $Q8KXL = 'models\inkling2-q8kxl-20261124\Inkling-2-Mini-UD-Q8_K_XL-ninfer-v3.nin
 # room for the cache: 768K starts only with 1,7 (1,3 is 71 MiB short). Measured 2026-11-23 (README § Inkling 2 Mini),
 # GPU 1 / GPU 0 with the desktop: 1 GPU 23.0 GiB; 2gpu 22.5 / 13.5 GiB; q8 21.8 / 15.6 GiB. The 2026-11-25.3 build and
 # artifacts start with the same contexts; peaks then, MiB: 1 GPU 23,040; q8 21,790 / 17,242 (README § ninfer-all 2026-11-25.3).
-# Without the vision tower (56 MiB, plus 580 MiB of workspace per picture) GPU 1 alone holds 288K; 304K is 19 MiB
-# short. The engine then reads prompts in 512-token chunks, ~13% slower than the 256K profile (an estimate, one run
-# each; README § Inkling 2 Mini, text only).
 $TwoGpus = '--devices 1,0 --tensor-parallel'
 $Inkling = @{
     'inkling2-mini'      = @{ File = $IQ4XS; Context = 262144; Gpus = '' }
     'inkling2-mini-swift' = @{ File = $SwiftIQ4XS; Context = 262144; Gpus = ''; Effort = 'max' }   # trained for max
-    'inkling2-mini-text' = @{ File = $IQ4XS; Context = 294912; Gpus = ''; Vision = $false }
     'inkling2-mini-2gpu' = @{ File = $IQ4XS; Context = 786432; Gpus = "$TwoGpus --tensor-split 1,7" }
     'inkling2-mini-q8'   = @{ File = $Q8KXL; Context = 524288; Gpus = "$TwoGpus --tensor-split 1,3" }
 }
@@ -70,6 +65,10 @@ if ($Inkling.ContainsKey($Model)) {
 } else {
     $RunScript = Join-Path $NinferDir "$Build\run.bat"
     if (-not (Test-Path $RunScript)) { throw "$RunScript not found." }
+    # run.bat exits with "Unknown model" only after the router is stopped below, leaving nothing running.
+    if (-not (Select-String -Path $RunScript -SimpleMatch "if /i `"%MODEL_KEY%`"==`"$Model`"" -Quiet)) {
+        throw "Unknown model '$Model'. Inkling profiles: $(($Inkling.Keys | Sort-Object) -join ', '); run.bat models: see $RunScript."
+    }
     $Command = "`"$RunScript`" $Model"
 }
 if (Get-Process ninfer-serve -ErrorAction SilentlyContinue) { throw 'ninfer is already running.' }
