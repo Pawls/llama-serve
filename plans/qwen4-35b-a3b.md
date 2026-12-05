@@ -51,9 +51,9 @@
 **Note (2026-12-04, GPU tests paused: Paul's PC was busy with a BoxelBuilder agent):**
 
 - **Next GPU run, when the PC is free (hitl task #52):** `logs\single_card_checks.sh` with `logs\screenshot_test.py`
-  tries the picture limits on the single-card build, then tool calls, speed and a 798K needle. Both scripts are copies
-  from a session scratchpad, whose paths the `.sh` still uses. Then run `screenshot_test.py` on the Q8 build too. If the
-  CPU reader is too slow at 2048, try `"gpu": true` in the config's `vision` section, as Swift has.
+  tries the picture limits (300, 1024, 2048) on the single-card build, then tool calls, speed and a 798K needle. Then run
+  `screenshot_test.py` on the Q8 build too. If the CPU reader is too slow at 2048, try `"gpu": true` in the config's
+  `vision` section, as Swift has.
 - **Results still to copy into README.md:** the boxes above, `logs\qwen4-needle-20261204.txt` and
   `logs\bench-depth-20261204-1814.txt`. The Q8 build on GPU 1 alone also ran: code 56, essay 80 tok/s, 4-6 GB of RAM
   free (2 runs; its config is deleted).
