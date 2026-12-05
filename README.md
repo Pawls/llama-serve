@@ -502,6 +502,12 @@ Essay decode is unchanged. **Code decode is 12-15% lower at 52k and 128k** than 
 
 Logs: `logs\bench-depth-20261125-1630.txt` (Swift), `logs\bench-depth-20261125-1658.txt` (Inkling), `logs\tool-calls-20261125-*.json`.
 
+### Engine 0.1.73 (measured 2026-12-05)
+
+The clone stayed on v0.2.27. The Qwen engine went 0.1.70 -> 0.1.73 by the `engine_from_feed` snippet (0.1.70 in `terminal\engine\.previous`), the Inkling engine 0.1.71 -> 0.1.73 by `shape_engine.ensure("inkling2", <feed>)`, both test-started by the installer; configs and `run-*.bat` copied to `F:\AI\strata-backup-pre-0.1.73` first and not touched. The feed also offers Control 0.1.74.4, the desktop app's component, which the terminal launch does not use (no `control` folder under `%LOCALAPPDATA%\Strata\components`); not installed. The Qwen4 engine (`q4_lite` 0.1.74) is still the newest.
+
+**Swift on 0.1.73.** No LOW line (1,506 and 3,164 MiB free with everything loaded), RAM copy page-locked (23.09 GiB in 11 s), tool calls 3/3. `bench-depth.ps1 -Runs 3`, one run, CPU idle, net tok/s at 2k / 52k / 128k: code 121 / 119 / 118 and essay 93 / 94 / 86, against 120 / 119 / 108 and 87 / 89 / 76 on 0.1.70 (one run each, so an estimate: level at 2k, faster at 128k). Log: `logs\bench-depth-20261205-0147.txt`. **Inkling SQ-20 (split) on 0.1.73:** starts, tool calls 3/3; not benched.
+
 ### Engine 0.1.70 (Strata 0.2.23, measured 2026-12-01)
 
 `UPDATE.bat` took the clone from v0.2.22 to v0.2.23 (`8db8753d5`); every `strata-*.json` and `run-*.bat` came through byte-identical (copies and checksums in `F:\AI\strata-backup-pre-0.2.23`). It also downloaded the DFlash 2 drafter (`dflash2.safetensors`, 552 MB) for the Inkling SQ-20 install. The Qwen engine went 0.1.69 -> 0.1.70 by the `engine_from_feed` snippet (0.1.69 in `terminal\engine\.previous`), the Inkling engine 0.1.69 -> 0.1.71 by `shape_engine.ensure("inkling2", ...)`, which test-started it. What the release notes change for this PC:

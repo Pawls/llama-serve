@@ -308,7 +308,11 @@ Other moving parts:
   listed under "Installed sizes" above and in the Swift and UD-Q4_K_XL bullets, and re-add any that dropped.
   Every config also carries a hand-added `"reasoning_effort": "high"` (2026-11-30; Strata rejects `xhigh`, serves `high`
   to Qwen as `xhigh`; README § opencode), so opencode's "default" effort is known; re-add it to a recreated config.
-- **Strata 0.2.23 (code v0.2.23, Qwen engine 0.1.70, Inkling engine 0.1.71) is installed since 2026-12-01**: same
+- **Qwen engine and Inkling engine 0.1.73 since 2026-12-05** (code v0.2.27; 0.1.70 in `engine\.previous`, the Inkling
+  0.1.71 component kept beside it; configs copied to `F:\AI\strata-backup-pre-0.1.73`). Swift: no LOW, RAM copy pinned,
+  tool calls 3/3, code and essay level or faster than 0.1.70 (README.md § Engine 0.1.73). The feed's Control 0.1.74.4
+  is the desktop app's component; the terminal runs the clone's own code, so it is not installed.
+- **Strata 0.2.23 (code v0.2.23, Qwen engine 0.1.70, Inkling engine 0.1.71) was installed 2026-12-01**: same
   three steps as 0.2.22 below (configs and `run-*.bat` byte-identical after `UPDATE.bat`, copies in
   `F:\AI\strata-backup-pre-0.2.23`; 0.1.69 in `engine\.previous`). Swift on it: no LOW (1,504 / 1,956 MiB free), RAM
   copy pinned, tool calls 3/3, code level with 0.1.69. **Swift slows 20-30% when another program loads the CPU**
