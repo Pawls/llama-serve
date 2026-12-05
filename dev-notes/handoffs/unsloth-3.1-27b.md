@@ -1,6 +1,8 @@
 # Handoff: Qwen3.8-27B to Unsloth Dynamic 3.1, then Swift 1.5 against it · Opus 5.5 / high
 
-**Status:** open. Written 2026-11-12. Move to `dev-notes/archive/` when done.
+**Status:** open. Written 2026-11-12. Move to `dev-notes/archive/` when done. **Since 2026-12-05 only UD-Q5_K_XL
+is in use:** the `qwen3.8-27b-single` preset and its UD-Q4_K_XL file were removed, and UD-Q3_K_XL is used by no
+preset, so swap only Q5_K_XL.
 **Repo:** `F:\AI\llama-serve` @ `main`. Use a branch for any script change. Docs-only results go straight to
 `main` ([AGENTS.md](../../AGENTS.md#git)).
 
@@ -36,8 +38,7 @@ Each has link count 2: it is hardlinked from `F:\AI\models\llm\hub` by
    - Record the HF commit of each file in the README.
    - Leave `mmproj-F16.gguf` alone (not re-uploaded).
 2. **Check every preset that uses them.**
-   - Presets: `qwen3.8-27b`, `qwen3.8-27b-dflash2` and `qwen3.8-27b-nopreserve` (Q5_K_XL);
-     `qwen3.8-27b-single` (Q4_K_XL).
+   - Presets: `qwen3.8-27b`, `qwen3.8-27b-dflash2` and `qwen3.8-27b-nopreserve` (Q5_K_XL).
    - For each: the `retrying without pipeline` check, the `nvidia-smi` spill check, and
      `test-tool-calls.ps1 -Model <preset>` ([AGENTS.md § Verifying changes](../../AGENTS.md#verifying-changes)).
 3. **Compare, matched by size.**
@@ -55,9 +56,6 @@ Each has link count 2: it is hardlinked from `F:\AI\models\llm\hub` by
    - tool calls
 
    Also give the per-task wall-time difference on tasks both arms solved.
-5. Optional, after the comparison: Q4_K_XL 3.1 on `qwen3.8-27b-single` against its documented 21.7 GiB peak
-   ([AGENTS.md § Reserve GPU 0](../../AGENTS.md#how-the-pieces-fit)), and whether Q3_K_XL holds 262k on GPU 1
-   alone. Both are untried.
 
 ## Traps
 
