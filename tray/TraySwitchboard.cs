@@ -157,7 +157,7 @@ sealed partial class TrayApp : ISwitchHost
                 return activeModel != null && activeModel.Id == target.UpstreamId && activeModel.Status == "loaded"
                     && strataState != StrataState.Loaded && ninferState == NinferState.Stopped;
             case "strata":
-                return strataState == StrataState.Loaded && strata.Model == target.UpstreamId;
+                return strataState == StrataState.Loaded && IsRunningSize(StrataSizes.First(s => s.Script == target.EntryId));
             default:
                 return ninferState == NinferState.Ready && ninfer.Model == target.UpstreamId;
         }
@@ -236,7 +236,7 @@ sealed partial class TrayApp : ISwitchHost
             switch (target.Engine)
             {
                 case "router": error = await EnsureRouterAsync(target.UpstreamId); break;
-                case "strata": error = await EnsureStrataAsync(StrataSizes.First(s => s.ModelId == target.UpstreamId)); break;
+                case "strata": error = await EnsureStrataAsync(StrataSizes.First(s => s.Script == target.EntryId)); break;
                 default: error = await EnsureNinferAsync(NinferModels.First(m => m.ModelId == target.UpstreamId)); break;
             }
             WriteSwitchLog(error == null
@@ -308,7 +308,7 @@ sealed partial class TrayApp : ISwitchHost
     // Strata serves `size`: starts it, replaces another size, or loads the model if it is unloaded.
     async Task<string> EnsureStrataAsync(StrataSize size)
     {
-        if (reserveGpu0) return "GPU 0 is reserved for ComfyUI in the tray, and Strata needs both cards.";
+        if (reserveGpu0 && size.BothGpus) return "GPU 0 is reserved for ComfyUI in the tray, and " + size.Label + " needs both cards.";
         string waited = await WaitWhileStrataLoadsAsync();
         if (waited != null) return waited;
         DateTime launched = DateTime.Now;
@@ -316,7 +316,7 @@ sealed partial class TrayApp : ISwitchHost
         {
             await StrataStartAsync(size);
         }
-        else if (strata.Model != size.ModelId)
+        else if (!IsRunningSize(size))
         {
             if (await StopStrataAsync(StrataStopFailure) != 0) return StrataStopFailure;
             await StrataStartAsync(size);
@@ -327,8 +327,8 @@ sealed partial class TrayApp : ISwitchHost
         while (DateTime.Now - launched < SwitchStrataWait)
         {
             if (quitting) return "The tray is quitting.";
-            if (strataState == StrataState.Loaded && strata.Model == size.ModelId) return null;
-            if (strataState == StrataState.Unloaded && strata.Model == size.ModelId && !strataLoading && !strataUnloading)
+            if (strataState == StrataState.Loaded && IsRunningSize(size)) return null;
+            if (strataState == StrataState.Unloaded && IsRunningSize(size) && !strataLoading && !strataUnloading)
             {
                 if (!loadSent)
                 {

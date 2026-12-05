@@ -156,7 +156,7 @@ sealed class StrataSize
     public readonly string Script;       // start-strata.ps1's -Model value
     public readonly string Label;
     public readonly string RamWarning;   // shown when it starts with the memory saver off; null: none
-    string modelId;
+    Dictionary<string, object> config;
 
     public StrataSize(string script, string label, string ramWarning)
     {
@@ -167,22 +167,24 @@ sealed class StrataSize
 
     // /health's "model" while this size runs: "model_name" in the size's own config, read once. Null when the
     // config is missing or has none; the size then never shows as running.
-    public string ModelId
+    public string ModelId { get { return ConfigValue("model_name") as string; } }
+
+    // "gpu": 1 in the config is GPU 1 alone, which Reserve GPU 0 leaves free to run.
+    public bool BothGpus { get { return !1.Equals(ConfigValue("gpu")); } }
+
+    object ConfigValue(string key)
     {
-        get
+        if (config == null)
         {
-            if (modelId == null)
+            try
             {
-                try
-                {
-                    string text = File.ReadAllText(Path.Combine(StrataDir, "strata-" + Script + ".json"));
-                    var config = (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(text);
-                    modelId = config.ContainsKey("model_name") ? config["model_name"] as string : null;
-                }
-                catch (Exception) { }   // unreadable config: the size is simply not marked as running
+                string text = File.ReadAllText(Path.Combine(StrataDir, "strata-" + Script + ".json"));
+                config = (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(text);
             }
-            return modelId;
+            catch (Exception) { return null; }   // unreadable config: the size is simply not marked as running
         }
+        object value;
+        return config.TryGetValue(key, out value) ? value : null;
     }
 }
 
@@ -698,6 +700,7 @@ sealed partial class TrayApp : ApplicationContext
     {
         new StrataSize("swift-iq3_s", "Swift 1.5 IQ3_S", null),
         new StrataSize("qwen4-35b-a3b-custom-ud-q8-k-xl", "Qwen4 35B-A3B UD-Q8_K_XL (1M context, images)", null),
+        new StrataSize("qwen4-35b-a3b-ud-q4_k_xl", "Qwen4 35B-A3B UD-Q4_K_XL on GPU 1 (1M context, images)", null),
         new StrataSize("iq3_xxs", "Flash-Next IQ3_XXS (fastest)", null),
         new StrataSize("unsloth-ud-q4_k_xl",
             "Flash-Next UD-Q4_K_XL (4-bit, more accurate, slower)",
@@ -977,17 +980,17 @@ sealed partial class TrayApp : ApplicationContext
     }
 
     // Stopped: "Start Strata" lists the sizes. Running: "Strata model" marks the size that runs, and a click on
-    // another size restarts Strata with it. Strata splits across both GPUs, so nothing starts while GPU 0 is reserved.
+    // another size restarts Strata with it. While GPU 0 is reserved, only the sizes on GPU 1 alone can be picked.
     void UpdateStrataModelsMenu(bool strataStopped, bool reserved)
     {
         strataModelsMenu.Text = strataStopped ? "Start Strata" : "Strata model";
-        strataModelsMenu.Enabled = !strataStopping && !strataLaunching && !StrataIsLoading()
-            && !(strataStopped && reserved);
+        strataModelsMenu.Enabled = !strataStopping && !strataLaunching && !StrataIsLoading();
         foreach (ToolStripMenuItem item in strataModelsMenu.DropDownItems)
         {
             var size = (StrataSize)item.Tag;
-            bool running = !strataStopped && strata.Model == size.ModelId;
+            bool running = !strataStopped && IsRunningSize(size);
             item.Checked = running;
+            item.Enabled = !(reserved && size.BothGpus);
             string suffix = "";
             if (running) suffix = strataState == StrataState.Loaded ? "  (loaded)" : "  (unloaded, click to load)";
             item.Text = size.Label + suffix;
@@ -1436,7 +1439,9 @@ sealed partial class TrayApp : ApplicationContext
         bool reserve = !reserveGpu0;
         if (!await SetRouterFlagAsync(TraySettings.ReserveGpu0Key, reserve, "GPU 0")) return;
         reserveGpu0 = reserve;
-        bool stopStrata = reserve && strataState != StrataState.Stopped && !strataStopping;
+        StrataSize runningSize = StrataSizes.FirstOrDefault(IsRunningSize);
+        bool stopStrata = reserve && strataState != StrataState.Stopped && !strataStopping
+            && (runningSize == null || runningSize.BothGpus);
         if (stopStrata) await StopStrataAsync(StrataStopFailure);
         NinferModel running = RunningNinferModel();
         bool stopNinfer = reserve && running != null && running.BothGpus && ninferState != NinferState.Stopped && !ninferStopping;
@@ -1444,7 +1449,7 @@ sealed partial class TrayApp : ApplicationContext
         string stopped = stopStrata && stopNinfer ? ", and Strata and ninfer were stopped."
             : stopStrata ? ", and Strata was stopped." : stopNinfer ? ", and ninfer was stopped." : ".";
         Notify(reserve
-            ? "GPU 0 reserved: only single-GPU presets are listed" + stopped + " Strata and two-GPU ninfer cannot start."
+            ? "GPU 0 reserved: only single-GPU presets are listed" + stopped + " Two-GPU Strata and ninfer models cannot start."
             : "GPU 0 released: all presets are listed again.", ToolTipIcon.Info);
     }
 
@@ -1505,7 +1510,7 @@ sealed partial class TrayApp : ApplicationContext
         {
             await StrataStartAsync(size);
         }
-        else if (strata.Model == size.ModelId)
+        else if (IsRunningSize(size))
         {
             if (strataState == StrataState.Unloaded) await StrataLoadAsync(size);
         }
@@ -1513,6 +1518,13 @@ sealed partial class TrayApp : ApplicationContext
         {
             await StrataStartAsync(size);
         }
+    }
+
+    // Two sizes can share a model id (Qwen4's two builds); then only the one the tray started is the running one.
+    bool IsRunningSize(StrataSize size)
+    {
+        return strata.Model != null && strata.Model == size.ModelId
+            && (strataStarted == null || strataStarted.ModelId != size.ModelId || strataStarted == size);
     }
 
     // The ~4 GB-free size takes its RAM at every load, not only at server start.

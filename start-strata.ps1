@@ -15,7 +15,10 @@ foreach ($file in $RunScript, $ConfigPath) {
 $strataConfig = Get-Content $ConfigPath -Raw | ConvertFrom-Json
 
 . (Join-Path $PSScriptRoot 'tray-settings.ps1')
-if (Get-TraySetting 'ReserveGpu0') { throw 'GPU 0 is reserved for ComfyUI (tray: Reserve GPU 0). Strata uses both GPUs; untick it first.' }
+# Compared as text: -ne on a [0, 1] list filters it instead of answering yes or no.
+if ((Get-TraySetting 'ReserveGpu0') -and "$($strataConfig.gpu)" -ne '1') {
+    throw 'GPU 0 is reserved for ComfyUI (tray: Reserve GPU 0). This model uses both GPUs; untick it first.'
+}
 
 # Strata fills both cards' VRAM with its expert caches; a router model or ninfer beside it fails or slows both.
 & (Join-Path $PSScriptRoot 'stop-ninfer.ps1')
