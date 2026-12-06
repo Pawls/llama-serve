@@ -10,8 +10,8 @@
 > that model is loaded or a switch is in flight is refused (S4); a delete-unused path outside the scanned roots or
 > now in use is refused (S5); column state saved before a new benchmark column existed (S3).
 > **Flow:** lean
-> **Next:** S4 — delete a model from the page: `remove-model.ps1` test first (see S4's Note; S1 waits only on its tray
-> reinstall after the merge)
+> **Next:** S4's last box (`install-tray.ps1` and the real-front-door removal by Playwright) once `feat/qwen4-35b-a3b`
+> has merged; until then S5, on the same branch (S1 waits only on its tray reinstall after the merge)
 > **Branch:** S1 `chore/prune-text-lanes` (its own PR); S2-S5 `feat/finder-manage` (one PR), both off `main`
 
 - [S1 — Remove three text-only GPU 1 lanes](#s1)
@@ -227,7 +227,7 @@ Frees onto Context (lands just before it) all survive a reload; Escape closes th
 
 ### S4 — Delete a model from the page · Opus 5.5 / high {#s4}
 
-**Status:** in progress on `feat/finder-manage` (boxes 1 and 3 done 2026-12-05; see the Note at the end).
+**Status:** in progress on `feat/finder-manage` (boxes 1-4 done 2026-12-05; the last waits on the Qwen4 arc's merge).
 **Touches:** new `ninfer-profiles.json`, `start-ninfer.ps1`, `model-sources.ps1` (reads it), `sync-opencode.ps1`,
 `tray/LlamaTray.cs` (ninfer menu from the file, Strata rows without a config hidden, menu rebuild after a removal),
 new `remove-model.ps1`, `tray/Switchboard.cs` + `tray/TraySwitchboard.cs` (`POST /switchboard/remove`),
@@ -240,7 +240,7 @@ new `remove-model.ps1`, `tray/Switchboard.cs` + `tray/TraySwitchboard.cs` (`POST
       profile, with label and detail); `start-ninfer.ps1`, `model-sources.ps1` and the tray read it; the `$NinferQwen`
       constant and the C# `NinferModels` table go. `start-ninfer.ps1 -Model inkling2-mini -WhatIf`-style dry check
       prints the same command line as before (compare strings).
-- [ ] `remove-model.ps1` computes the plan from the catalog code (S2), and with no `-WhatIf` deletes every link of
+- [x] `remove-model.ps1` computes the plan from the catalog code (S2), and with no `-WhatIf` deletes every link of
       each unshared file, then removes the launch definition (router section with the comment block above it;
       Strata `strata-<size>.json`, `run-<size>.bat` and log; ninfer profile row), the `model-catalog.json` row,
       the Pi and VS Code entries when no remaining entry has the model id, then runs `sync-opencode.ps1`. Prints
@@ -249,7 +249,7 @@ new `remove-model.ps1`, `tray/Switchboard.cs` + `tray/TraySwitchboard.cs` (`POST
 - [x] Front door `POST /switchboard/remove {engine, id}` (token, CORS as for load): refuses 409 while that entry is
       loaded or a switch runs, else runs `remove-model.ps1`, rebuilds the tray menus and returns its JSON. Tests
       with fake engines: no token 401, loaded 409, success 200.
-- [ ] Page: a **Delete** button per row (disabled while loaded); its dialog lists files to delete with sizes and
+- [x] Page: a **Delete** button per row (disabled while loaded); its dialog lists files to delete with sizes and
       links, files kept and the entry that keeps each, the config edits and the router-restart note; the confirm
       button reads "Delete 17.6 GB". After success the catalog reloads.
 - [ ] `install-tray.ps1` (restarts the tray); a removal of a fixture preset through the real front door from the
@@ -278,6 +278,26 @@ new `remove-model.ps1`, `tray/Switchboard.cs` + `tray/TraySwitchboard.cs` (`POST
   The ninfer `qwen38-27b` and the router preset `qwen3.8-27b` share a model id, and Pi's `unsloth` and `litellm`
   providers hold ids this repo does not own. A `//` comment directly above a removed member goes with it only when no
   sibling follows it without a blank line (Pi's comments head groups of pins).
+- **Note (2026-12-05, second session):** `remove-model.ps1` and the page are done. `tray\tests\remove-model.tests.ps1`
+  (run by `test-model-finder.ps1`) passes 38 checks on temp fixtures, each run a child pwsh whose stdout must parse as one
+  JSON object; a mutation of the comment rule fails 5 of them. `-WhatIf` against the real files (read only) took 1.0-1.4 s
+  and answered as expected: `qwen3.8-27b-nopreserve` frees nothing (both files shared with two presets), the Q4 Qwen4
+  size frees 34.8 GB and keeps the mmproj the Q8 size uses (Pi and VS Code keep the shared id), `inkling2-mini-swift`
+  frees 35.2 GB, of which 19.8 GB is its `.pfx` cache. The page passed 15 Playwright checks against a stubbed front
+  door (scratch script, not in the repo): preview, confirm with the token, rescan, a 409 shown in the dialog. README
+  and AGENTS.md describe the Delete button and `ninfer-profiles.json`. Left: the last box, after the Qwen4 merge.
+- **Ruling:** a Strata removal also deletes `strata-<size>.json.bak` (`start-strata.ps1`'s copy of that config).
+- **Ruling:** emptied folders go, walking up from each deleted file, but never one less than four levels below the
+  drive root (`F:\AI\models\llm`, `F:\AI\Strata-data\packs` and their peers stay).
+- **Ruling:** the last ninfer profile is refused (`last_profile`): the catalog builder and `start-ninfer.ps1` need one.
+- **Ruling:** a `//` block directly above a removed JSONC item goes with it unless the next sibling starts on the very
+  next line; a comment or blank line in between means the next sibling has its own heading.
+- **Ruling:** every config edit is computed and parsed strictly (System.Text.Json, comments skipped, no trailing commas)
+  before the first delete, so a bad edit stops the removal with nothing gone; the preview lists the same edits.
+- **Ruling:** `-WhatIf` is a plain switch, not `SupportsShouldProcess`, so a preview cannot leak into the scripts the
+  removal calls (`model-catalog.ps1`, `sync-opencode.ps1`).
+- **Ruling:** the page's Delete is not blocked by Reserve GPU 0 or a missing tray menu item (removing needs no GPU),
+  only by the front door's reach and the entry being loaded or loading; after a delete it reloads `catalog.json?rescan=1`.
 
 ### S5 — Files no model uses · Opus 5.5 / medium {#s5}
 

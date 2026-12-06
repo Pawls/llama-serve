@@ -42,7 +42,7 @@ Clients that consume these servers (none of their configs are in this repo):
   adding an entry there too. The **Strata** and **ninfer** (Inkling 2 Mini) groups were added by hand.
 - **opencode**: `~\.config\opencode\opencode.jsonc` has no model discovery, so [sync-opencode.ps1](./sync-opencode.ps1)
   regenerates its three providers (router, Strata, ninfer) from `presets.ini`, `F:\AI\strata\terminal\strata-*.json` and the
-  `$Inkling` table in `start-ninfer.ps1`. Rerun it after changing any of them and restart opencode. Display names
+  `ninfer-profiles.json`. Rerun it after changing any of them and restart opencode. Display names
   persist per id; a new preset gets an auto name until edited in the file.
 - llama.cpp's own chat page at `http://127.0.0.1:8410/`.
 
@@ -142,7 +142,11 @@ Other moving parts:
   [model-files.ps1](./model-files.ps1) (hardlinks counted once by file id; `GET /catalog.json?rescan=1` rebuilds
   after a change deep in a model folder), plus
   [model-catalog.json](./model-catalog.json) (descriptions, speeds, code-only lanes, Strata and ninfer thinking); the
-  tray reruns it when a source is newer. **A new preset, Strata size or ninfer profile needs a row in
+  tray reruns it when a source is newer. The page's **Delete** button previews, then runs, [remove-model.ps1](./remove-model.ps1) through the front door
+  (`POST /switchboard/remove`, refused while that model is loaded or a switch runs): files no other entry uses,
+  through every hardlink and hub snapshot link, then the launch definition, the `model-catalog.json` row and the Pi,
+  VS Code and opencode entries, leaving this repo with uncommitted edits (README.md § Using the model finder).
+  **A new preset, Strata size or ninfer profile needs a row in
   `model-catalog.json`**; `.\test-model-finder.ps1` fails until it has one. Its `families` table holds each
   model's published benchmark scores (the publisher's own page, full precision, read 2026-11-27) and `benchmarks` what
   each tests; a benchmark three families report becomes a sortable column by itself. Plan:
@@ -268,16 +272,16 @@ Other moving parts:
   the 2026-11-21 artifacts in `models\inkling2-iq4xs\` and `models\inkling2-q8kxl\` are kept for rollback). Only the routed experts
   split; the KV cache (MXFP8 since 2026-11-23.9, half of F16) stays whole on GPU 1, so GPU 1's free memory bounds the
   context; RAM cannot extend it. The text-only `inkling2-mini-text` (288K, 2026-11-30) was removed on 2026-12-05;
-  `Vision = $false` in the `$Inkling` table still drops `--vision`. Each profile answers only under its own
+  `"vision": false` in `ninfer-profiles.json` still drops `--vision`. Each profile answers only under its own
   model id (`inkling-2-mini[-swift|-2gpu|-q8]`), and Pi, VS Code, Hermes and opencode list all four.
   **`inkling2-mini-swift`** (since 2026-12-03) is ukisai's fine-tune that thinks about a third less, GPU 1, 256K, images,
-  default effort `max` (the `Effort` key of its `$Inkling` row); converted here from its GGUF
+  default effort `max` (the `effort` key of its profile in `ninfer-profiles.json`); converted here from its GGUF
   ([README.md](./README.md#swift-inkling-2-mini-measured-2026-12-03)). The base model was measured against llama.cpp
   b12613 on 2026-11-21: about 2x the decode speed and 2.7x the prompt reads, and llama.cpp tops out at 64K on one card. Why it is not a router preset yet (llama.cpp
   #32752, #32718 and #32751 open; #32740 merged 2026-11-23), the 2026-11-23.9 numbers and the other engines checked
   (maya-inkling-mini, a vLLM 2x3090 image, Unsloth's runtime) are in
   [README.md](./README.md#inkling-2-mini-measured-2026-11-21). The tray's ninfer submenu has one item per
-  `NinferModels` row in [tray/LlamaTray.cs](./tray/LlamaTray.cs) and names the running model from `/v1/models`.
+  profile in [ninfer-profiles.json](./ninfer-profiles.json) and names the running model from `/v1/models`.
   Qwen3.8-27B stays on v0.18.0; ninfer-all also serves it, untested here.
   **Inkling's host cache is 20 GiB with a cache file since 2026-11-23** (`--host-cache-mib 20480`, `--prefix-cache-file
   F:\AI\ninfer-3090\cache\<profile>.pfx`; 24576 fails to pin); it is saved only on a graceful stop, so `stop-ninfer.ps1` posts `/shutdown`

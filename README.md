@@ -160,10 +160,10 @@ filters both lists: every word must match, either as letters in order in the id,
 (`ink swft` finds `inkling2-mini-swift`, `q4 qwen` the 4-bit Qwen sizes) or as the start of a word in the description.
 The model an engine is serving now is marked **loaded**, and the list of models that do not fit says what each one
 misses. Filters, column order, hidden columns and the sort are kept in the browser between visits; the search is not. The page itself only reads; each row that is not loaded has a **Load** button that
-asks the front door to start it (below).
+asks the front door to start it (below), and every row has a **Delete** button (see Deleting a model, below).
 
 Context, images, GPUs and thinking are read from the files the engines start with (`presets.ini`, the Strata
-configs, `start-ninfer.ps1`, through `model-sources.ps1`). Descriptions and measured speeds are in
+configs, `ninfer-profiles.json`, through `model-sources.ps1`). Descriptions and measured speeds are in
 `model-catalog.json`; add a row there for a new preset (`.\test-model-finder.ps1` fails and names any preset
 without one). The tray rebuilds the list with `model-catalog.ps1` when one of those files changes. Tests:
 `.\test-model-finder.ps1` (no engine, no GPU). With **Share router on the network** ticked and
@@ -171,6 +171,18 @@ without one). The tray rebuilds the list with `model-catalog.ps1` when one of th
 answers on the LAN and Tailscale at `http://<this PC>:8407/`. It needs no token: it lists only what a router client
 could list (the Load button below needs the front-door token, not the page). Without the reservation the tray says so (at every start while Share is ticked) and the page stays on this PC. If you
 ran the older `allow-switchboard.ps1`, run `allow-tray-ports.ps1` once: it adds port 8407.
+
+**Deleting a model.** **Delete** asks the front door what removing that entry would do and shows it before anything
+happens: every file it deletes with its size and every other path that names it (a hardlink in `models\llm\hub`, the
+hub's snapshot links), the files it keeps because another entry uses them, and the files its entry is taken out of.
+The confirm button names the space it frees ("Delete 17.6 GB"). Files are deleted for good, not moved to the Recycle
+Bin. Then the entry goes from its launch file (a `presets.ini` section with its comment block; a Strata size's config,
+run script and log; a `ninfer-profiles.json` profile), from `model-catalog.json`, from Pi's `models.json` and VS Code's
+`chatLanguageModels.json` when nothing left on that engine serves its model id, and from opencode
+(`sync-opencode.ps1`), so this repo is left with uncommitted edits. The front door refuses while that model is loaded
+or an engine is switching, and the router keeps serving a deleted preset until its next start. The same removal from
+a terminal: `.\remove-model.ps1 -Engine router -Id <preset> -WhatIf` prints the plan, and without `-WhatIf` runs it
+(`-Engine strata -Id <size>`, `-Engine ninfer -Id <profile>`). It refuses to remove the last ninfer profile.
 
 **Benchmark columns.** Each model shows the scores its publisher gives on its own page (read 2026-11-27), for the
 full-precision model: the quant and drafter lanes this PC runs share that number, and none of it was measured here.
