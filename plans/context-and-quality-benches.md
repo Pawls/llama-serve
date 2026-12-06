@@ -140,7 +140,8 @@ two cards were not tried. With `--draft-tokens 7` it matches v0.18.0's code spee
 - **Note (from the Qwen4 plan, archived 2026-12-05):** ninfer-all `2026-12-05.1` also runs Qwen4-35B-A3B; its
   n-gram tables are Strata's shard 2 files byte for byte, so only the `.ninfer` model would need downloading (ask
   Paul first). That build was deleted with the other unused ones on 2026-12-05; its archive is in
-  `F:\AI\ninfer-3090\_download\2026-12-05.1`, and A4 needs a build at least that new anyway. Also left from that
+  `F:\AI\ninfer-3090\_download\2026-12-05.1`, and A4 needs a build at least that new anyway. **Since 2026-12-06
+  ninfer-all `2026-12-06.2` is installed** (`$InklingBuild`), so A4 runs on it with nothing to unpack. Also left from that
   plan: `F:\AI\Strata-data\models\qwen4-35b-a3b\Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf` (25 GB) was only the
   conversion's input, but setup lists it, so deleting it may make an update fetch it again (unchecked).
 

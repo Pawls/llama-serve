@@ -149,7 +149,7 @@ Other moving parts:
   VS Code and opencode entries, leaving this repo with uncommitted edits (README.md § Using the model finder).
   The catalog also lists `unused` (folders and files under `F:\AI\models\llm`, `F:\AI\Strata-data` (not `mtp`) and
   `F:\AI\ninfer-3090` no entry uses, by file id, a shard of a set in use counting as used; ninfer builds by name,
-  against `$Build` and `$InklingBuild`) and
+  against `$Build` and `$InklingBuild`, with `$InklingRollbackBuild` listed under its own note) and
   `caches` (each profile's `.pfx`); the page deletes them through `POST /switchboard/delete-unused` and
   `/switchboard/clear-cache` (`remove-model.ps1 -UnusedPath` / `-CachePath`; a clear is refused while ninfer runs).
   A file an engine loads without a config naming it is in use only if `model-sources.ps1` says so (`$StrataCompanions`:
@@ -272,9 +272,10 @@ Other moving parts:
   (tested; `127.0.0.1` and `localhost` pass); per its release notes other Host names need `NINFER_ALLOWED_HOST`. Upstream
   status, known bugs and which build has which fix are in the README section.
 - **Inkling 2 Mini runs through ninfer-all** (iamwavecut/ninfer-all, which carries the ninfer-3090 line on) since
-  2026-11-21; release `2026-12-03.1` since 2026-12-03 (`$InklingBuild` in `start-ninfer.ps1`; the Q8 profile not yet
-  started on it; every other ninfer-all build was deleted on 2026-12-05, no rollback copy, though the `2026-12-03.1`
-  and `2026-12-05.1` archives stay in `F:\AI\ninfer-3090\_download\`). Two profiles since 2026-12-05 (Paul's call):
+  2026-11-21; release `2026-12-06.2` since 2026-12-06 (`$InklingBuild` in `start-ninfer.ps1`; both profiles started,
+  tool-checked and benched on it, level with `2026-12-03.1`, README.md § ninfer-all 2026-12-06.2). `2026-12-03.1`
+  stays unpacked for rollback (`$InklingRollbackBuild`); every older ninfer-all build was deleted on 2026-12-05, and the `2026-12-03.1`,
+  `2026-12-05.1` and `2026-12-06.2` archives stay in `F:\AI\ninfer-3090\_download\`. Two profiles since 2026-12-05 (Paul's call):
   **`inkling2-mini-swift`** (since 2026-12-03, listed first) is ukisai's fine-tune that thinks about a third less, GPU 1,
   256K, images and `--structured-output` (`models\swift-inkling2-iq4xs\`, 16 GB, carries the base model's DSpark and DFlash2 drafters),
   default effort `max` (the `effort` key of its profile in `ninfer-profiles.json`); converted here from its GGUF
