@@ -744,5 +744,15 @@ static class Tests
                 Check("body " + body + " gives null, no throw", error == null && loaded == null && strata.Model == null, error ?? strata.Model);
             }
         });
+
+        await Run("a removal is refused while the engine may be serving the entry", rig =>
+        {
+            Check("a stopped engine serves nothing", !RemovalGuard.MayServe(false, true, "m", "m"));
+            Check("an entry the tray has no row for is refused while the engine runs", RemovalGuard.MayServe(true, false, "m", null));
+            Check("an entry is refused while the running model is not known yet", RemovalGuard.MayServe(true, true, null, "m"));
+            Check("the running model's entry is refused", RemovalGuard.MayServe(true, true, "m", "m"));
+            Check("another model's entry is allowed", !RemovalGuard.MayServe(true, true, "other", "m"));
+            return Task.FromResult(0);
+        });
     }
 }

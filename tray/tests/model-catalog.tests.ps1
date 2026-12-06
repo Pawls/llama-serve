@@ -121,6 +121,18 @@ try {
         $true, 4000, $twin, $true, 4000, $twin)
     Check 'file facts: a shard 1 brings its siblings, a missing path is flagged' (@(Get-FileFacts @($shard1, "$disk\m\none.gguf")) |
         ForEach-Object { @($_.Path, $_.Bytes, $_.Missing) }) @($shard1, 1000, $false, $shard2, 2000, $false, "$disk\m\none.gguf", 0, $true)
+    $symTarget = Put 'm\real.gguf' 900
+    $sym = Join-Path $disk 'm\sym.gguf'
+    [IO.File]::CreateSymbolicLink($sym, $symTarget) | Out-Null
+    Check 'file facts: a symlink named directly gives its target''s file, with the link among its paths' (@(Get-FileFacts $sym) |
+        ForEach-Object { @($_.Path, $_.Bytes, ($_.Id -eq (Get-FileFacts $symTarget).Id), @($_.Links | Sort-Object)) }) @(
+        $symTarget, 900, $true, @($sym, $symTarget | Sort-Object))
+    $locked = Put 'm\locked.gguf' 800
+    $lock = [IO.File]::Open($locked, 'Open', 'Read', 'None')
+    try { $lockedFacts = @(Get-FileFacts $locked) | ForEach-Object { @($_.Path, $_.Bytes, [bool]$_.Id) } }
+    catch { $lockedFacts = $_.Exception.Message }
+    finally { $lock.Dispose() }
+    Check 'file facts: a file another program holds without sharing is still sized' $lockedFacts @($locked, 800, $true)
 
     $presets = Join-Path $disk 'presets.ini'
     Set-Content $presets @"
@@ -215,8 +227,18 @@ ctx-size = 8192
         args = @('--max-context', '262144', '--native', "$disk\sd\models\ink\m.strata",
             '--ple-gguf', "$disk\sd\models\ink\p-00002-of-00002.gguf") } | ConvertTo-Json)
     Set-Content (Join-Path $strataDir 'run-ink.bat') '@echo off'
+    # A shard set from the hub: a preset runs shard 2 alone; shard 1's hub blob is named by its hash, and only its
+    # repo-folder link carries the shard name.
+    $setBlob1 = Put 'llm\hub\models--pub--set\blobs\s1' $MiB2
+    $setBlob2 = Put 'llm\hub\models--pub--set\blobs\s2' 10
+    $set1 = Join-Path $disk 'llm\pub\set\x-00001-of-00002.gguf'
+    $set2 = Join-Path $disk 'llm\pub\set\x-00002-of-00002.gguf'
+    New-Item -ItemType Directory -Force (Split-Path $set1) | Out-Null
+    New-Item -ItemType HardLink -Path $set1 -Target $setBlob1 | Out-Null
+    New-Item -ItemType HardLink -Path $set2 -Target $setBlob2 | Out-Null
 
     Add-Content $presets "[usedllm]`nmodel = $(Fwd $usedModel)`nctx-size = 8192"
+    Add-Content $presets "[setllm]`nmodel = $(Fwd $set2)`nctx-size = 8192"
     $cfg.args += @('--mtp', "$disk\sd\mtp\rt")
     Set-Content (Join-Path $strataDir 'strata-q.json') ($cfg | ConvertTo-Json)
     Set-Content $ninferScript @"

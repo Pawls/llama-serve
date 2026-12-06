@@ -347,6 +347,14 @@ test('mergeColumnState keeps the saved order, appends new columns, and drops gon
     sort: null, dir: null });
 });
 
+test('moveKey inserts a column before another, at the end for null, and leaves a column dropped on itself in place', () => {
+  const { moveKey } = finder;
+  assert.deepEqual(moveKey(['a', 'b', 'c'], 'c', 'a'), ['c', 'a', 'b']);
+  assert.deepEqual(moveKey(['a', 'b', 'c'], 'a', null), ['b', 'c', 'a']);
+  // Dropped on the Model header, the first column moves before the first column: itself.
+  assert.deepEqual(moveKey(['a', 'b', 'c'], 'a', 'a'), ['a', 'b', 'c']);
+});
+
 test('mergeColumnState with nothing saved shows every column in the default order and follows the default sort', () => {
   assert.deepEqual(mergeColumnState(null, ['engine', 'context']),
     { v: 1, order: ['engine', 'context'], hidden: [], sort: null, dir: null });

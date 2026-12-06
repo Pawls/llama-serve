@@ -120,7 +120,8 @@ ctx-size = 8192
     $metadata = Join-Path $disk 'model-catalog.json'
     Save $metadata ($mHead + $mKeepA + ",`n" + $mVictim + $mSwift + $mLast + $mTail)
 
-    # Strata: qa and qb share a model id and a pack folder; qc is alone and has a learned profile.
+    # Strata: qa and qb share a model id and a pack folder; qc is alone and has a learned profile, and reads an expert
+    # profile the clone's git tracks (upstream's data\expert-profile.bin).
     $strataDir = Join-Path $disk 'strata-root\terminal'
     $qa = Put 's\qa\qa.gguf' 700
     $qb = Put 's\qb\qb.gguf' 710
@@ -128,11 +129,16 @@ ctx-size = 8192
     $packTok = Put 's\packq\tok\t.json' 10
     $qc = Put 's\qc\qc.gguf' 720
     $learned = Put 'strata-root\learned-qc.bin' 40
+    $tracked = Put 'strata-root\terminal\data\expert-profile.bin' 30
+    git -C (Join-Path $disk 'strata-root') init -q
+    git -C (Join-Path $disk 'strata-root') add 'terminal/data/expert-profile.bin'
+    $strataScript = Join-Path $disk 'start-strata.ps1'
+    Save $strataScript "param([string]`$Model = 'qc')`n"
     foreach ($size in 'qa', 'qb', 'qc') {
         $cfg = [ordered]@{ model_name = if ($size -eq 'qc') { 'q-alone' } else { 'q-shared' }
             args = @('--max-context', '262144', '--native', (Join-Path $disk "s\$size\$size.gguf")) }
         if ($size -ne 'qc') { $cfg.args += @('--pack', (Join-Path $disk 's\packq')) }
-        else { $cfg.expert_profile_save = 'learned-qc.bin' }
+        else { $cfg.expert_profile_save = 'learned-qc.bin'; $cfg.args += @('--expert-profile', $tracked) }
         Save (Join-Path $strataDir "strata-$size.json") ($cfg | ConvertTo-Json)
         Save (Join-Path $strataDir "run-$size.bat") '@echo off'
     }
@@ -321,6 +327,22 @@ ctx-size = 8192
     }
     function Deleted($Run) { , @($Run.Json.deleted | Sort-Object) }
 
+    Write-Host 'opencode front door'
+    # The front door lists a later engine's id as <engine>/<id> only when an earlier engine has that id
+    # (AddSwitchTarget); after a removal the run.bat profile's id can stand alone.
+    $doorProfiles = Join-Path $disk 'door\ninfer-profiles.json'
+    Save $doorProfiles (@{ profiles = [ordered]@{
+        'solo' = @{ modelId = 'solo-27b'; label = 'Solo on GPU 1'; build = 'v018'; file = 'models\solo.ninfer'; context = 188416; gpus = ''; vision = $false }
+        'dup'  = @{ modelId = 'keep-a'; label = 'Dup on GPU 1'; build = 'v018'; file = 'models\dup.ninfer'; context = 188416; gpus = ''; vision = $false }
+    } } | ConvertTo-Json -Depth 4)
+    $doorConfig = Join-Path $disk 'door\opencode.jsonc'
+    & pwsh -NoProfile -File (Join-Path $Root 'sync-opencode.ps1') -Config $doorConfig -StrataDir $strataDir -Presets $presets `
+        -NinferProfiles $doorProfiles 3>$null | Out-Null
+    $doorIds = @((Get-Content $doorConfig -Raw | ConvertFrom-Json).providers.'llama-serve'.models.PSObject.Properties.Name)
+    Check 'a run.bat profile is ninfer/<id> only when a router preset has the id' @($doorIds | Where-Object {
+        $_ -in 'keep-a', 'solo-27b', 'ninfer/solo-27b', 'ninfer/keep-a' }) @('keep-a', 'solo-27b', 'ninfer/keep-a')
+    Remove-Item (Split-Path $doorConfig) -Recurse -Force
+
     Write-Host 'Preview'
     Check 'fixture: opencode lists the router presets before any removal' (RouterIds) @('keep-a', 'victim', 'last')
     $before = Snapshot
@@ -365,9 +387,12 @@ ctx-size = 8192
     Check 'Strata qa: the pack qb uses is kept' @($s.Json.keep | ForEach-Object { $_.path; $_.usedBy }) @($packFile, 'qb', $packTok, 'qb')
     Check 'Strata qa: qb still serves q-shared, so only opencode is edited' @(@($s.Json.edits), (Text $pi), (Text $vscode)) @(
         @($opencode), $piAfterVictim, $vAfterVictim)
-    $s = Invoke-Remove strata qc
+    $s = Invoke-Script @('-Engine', 'strata', '-Id', 'qc', '-StrataScript', $strataScript)
     Check 'Strata qc: weights, learned profile, config and run script go' @($s.Code, (Deleted $s)) @(0, @($learned, $qc,
         (Join-Path $strataDir 'run-qc.bat'), (Join-Path $strataDir 'strata-qc.json') | Sort-Object))
+    Check 'Strata qc: the expert profile the clone''s git tracks is kept, though no other size uses it' @(
+        (Exists $tracked), @($s.Json.keep | ForEach-Object { $_.path; $_.usedBy })) @($true, @($tracked, 'the Strata clone (git tracks it)'))
+    Check 'Strata qc: says start-strata.ps1 still defaults to it' (@($s.Json.notes) -match "start-strata\.ps1 defaults to 'qc'").Count 1
     $piAfterQc = Crlf ($piHead + $piKeepA + ",`n" + $piLast + $piStrata + $piQShared + "`n" + $piNinfer + $piInk + $piSwift + $piTail)
     Check 'Strata qc: Pi loses the last element with its inner comment, and the comma before it' (Text $pi) $piAfterQc
     $vAfterQc = $vRouter + $vStrata + $vNinfer + $vSwift + $vTail
