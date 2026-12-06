@@ -12,13 +12,14 @@
 >
 > **Flow:** lean
 >
-> **Next:** Q1's last two boxes, after Paul answers hitl tasks #55 (delete Qwen3.6's files) and #56 (Inkling)
+> **Next:** Q1's last two boxes: tick the Qwen3.6 box (its folder is gone), then carry out the Inkling decision
+> recorded under Q1's Note (Paul, 2026-12-05), then open the PR
 >
 > **Branch:** `feat/qwen4-35b-a3b`
 
 ## Q1 — Qwen4 on Strata, Qwen3.6 removed, Inkling decided · Opus 5.5 / high {#q1}
 
-**Status:** in progress. Every check passes; Qwen3.6's files and the Inkling decision wait on Paul (hitl tasks #55, #56).
+**Status:** in progress. Every check passes; Inkling decided 2026-12-05 (below), not yet carried out.
 **Touches:** Strata install (outside the repo), `tray/LlamaTray.cs`, `stop-strata.ps1`, `model-catalog.json`,
 `presets.ini`, `README.md`, `AGENTS.md`, client configs.
 **After:** none
@@ -70,7 +71,24 @@
 - **Qwen3.6 files:** `F:\AI\models\llm\unsloth\Qwen3.6-35B-A3B-GGUF` (42 GB). Searches of `F:\AI` configs and LM Studio
   found no other user of it; the stopped WSL distro was not searched. The HauhauCS Qwen3.6 fine-tune is a separate
   model and stays.
-- **Inkling decision.** Paul's condition is met on two GPUs (1.03M against 768K), and the single-card Qwen4 is what
+- **Inkling decided (Paul, 2026-12-05, in chat):** keep two ninfer profiles, delete everything else Inkling, no
+  rollback copies anywhere.
+  - **Keep:** `inkling2-mini-swift` (GPU 1, 256K, images; `models\swift-inkling2-iq4xs`, 16 GB) and `inkling2-mini-q8`
+    (both GPUs, 512K, UD-Q8_K_XL; `models\inkling2-q8kxl-20261124`, 23 GB), the ninfer-all build they run
+    (`$InklingBuild`, `...-1df7897c45a6`), their `.pfx` caches, and `ninfer-rtx3090-...-0.18.0-rtx3090` (Qwen3.8-27B).
+  - **Delete:** profiles `inkling2-mini`, `inkling2-mini-text`, `inkling2-mini-2gpu`, their weights
+    `models\inkling2-iq4xs-20261124` and caches `cache\inkling2-mini.pfx`, `cache\inkling2-mini-2gpu.pfx`; the 2026-11-21
+    rollbacks `models\inkling2-iq4xs`, `models\inkling2-q8kxl`; Strata Inkling SQ-20 entirely (both
+    `strata-inkling-2-mini-sq-20*.json`, their `run-*.bat`, logs and `.bak`, `F:\AI\Strata-data\models\inkling-2-mini`,
+    `packs\inkling-2-mini-sq-20`; leave the Inkling engine component under `%LOCALAPPDATA%\Strata` alone);
+    `F:\AI\models\llm\unsloth\Inkling-2-Mini-GGUF`; every `ninfer-windows-*` build folder but `$InklingBuild`. About 142 GB.
+  - **Then:** Swift becomes the default ninfer profile (first row of the `$Inkling` table); remove the deleted profiles
+    and the Strata size from the tray (`NinferModels`, `StrataSizes`), `model-catalog.json`, Pi, VS Code, Hermes and
+    opencode (`sync-opencode.ps1`); README and AGENTS.md; repoint A2 and A3 of `plans/context-and-quality-benches.md`
+    to Swift Inkling; archive `plans/strata-inkling.md`. Stop ninfer and Strata first if they run (`stop-ninfer.ps1`
+    saves caches). `feat/finder-manage` moves the `$Inkling` table into `ninfer-profiles.json`; it needs the same rows
+    removed when it merges after this.
+- **Inkling decision (background).** Paul's condition is met on two GPUs (1.03M against 768K), and the single-card Qwen4 is what
   replaces Inkling's GPU 1 profile once it passes its checks. Swift Inkling 2 Mini was added only on 2026-12-03, and
   `plans/context-and-quality-benches.md` (A2, A3) still uses Inkling. Tell Paul before deleting
   `F:\AI\ninfer-3090\models\*inkling*` and `F:\AI\Strata-data\models\inkling-2-mini`.
