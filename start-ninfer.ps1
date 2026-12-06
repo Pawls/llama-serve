@@ -2,17 +2,19 @@
 #   .\start-ninfer.ps1                  the first profile in ninfer-profiles.json (Qwen3.8-27B on GPU 1)
 #   .\start-ninfer.ps1 -Model <profile> a profile of ninfer-profiles.json, e.g. inkling2-mini-swift, inkling2-mini-q8
 #   .\start-ninfer.ps1 -Model <name>    another v0.18.0 run.bat model; its .ninfer file must be in F:\AI\ninfer-3090\models
-#   .\start-ninfer.ps1 -WhatIf          print the command line and start nothing
-# ninfer-profiles.json holds each profile's model id, file, context, GPUs, images and effort. Every Inkling profile
-# has JSON mode, and images unless its row says "vision": false.
+#   .\start-ninfer.ps1 -WhatIf          print the command line (for cmd /c) and start nothing; GPU 0's reservation is
+#                                       not checked
+# ninfer-profiles.json holds each profile's model id, file, context, GPUs, images, effort and other flags. Every
+# ninfer-all profile has JSON mode, and images unless its row says "vision": false.
 # The router must be stopped, not just unloaded: any client request would load a two-GPU preset beside ninfer.
-# See README § ninfer-3090 and § Inkling 2 Mini.
+# See README § ninfer-3090, § Qwen3.8-27B on ninfer-all and § Inkling 2 Mini.
 param([string]$Model, [switch]$WhatIf)
 $ErrorActionPreference = 'Stop'
 
 $NinferDir = 'F:\AI\ninfer-3090'
 $Build     = 'ninfer-rtx3090-windows-x64-0.18.0-rtx3090'
-# ninfer-all continues the ninfer-3090 line and is the only build with Inkling 2; its run.bat has no profile for it.
+# ninfer-all continues the ninfer-3090 line and is the only build with Inkling 2; every "build": "all" profile runs
+# on it. v0.18.0 above stays for Qwen3.8-27B's rollback ("build": "v018").
 $InklingBuild = 'ninfer-windows-x64-cuda12.9-sm70-75-80-86-89-bd9571385781'
 # Kept unpacked to roll back to (set $InklingBuild to it); the model finder lists it as deletable under that name.
 $InklingRollbackBuild = 'ninfer-windows-x64-cuda12.9-sm70-75-80-86-89-1df7897c45a6'
@@ -27,19 +29,19 @@ $Log    = Join-Path $LogDir 'ninfer.log'
 
 $VisibleGpus = '1'
 $Spec = $Profiles[$Model]
-if ($Spec -and $Spec.build -eq 'inkling') {
-    $Server = Join-Path $NinferDir "$InklingBuild\ninfer-serve.exe"
+if ($Spec -and $Spec.build -eq 'all') {
+    $ServerDir = Join-Path $NinferDir $InklingBuild
+    $Server = Join-Path $ServerDir 'ninfer-serve.exe'
     $Artifact = Join-Path $NinferDir $Spec.file
     foreach ($path in $Server, $Artifact) { if (-not (Test-Path $path)) { throw "$path not found." } }
     if ($Spec.gpus) {
         . (Join-Path $PSScriptRoot 'tray-settings.ps1')
-        if (Get-TraySetting 'ReserveGpu0') { throw 'GPU 0 is reserved for ComfyUI (tray: Reserve GPU 0). This profile uses both GPUs; untick it first.' }
+        if (-not $WhatIf -and (Get-TraySetting 'ReserveGpu0')) { throw 'GPU 0 is reserved for ComfyUI (tray: Reserve GPU 0). This profile uses both GPUs; untick it first.' }
         $VisibleGpus = '0,1'   # ninfer's device 1 is then GPU 1 under PCI_BUS_ID order
     }
-    # The host cache holds one pinned image per retained conversation (~6 GiB at 379k tokens); the 8 GiB default likely
-    # evicted long ones (README § Inkling's context cache). --prefix-cache-file saves it when the server stops through
-    # POST /shutdown, which stop-ninfer.ps1 sends with this admin token, and restores it at the next start of the same
-    # profile.
+    # --prefix-cache-file saves the host context cache when the server stops through POST /shutdown, which
+    # stop-ninfer.ps1 sends with this admin token, and restores it at the next start of the same profile
+    # (README § Inkling's context cache).
     $CacheFile = Join-Path $NinferDir "cache\$Model.pfx"
     $TokenFile = Join-Path $LogDir 'ninfer-admin-token'
     # A dry run creates nothing and shows no secret.
@@ -50,12 +52,14 @@ if ($Spec -and $Spec.build -eq 'inkling') {
         $Token = Get-Content -Raw $TokenFile
     }
     $Vision = if ($Spec.vision -eq $false) { '' } else { '--vision' }
-    # --default-reasoning-effort: what a request that names no effort gets, so a client's "default" is known: high
-    # (the template's own default) unless the profile sets effort (README § opencode).
-    $Effort = $Spec.effort ?? 'high'
-    $Command = "`"$Server`" `"$Artifact`" --model-id $($Spec.modelId)" +
+    # --default-reasoning-effort: what a request that names no effort gets, so a client's "default" is known
+    # (README § opencode).
+    $Effort = if ($Spec.effort) { "--default-reasoning-effort $($Spec.effort)" }
+    # From the build folder: a profile's --config path is relative to it. Command-line flags override a --config
+    # file's values wherever they stand (its header says so); the args come first, as measured.
+    $Command = "cd /d `"$ServerDir`" && `"$Server`" `"$Artifact`" $($Spec.args) --model-id $($Spec.modelId)" +
         " --host 127.0.0.1 --port 8412 --max-context $($Spec.context) $Vision --structured-output $($Spec.gpus)" +
-        " --default-reasoning-effort $Effort --host-cache-mib 20480 --prefix-cache-file `"$CacheFile`" --admin-token $Token"
+        " $Effort --prefix-cache-file `"$CacheFile`" --admin-token $Token"
 } else {
     $RunScript = Join-Path $NinferDir "$Build\run.bat"
     if (-not (Test-Path $RunScript)) { throw "$RunScript not found." }

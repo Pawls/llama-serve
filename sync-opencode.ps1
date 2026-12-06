@@ -57,18 +57,17 @@ foreach ($s in Get-StrataConfigs $StrataDir) {
     $strata[$s.ModelName] = New-Model ((Get-OldName 'strata' $s.ModelName) ?? $fallback) $s.Context $s.Vision $strataEffort
 }
 
-# ninfer: the Inkling profiles. The run.bat ones go only to the front door (below).
+# ninfer: every profile.
 $ninfer = [ordered]@{}
 $ninferEffort = [ordered]@{ supported = $true; effort = @('minimal', 'low', 'medium', 'high', 'xhigh', 'max'); toggle = $true }
-$ninferRows = @(Get-NinferProfiles $NinferProfiles)
-foreach ($n in $ninferRows | Where-Object Build -eq 'inkling') {
+foreach ($n in Get-NinferProfiles $NinferProfiles) {
     $gpus = if ($n.Gpu1) { 'GPU 1' } else { '2 GPUs' }
     $name = "$($n.Name) (ninfer, $gpus, $($n.Context / 1024)K)"
     $ninfer[$n.Id] = New-Model $name $n.Context $n.Vision $ninferEffort
 }
 
 # Front door: every id of the three engines on one port. An id an earlier engine already lists is <engine>/<id>, as the
-# tray's AddSwitchTarget names it: the run.bat ninfer profile shares qwen3.8-27b with a router preset
+# tray's AddSwitchTarget names it: the ninfer Qwen3.8-27B profile shares qwen3.8-27b with a router preset
 # (README § Using the front door), until one of the two is removed.
 $door = [ordered]@{}
 function Add-DoorModel([string]$Engine, [string]$Id, $Model) {
@@ -80,9 +79,6 @@ foreach ($set in @(@('router', $router), @('strata', $strata), @('ninfer', $ninf
         Add-DoorModel $set[0] $id (New-Model ($m.name -replace '\)$', ', front door)') $m.limit.context ($m.capabilities.input -contains 'image') $m.capabilities.reasoning)
     }
 }
-foreach ($n in $ninferRows | Where-Object Build -ne 'inkling') {
-    Add-DoorModel 'ninfer' $n.Id (New-Model "$($n.Name) (ninfer, GPU 1, front door)" $n.Context $n.Vision $null)
-}
 $tokenFile = (Join-Path $PSScriptRoot 'logs\switchboard-token') -replace '\\', '/'
 
 $engine = '@opencode/ai/providers/openai-compatible'
@@ -91,7 +87,7 @@ $existing.providers = [ordered]@{
         settings = @{ baseURL = 'http://127.0.0.1:8410/v1' }; models = $router }
     strata = [ordered]@{ name = 'Strata (Qwen3.8-Flash-Next, :8411)'; package = $engine
         settings = @{ baseURL = 'http://127.0.0.1:8411/v1' }; models = $strata }
-    ninfer = [ordered]@{ name = 'ninfer (Inkling 2 Mini, :8412)'; package = $engine
+    ninfer = [ordered]@{ name = 'ninfer (Inkling 2 Mini, Qwen3.8-27B, :8412)'; package = $engine
         settings = @{ baseURL = 'http://127.0.0.1:8412/v1' }; models = $ninfer }
     # The token is read from its file when opencode loads the config, so it never lands in this file.
     'llama-serve' = [ordered]@{ name = 'llama-serve front door (all engines, :8409)'; package = $engine

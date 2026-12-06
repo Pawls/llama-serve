@@ -77,8 +77,8 @@ Windows logon task "llama-router"
   -> tray\bin\LlamaTray.exe (single instance, polls every 2 s)
        -> start-router.ps1 -> llama-server router :8410 -> child llama-server per model (presets.ini)
        -> start-strata.ps1 -> F:\AI\strata\terminal\run-<size>.bat -> Strata server :8411 (user starts it by hand)
-       -> start-ninfer.ps1 -> F:\AI\ninfer-3090\<build>\run.bat -> ninfer-serve :8412, GPU 1 or both (user starts it)
-                             (-Model inkling2-mini-swift|-q8: ninfer-all's ninfer-serve directly; -q8 uses both GPUs)
+       -> start-ninfer.ps1 -> F:\AI\ninfer-3090\<ninfer-all build>\ninfer-serve :8412, GPU 1 or both (user starts it)
+                             (-Model qwen38-27b|inkling2-mini-swift|-q8; -q8 uses both GPUs; a "v018" row: run.bat)
 ```
 
 **Only one engine may hold the GPUs at a time.** For ninfer the scripts enforce it: `start-ninfer.ps1` stops Strata
@@ -294,9 +294,12 @@ Other moving parts:
   (maya-inkling-mini, a vLLM 2x3090 image, Unsloth's runtime) are in
   [README.md](./README.md#inkling-2-mini-measured-2026-11-21). The tray's ninfer submenu has one item per
   profile in [ninfer-profiles.json](./ninfer-profiles.json) and names the running model from `/v1/models`.
-  Qwen3.8-27B stays on v0.18.0; ninfer-all also serves it, at 262K on GPU 1 with the installed artifact (measured
-  2026-12-06, README.md § Qwen3.8-27B on ninfer-all 2026-12-06.2), not adopted yet.
-  **Inkling's host cache is 20 GiB with a cache file since 2026-11-23** (`--host-cache-mib 20480`, `--prefix-cache-file
+  **Qwen3.8-27B runs on ninfer-all since 2026-12-06** (Paul's call; README.md § Qwen3.8-27B on ninfer-all
+  2026-12-06.2): 262K on GPU 1 with the installed artifact, `"build": "all"` in its profile row, whose `args` carry
+  `--config configs\qwen3.8-27b-dflash2.ini --kv-capacity 262144 --draft-tokens 7` (the config path is relative, so
+  `start-ninfer.ps1` starts every ninfer-all profile from the build folder). v0.18.0 (`$Build`, `"build": "v018"`,
+  188K) stays for rollback. Pi, VS Code and opencode list it as `qwen3.8-27b` under ninfer.
+  **Inkling's host cache is 20 GiB with a cache file since 2026-11-23** (`--host-cache-mib 20480` in the profile's `args`, `--prefix-cache-file
   F:\AI\ninfer-3090\cache\<profile>.pfx`; 24576 fails to pin); it is saved only on a graceful stop, so `stop-ninfer.ps1` posts `/shutdown`
   with the token in `logs\ninfer-admin-token` before it kills. Never kill ninfer-serve by hand when its cache matters
   ([README.md](./README.md#inklings-context-cache-host-budget-and-cache-file-2026-11-23)).

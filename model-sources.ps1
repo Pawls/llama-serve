@@ -102,7 +102,6 @@ function Get-NinferProfiles([string]$Path) {
         [pscustomobject]@{
             Profile = $key
             Id      = $p.modelId
-            Build   = $p.build
             Context = [int]$p.context
             Gpu1    = -not $p.gpus
             Vision  = $p.vision -ne $false

@@ -1,10 +1,10 @@
 {
   "profiles": {
     "qwen38-27b": { "modelId": "qwen3.8-27b", "label": "Qwen3.8-27B on GPU 1", "build": "v018", "file": "models\\qwen3_8_27b.ninfer", "context": 188416, "gpus": "", "vision": false },
-    "inkling2-mini": { "modelId": "inkling-2-mini", "label": "Inkling 2 Mini on GPU 1", "build": "inkling", "file": "models\\inkling2-iq4xs-20261124\\Inkling-2-Mini-UD-IQ4_XS-ninfer-v3.ninfer", "context": 262144, "gpus": "" },
-    "inkling2-mini-text": { "modelId": "inkling-2-mini-text", "label": "Inkling 2 Mini text", "build": "inkling", "file": "models\\inkling2-iq4xs-20261124\\Inkling-2-Mini-UD-IQ4_XS-ninfer-v3.ninfer", "context": 294912, "gpus": "", "vision": false },
-    "inkling2-mini-swift": { "modelId": "inkling-2-mini-swift", "label": "Swift", "build": "inkling", "file": "models\\swift-inkling2-iq4xs\\Swift-Inkling-2-Mini-IQ4_XS-ninfer-v3.ninfer", "context": 262144, "gpus": "" },
-    "inkling2-mini-q8": { "modelId": "inkling-2-mini-q8", "label": "Q8", "build": "inkling", "file": "models\\inkling2-q8kxl-20261124\\Inkling-2-Mini-UD-Q8_K_XL-ninfer-v3.ninfer", "context": 524288, "gpus": "--devices 1,0 --tensor-parallel --tensor-split 1,3" },
-    "inkling2-mini-tune": { "modelId": "inkling-2-mini-tune", "label": "Other tune on GPU 1", "build": "inkling", "file": "models\\tune\\Other-Tune-Q4-ninfer-v3.ninfer", "context": 262144, "gpus": "" }
+    "inkling2-mini": { "modelId": "inkling-2-mini", "label": "Inkling 2 Mini on GPU 1", "build": "all", "file": "models\\inkling2-iq4xs-20261124\\Inkling-2-Mini-UD-IQ4_XS-ninfer-v3.ninfer", "context": 262144, "gpus": "" },
+    "inkling2-mini-text": { "modelId": "inkling-2-mini-text", "label": "Inkling 2 Mini text", "build": "all", "file": "models\\inkling2-iq4xs-20261124\\Inkling-2-Mini-UD-IQ4_XS-ninfer-v3.ninfer", "context": 294912, "gpus": "", "vision": false },
+    "inkling2-mini-swift": { "modelId": "inkling-2-mini-swift", "label": "Swift", "build": "all", "file": "models\\swift-inkling2-iq4xs\\Swift-Inkling-2-Mini-IQ4_XS-ninfer-v3.ninfer", "context": 262144, "gpus": "" },
+    "inkling2-mini-q8": { "modelId": "inkling-2-mini-q8", "label": "Q8", "build": "all", "file": "models\\inkling2-q8kxl-20261124\\Inkling-2-Mini-UD-Q8_K_XL-ninfer-v3.ninfer", "context": 524288, "gpus": "--devices 1,0 --tensor-parallel --tensor-split 1,3" },
+    "inkling2-mini-tune": { "modelId": "inkling-2-mini-tune", "label": "Other tune on GPU 1", "build": "all", "file": "models\\tune\\Other-Tune-Q4-ninfer-v3.ninfer", "context": 262144, "gpus": "" }
   }
 }
