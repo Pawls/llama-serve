@@ -249,24 +249,24 @@ Invoke-RestMethod http://127.0.0.1:8410/models/unload -Method Post -ContentType 
 
 ## The models
 
-Every model below was loaded and checked on 2026-09-14: correct answer, image test where it has vision, clean load log, and VRAM under the limit. Speeds are from one short coding reply each, so they're rough, not a benchmark. The two Swift rows were re-checked the same way on 2026-09-28, after the swap to Swift 1.5.
+Every model below was loaded and checked on 2026-09-14: correct answer, image test where it has vision, clean load log, and VRAM under the limit. Speeds are net tok/s at 2k context, code / prose. Eight rows (`qwen3.8-27b`, `-dflash2`, `-nopreserve`, `qwen3.8-fable-q5`, `qwen3-coder-30b`, `ornith-35b`, `gemma4-26b-a4b`, `muse-glimmer-30b`) are `bench-depth.ps1` on 2026-12-06: an 800-token code and a 1,000-token essay reply, thinking off, 3 measured runs, one round, b10951, driver 621.47, both GPUs undervolted (`logs\bench-depth-20261206-0606.txt`). Until then they showed one short coding reply each, which read Ornith and Muse Glimmer 38-39% too high (176 and 90 t/s). The other drafter rows are from the 2026-09-14 benchmark below, the Swift rows re-checked 2026-09-28.
 
 | Pi name | What it is | Context | Images | Thinking by default | Speed | GPUs |
 |---|---|---|---|---|---|---|
-| `qwen3.8-27b` | Default. Best all-rounder, the most-validated config | 262k | yes | on | ~57 t/s | both |
-| `qwen3.8-27b-dflash2` | Same model, DFlash2 speed-up drafter; faster than the default, most at long context | 262k | yes | on | ~55-59 t/s (~42 at 128k) | both |
+| `qwen3.8-27b` | Default. Best all-rounder, the most-validated config | 262k | yes | on | ~60 code / ~50 prose | both |
+| `qwen3.8-27b-dflash2` | Same model, DFlash2 speed-up drafter; faster than the default, most at long context | 262k | yes | on | ~71 code / ~47 prose (~42 at 128k) | both |
 | `swift-qwen3.8-27b-dflash2` | Swift 1.5: Qwen3.8 retrained to think less (1.0 used about a quarter fewer thinking tokens, same answers in our tests) | 262k | yes | on | ~76 code / ~48 prose (~52 / ~32 at 128k) | both |
 | `swift-qwen3.8-27b` | Swift 1.5 with the built-in MTP drafter; only faster for short prose chats | 262k | yes | on | ~67 code / ~53 prose (~38 / ~31 at 128k) | both |
-| `qwen3.8-27b-nopreserve` | Same as default, but earlier turns' thinking is dropped (BoxelBuilder) | 262k | yes | on | ~54 t/s | both |
-| `qwen3.8-fable-q5` | Qwen3.8 fine-tune tuned for coding (uncensored) | 262k | yes | on | ~59 t/s | both |
-| `qwen3-coder-30b` | Coding-only, never thinks | 262k | no | n/a | ~135 t/s | both |
+| `qwen3.8-27b-nopreserve` | Same as default, but earlier turns' thinking is dropped (BoxelBuilder) | 262k | yes | on | ~62 code / ~50 prose | both |
+| `qwen3.8-fable-q5` | Qwen3.8 fine-tune tuned for coding (uncensored) | 262k | yes | on | ~58 code / ~47 prose | both |
+| `qwen3-coder-30b` | Coding-only, never thinks | 262k | no | n/a | ~133 code / ~134 prose | both |
 | `qwen3-coder-30b-dflash` | Same, with a DFlash drafter: much faster on code, much slower on prose | 262k | no | n/a | ~190 code / ~56 prose | both |
-| `ornith-35b` | Fast MoE with a built-in speed-up drafter | 262k | yes | off | ~176 t/s | both |
+| `ornith-35b` | Fast MoE with a built-in speed-up drafter | 262k | yes | off | ~127 code / ~106 prose | both |
 | `gemma4-31b` | Google Gemma 4, dense | 262k | yes | off | ~36 t/s | both |
 | `gemma4-31b-mtp` | Same, with an MTP drafter; faster on everything | 262k | yes | off | ~55 code / ~42 prose | both |
-| `gemma4-26b-a4b` | Google Gemma 4 MoE; the fast Gemma | 262k | yes | off | ~100 t/s | both |
+| `gemma4-26b-a4b` | Google Gemma 4 MoE; the fast Gemma | 262k | yes | off | ~100 code / ~100 prose | both |
 | `gemma4-26b-a4b-dflash` | Same, with a DFlash drafter: much faster on code, slower on prose | 262k | yes | off | ~190 code / ~65 prose | both |
-| `muse-glimmer-30b` | Strong reasoner with a DFlash drafter | 262k | yes | always reasons | ~90 t/s | GPU1 only |
+| `muse-glimmer-30b` | Strong reasoner with a DFlash drafter | 262k | yes | always reasons | ~65 code / ~44 prose | GPU1 only |
 
 The text-only one-card lanes `qwen3.8-27b-single` and `gemma4-26b-a4b-single` were removed on 2026-12-05 (Paul's call: a lane goes only when a member of its own family bests it; the Qwen one freed 17.6 GB, the Gemma one shared its file with `gemma4-26b-a4b`). On GPU 1 alone use `muse-glimmer-30b`, ninfer's Inkling 2 Mini profiles, or ninfer's Qwen3.8-27B.
 
