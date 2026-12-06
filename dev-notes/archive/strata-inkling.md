@@ -4,9 +4,9 @@
 > where ninfer's UD-IQ4_XS is lossy) and can keep the full-length KV cache in host RAM, so its own planner fits 1M
 > of context on this PC where ninfer stops at 256K on one card and 768K on two. Its server forces reasoning effort
 > `none` and drops the thinking (Niko1221/Strata#6612), so it runs through
-> [strata_overrides/inkling_thinking.py](../strata_overrides/inkling_thinking.py), started by
-> [start-strata.ps1](../start-strata.ps1) for any config with `"arch": "inkling2_loop"`. This plan measures whether
-> it beats the ninfer setup ([README.md](../README.md#inkling-2-mini-measured-2026-11-21)).
+> [strata_overrides/inkling_thinking.py](../../strata_overrides/inkling_thinking.py), started by
+> [start-strata.ps1](../../start-strata.ps1) for any config with `"arch": "inkling2_loop"`. This plan measures whether
+> it beats the ninfer setup ([README.md](../../README.md#inkling-2-mini-measured-2026-11-21)).
 > **Sign-off:** every slice's boxes checked with the logs named; numbers in README.md carry date, engine, file and
 > the undervolt; Paul decides from S2's table whether Strata's Inkling stays.
 > **Review focus:** a request with no effort from a client that sends none (VS Code, opencode) gets `low`, not
@@ -17,7 +17,8 @@
 > handles effort itself, so the override is deleted (S4 done). The installed config has run the two-GPU split at
 > `--max-context 368640` since that afternoon (S6; the DSpark drafter does nothing on the split; S5 re-benches; the
 > 0.2.20 numbers in S2 and the README no longer hold).
-> **Next:** none; the plan is done (archive it)
+> **Next:** none; the plan is done. **Archived 2026-12-05:** Inkling on Strata was removed that day (configs, model
+> files and pack deleted; Paul's call, [qwen4-35b-a3b_SHIPPED.md](./qwen4-35b-a3b_SHIPPED.md#q1)).
 > **Branch:** feat/strata-inkling-s5
 > **Flow:** lean
 
@@ -120,7 +121,7 @@ Findings (2026-11-24, engine 0.1.66, both cards undervolted as in AGENTS.md):
 - [x] Long context: a code hidden in a ~500k-token prompt (beyond ninfer's one-card 256K) is found; record read
       time, free RAM during it and whether the host KV pinned (start log).
 - [x] One thinking sample at `high` on the same short coding prompt on both engines: tokens, time, answer correct.
-      (The 50-task quality run is A3 of [context-and-quality-benches.md](./context-and-quality-benches.md).)
+      (The 50-task quality run is A3 of [context-and-quality-benches.md](../../plans/context-and-quality-benches.md).)
 - [ ] README states the result and a recommendation for Paul; he picks keep or drop.
 
 Findings (2026-11-24; numbers, method and logs in README.md § Inkling 2 Mini on Strata):
