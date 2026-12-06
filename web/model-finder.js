@@ -182,6 +182,14 @@ export function formatBytes(bytes) {
   return (bytes / 1073741824).toFixed(1) + ' GB';
 }
 
+// The delete dialog lists config files of a few bytes beside model files of many GB, so it picks a unit per file.
+export function formatSize(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1048576) return Math.round(bytes / 1024) + ' KB';
+  if (bytes < 1073741824) return Math.round(bytes / 1048576) + ' MB';
+  return formatBytes(bytes);
+}
+
 // The ids of the entries an engine is serving now, from the tray's status.json. Strata sizes can share a model id,
 // so a size the tray reports picks one of them; without it every size with that id is marked.
 export function loadedIds(status, entries) {
@@ -233,6 +241,25 @@ export function loadBlocker(e, status, hostname) {
   // Strata starts on both cards whatever the entry's config says, and start-strata.ps1 refuses under Reserve GPU 0.
   if (status.reserve_gpu0 && (e.gpus === 'both' || e.engine === 'strata')) return 'GPU 0 is reserved in the tray, and this model needs both cards.';
   return null;
+}
+
+// Why Delete cannot work for this entry, or null. Unlike Load it needs no GPU and no tray menu item; the front door
+// refuses as well (409) while the entry is loaded or a switch runs.
+export function deleteBlocker(e, status, hostname, loaded) {
+  const door = doorBlocker(status, hostname);
+  if (door) return door;
+  if (loaded.has(e.id)) return 'It is loaded now. Stop it in the tray, then delete it.';
+  return null;
+}
+
+// The confirm button of the delete dialog; `plan` is remove-model.ps1's answer to a preview.
+export function confirmLabel(plan) {
+  return plan.bytesFreed ? 'Delete ' + formatSize(plan.bytesFreed) : 'Delete (frees nothing)';
+}
+
+// One row per file the removal deletes: its size, and the other paths (hardlinks, hub snapshot links) that go with it.
+export function deleteRows(plan) {
+  return plan.delete.map(f => ({ path: f.path, size: formatSize(f.bytes), also: f.links.filter(link => link !== f.path) }));
 }
 
 const THINKING_NAMES = { on: 'Thinks', always: 'Always reasons', off: 'Off by default', none: 'Never' };
@@ -474,6 +501,17 @@ function startPage() {
     return button;
   }
 
+  function deleteButton(e) {
+    const blocker = state.loads[loadKey(e)]?.state === 'loading' ? 'It is loading now.'
+      : deleteBlocker(e, state.status, location.hostname, state.loaded);
+    const button = cell('button', 'Delete', 'load delete');
+    button.type = 'button';
+    button.disabled = blocker !== null;
+    button.title = blocker ?? 'Delete its files and its entry in every client (asks first)';
+    button.addEventListener('click', () => removeEntry(e));
+    return button;
+  }
+
   function row(e, reason, columns, sortKey) {
     const tr = cell('tr');
     const name = cell('td', null, 'name');
@@ -481,6 +519,7 @@ function startPage() {
     title.append(cell('span', e.id));
     if (state.loaded.has(e.id)) title.append(cell('span', 'loaded', 'loaded'));
     else title.append(loadButton(e));
+    title.append(deleteButton(e));
     name.append(title, cell('div', e.description, 'desc'));
     if (reason) name.append(cell('div', HIDDEN_REASONS[reason](e), 'reason'));
     const attempt = state.loads[loadKey(e)];
@@ -644,6 +683,61 @@ function startPage() {
     await poll();
   }
 
+  function listItems(id, lines) {
+    $(id).replaceChildren(...lines.map(line => cell('li', line)));
+    $(id).closest('section').hidden = lines.length === 0;
+  }
+
+  // Shows what deleting this entry would do (the front door's preview), then deletes it when confirmed.
+  async function removeEntry(e) {
+    const dialog = $('remove-dialog');
+    const confirm = $('remove-confirm');
+    $('remove-title').textContent = 'Delete ' + e.id + '?';
+    $('remove-status').textContent = 'Reading what it would delete…';
+    $('remove-status').classList.remove('failed');
+    for (const id of ['remove-delete', 'remove-keep', 'remove-edits', 'remove-notes']) listItems(id, []);
+    confirm.hidden = true;
+    confirm.onclick = null;
+    dialog.showModal();
+    const request = dryRun => ({ method: 'POST', body: JSON.stringify({ engine: e.engine, id: e.id, dryRun }) });
+    const fail = err => {
+      $('remove-status').textContent = err.message;
+      $('remove-status').classList.add('failed');
+    };
+    let plan;
+    try {
+      plan = await callDoor('/switchboard/remove', request(true));
+    } catch (err) {
+      if (err.cancelled) dialog.close();
+      else fail(err);
+      return;
+    }
+    $('remove-status').textContent = '';
+    listItems('remove-delete', deleteRows(plan).map(r => r.size + '  ' + r.path + (r.also.length ? '\n    also ' + r.also.join('\n    also ') : '')));
+    listItems('remove-keep', plan.keep.map(k => k.path + '\n    used by ' + k.usedBy.join(', ')));
+    listItems('remove-edits', plan.edits);
+    listItems('remove-notes', plan.notes);
+    confirm.textContent = confirmLabel(plan);
+    confirm.disabled = false;
+    confirm.hidden = false;
+    confirm.onclick = async () => {
+      confirm.disabled = true;
+      confirm.textContent = 'Deleting…';
+      try {
+        const done = await callDoor('/switchboard/remove', request(false));
+        dialog.close();
+        $('notice').textContent = 'Deleted ' + e.id + ', freed ' + formatSize(done.bytesFreed) + '.'
+          + (done.notes.length ? ' ' + done.notes.join(' ') : '');
+        $('notice').hidden = false;
+        await loadCatalog(true);
+      } catch (err) {
+        confirm.hidden = true;
+        fail(err);
+      }
+    };
+  }
+
+  $('remove-cancel').addEventListener('click', () => $('remove-dialog').close('cancel'));
   $('forget-token').addEventListener('click', () => { localStorage.removeItem(TOKEN_KEY); render(); });
   $('token-cancel').addEventListener('click', () => $('token-dialog').close('cancel'));
 
@@ -660,9 +754,10 @@ function startPage() {
     render();
   }
 
-  async function loadCatalog() {
+  // A rescan rebuilds the catalog whatever the file times say: a deletion deep in a model folder moves none of them.
+  async function loadCatalog(rescan = false) {
     try {
-      const response = await fetch('catalog.json', { cache: 'no-store' });
+      const response = await fetch(rescan ? 'catalog.json?rescan=1' : 'catalog.json', { cache: 'no-store' });
       if (!response.ok) throw new Error(await response.text());
       const catalog = await response.json();
       state.entries = catalog.entries;

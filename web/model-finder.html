@@ -88,6 +88,15 @@
   dialog p { margin: 0 0 0.8rem; }
   dialog input { width: 100%; }
   dialog menu { display: flex; justify-content: flex-end; gap: 0.6rem; margin: 1rem 0 0; padding: 0; }
+  button.delete { color: var(--faint); margin-left: 0.4rem; }
+  button.delete:hover:not(:disabled) { color: var(--warn); border-color: var(--warn); }
+  #remove-dialog { max-width: min(52rem, 94vw); }
+  #remove-dialog h2 { font-size: 1.05rem; margin: 0 0 0.8rem; }
+  #remove-dialog h3 { font-size: 0.8rem; font-weight: 600; color: var(--muted); margin: 0.9rem 0 0.3rem; }
+  #remove-dialog ul { margin: 0; padding: 0; list-style: none; max-height: 14rem; overflow: auto; }
+  #remove-dialog li { white-space: pre-wrap; overflow-wrap: anywhere; font: 0.78rem/1.45 ui-monospace, Consolas, monospace; }
+  #remove-status.failed { color: var(--warn); }
+  #remove-confirm { border-color: var(--warn); color: var(--warn); font-weight: 600; }
 
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
   th {
@@ -213,6 +222,7 @@
     <p class="notice error" id="error" hidden></p>
     <p class="notice" id="offline" hidden>The tray is not answering, so the loaded model is not shown.</p>
     <p class="notice" id="door" hidden></p>
+    <p class="notice" id="notice" role="status" hidden></p>
     <div class="toolbar">
       <input id="search" type="search" placeholder="Search: ink swft, q4 qwen…" aria-label="Search models by name, family or location" autocomplete="off">
       <span class="hint">Click a column heading to sort, again to reverse; drag a heading to move it.</span>
@@ -262,6 +272,18 @@
       <button value="ok">Save</button>
     </menu>
   </form>
+</dialog>
+<dialog id="remove-dialog" aria-labelledby="remove-title">
+  <h2 id="remove-title"></h2>
+  <p id="remove-status" role="status"></p>
+  <section hidden><h3>Deleted for good (not the Recycle Bin)</h3><ul id="remove-delete"></ul></section>
+  <section hidden><h3>Kept: another model uses it</h3><ul id="remove-keep"></ul></section>
+  <section hidden><h3>Entry removed from</h3><ul id="remove-edits"></ul></section>
+  <section hidden><h3>Note</h3><ul id="remove-notes"></ul></section>
+  <menu>
+    <button id="remove-cancel" type="button">Cancel</button>
+    <button id="remove-confirm" type="button" hidden></button>
+  </menu>
 </dialog>
 <script type="module" src="model-finder.js"></script>
 </body>
