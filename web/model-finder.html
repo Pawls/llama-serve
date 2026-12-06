@@ -132,9 +132,13 @@
   .explain { margin: 1rem 0 0; color: var(--muted); font-size: 0.9rem; max-width: 80ch; }
   .explain strong { color: var(--text); }
 
-  #nofit-section { margin-top: 2rem; }
-  #nofit-section summary { cursor: pointer; color: var(--muted); padding: 0.4rem 0; }
-  #nofit-section summary:hover { color: var(--text); }
+  #nofit-section, .disk-section { margin-top: 2rem; }
+  #nofit-section summary, .disk-section summary { cursor: pointer; color: var(--muted); padding: 0.4rem 0; }
+  #nofit-section summary:hover, .disk-section summary:hover { color: var(--text); }
+  .disk-section td.size { white-space: nowrap; font-variant-numeric: tabular-nums; text-align: right; }
+  .disk-section td.path { word-break: break-all; }
+  .disk-section td.note { color: var(--muted); font-size: 0.85rem; }
+  .disk-section button.delete { margin-left: 0; }
   #nofit-section tbody td { opacity: 0.62; }
   #nofit-section tbody td .reason { opacity: 1; }
 
@@ -250,6 +254,33 @@
       <table>
         <thead></thead>
         <tbody id="nofit"></tbody>
+      </table>
+      </div>
+    </details>
+
+    <details id="unused-section" class="disk-section">
+      <summary>Not used by llama-serve (<span id="unused-count">0</span>, <span id="unused-total">0 GB</span>)</summary>
+      <p class="hint">Folders and files under the model folders that no router preset, Strata size or ninfer profile
+        uses. Another app may still use some: each row says which. Delete is permanent, not the Recycle Bin.</p>
+      <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th aria-sort="descending"><button class="head" id="unused-sort" type="button">Size ↓</button></th>
+          <th>Folder or file</th><th>Before deleting</th><th></th>
+        </tr></thead>
+        <tbody id="unused"></tbody>
+      </table>
+      </div>
+    </details>
+
+    <details id="caches-section" class="disk-section">
+      <summary>Context caches (<span id="caches-count">0</span>, <span id="caches-total">0 GB</span>)</summary>
+      <p class="hint">Each ninfer profile keeps its conversations' context in a cache file, saved when ninfer stops.
+        Clearing one loses nothing permanent: the next long conversation reads its prompt again.</p>
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>Size</th><th>Profile</th><th>File</th><th></th></tr></thead>
+        <tbody id="caches"></tbody>
       </table>
       </div>
     </details>

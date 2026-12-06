@@ -252,9 +252,24 @@ export function deleteBlocker(e, status, hostname, loaded) {
   return null;
 }
 
+// Why Clear cannot work on a context cache, or null: a running ninfer writes its cache when it stops, over a cleared
+// one, so the front door refuses (409) while it is up in any state.
+export function cacheBlocker(status, hostname) {
+  const door = doorBlocker(status, hostname);
+  if (door || !status) return door;
+  if (status.ninfer && status.ninfer.state !== 'Stopped') return 'ninfer is running and writes its cache when it stops. Stop ninfer in the tray first.';
+  return null;
+}
+
+// The catalog's unused rows by size, then path; a new array.
+export function sortUnused(rows, dir) {
+  const sign = dir === 'asc' ? 1 : -1;
+  return [...rows].sort((a, b) => sign * (a.bytes - b.bytes) || a.path.localeCompare(b.path));
+}
+
 // The confirm button of the delete dialog; `plan` is remove-model.ps1's answer to a preview.
-export function confirmLabel(plan) {
-  return plan.bytesFreed ? 'Delete ' + formatSize(plan.bytesFreed) : 'Delete (frees nothing)';
+export function confirmLabel(plan, verb = 'Delete') {
+  return plan.bytesFreed ? verb + ' ' + formatSize(plan.bytesFreed) : verb + ' (frees nothing)';
 }
 
 // One row per file the removal deletes: its size, and the other paths (hardlinks, hub snapshot links) that go with it.
@@ -306,7 +321,7 @@ function startPage() {
   const savedColumns = JSON.parse(localStorage.getItem(COLUMNS_KEY) || 'null') ?? (legacyChosen ? { sort: saved.sort } : null);
   const state = { filters: { ...defaultFilters(), ...(saved?.filters ?? {}) }, gpuChosen: saved?.gpuChosen ?? false,
     query: '', entries: [], families: {}, benchmarks: {}, columns: columnList({}, {}), savedColumns, view: null,
-    headSignature: null, dragging: null, loaded: new Set(), status: null, loads: {} };
+    headSignature: null, dragging: null, loaded: new Set(), status: null, loads: {}, unused: [], caches: [], unusedDir: 'desc' };
   fitColumns();
 
   function save() {
@@ -421,7 +436,7 @@ function startPage() {
     const signature = JSON.stringify([columns.map(c => c.key + '=' + c.label), sort]);
     if (signature === state.headSignature || state.dragging) return;
     state.headSignature = signature;
-    for (const head of document.querySelectorAll('thead')) {
+    for (const head of [$('fit'), $('nofit')].map(body => body.parentElement.tHead)) {
       const tr = cell('tr');
       tr.append(...columns.map(column => headerCell(column, sort)));
       head.replaceChildren(tr);
@@ -501,15 +516,49 @@ function startPage() {
     return button;
   }
 
+  // A Delete or Clear button: disabled with the blocker as its tooltip, else `title`.
+  function deletionButton(label, blocker, title, onClick) {
+    const button = cell('button', label, 'load delete');
+    button.type = 'button';
+    button.disabled = blocker !== null;
+    button.title = blocker ?? title;
+    button.addEventListener('click', onClick);
+    return button;
+  }
+
   function deleteButton(e) {
     const blocker = state.loads[loadKey(e)]?.state === 'loading' ? 'It is loading now.'
       : deleteBlocker(e, state.status, location.hostname, state.loaded);
-    const button = cell('button', 'Delete', 'load delete');
-    button.type = 'button';
-    button.disabled = blocker !== null;
-    button.title = blocker ?? 'Delete its files and its entry in every client (asks first)';
-    button.addEventListener('click', () => removeEntry(e));
-    return button;
+    return deletionButton('Delete', blocker, 'Delete its files and its entry in every client (asks first)', () => removeEntry(e));
+  }
+
+  // A row of the unused or caches table: text cells (with their class), then the button.
+  function diskRow(cells, button) {
+    const tr = cell('tr');
+    const action = cell('td');
+    action.append(button);
+    tr.append(...cells.map(([text, className]) => cell('td', text, className)), action);
+    return tr;
+  }
+
+  const totalSize = rows => formatSize(rows.reduce((sum, r) => sum + r.bytes, 0));
+
+  function renderDisk(door = doorBlocker(state.status, location.hostname)) {
+    const unused = sortUnused(state.unused, state.unusedDir);
+    $('unused').replaceChildren(...unused.map(u => diskRow([[formatSize(u.bytes), 'size'], [u.path + (u.folder ? '\\' : ''), 'path'],
+      [u.note, 'note']], deletionButton('Delete', door, 'Delete it for good (asks first)', () => removeUnused(u)))));
+    $('unused-section').hidden = unused.length === 0;
+    $('unused-count').textContent = unused.length;
+    $('unused-total').textContent = totalSize(unused);
+    $('unused-sort').textContent = 'Size ' + (state.unusedDir === 'asc' ? '↑' : '↓');
+    $('unused-sort').parentElement.setAttribute('aria-sort', state.unusedDir === 'asc' ? 'ascending' : 'descending');
+
+    const blocker = cacheBlocker(state.status, location.hostname);
+    $('caches').replaceChildren(...state.caches.map(c => diskRow([[formatSize(c.bytes), 'size'], [c.profile], [c.path, 'path']],
+      deletionButton('Clear', blocker, 'Delete this cache file (asks first)', () => clearCache(c)))));
+    $('caches-section').hidden = state.caches.length === 0;
+    $('caches-count').textContent = state.caches.length;
+    $('caches-total').textContent = totalSize(state.caches);
   }
 
   function row(e, reason, columns, sortKey) {
@@ -571,6 +620,7 @@ function startPage() {
       : 'Nothing fits all of these. Loosen a filter, or open the list below to see what each model misses.';
     $('nofit-section').hidden = rest.length === 0;
     $('nofit-count').textContent = rest.length;
+    renderDisk(door);
   }
 
   function update(change) {
@@ -688,25 +738,40 @@ function startPage() {
     $(id).closest('section').hidden = lines.length === 0;
   }
 
-  // Shows what deleting this entry would do (the front door's preview), then deletes it when confirmed.
-  async function removeEntry(e) {
+  function removeEntry(e) {
+    return confirmDeletion({ title: 'Delete ' + e.id + '?', name: e.id, path: '/switchboard/remove', body: { engine: e.engine, id: e.id } });
+  }
+
+  // A row of "Not used by llama-serve"; the front door deletes it only if a fresh scan still lists it.
+  function removeUnused(u) {
+    const name = u.path.split('\\').pop();
+    return confirmDeletion({ title: 'Delete ' + name + '?', name, path: '/switchboard/delete-unused', body: { path: u.path } });
+  }
+
+  function clearCache(c) {
+    return confirmDeletion({ title: 'Clear the context cache of ' + c.profile + '?', name: 'the cache of ' + c.profile,
+      path: '/switchboard/clear-cache', body: { path: c.path }, verb: 'Clear', pastVerb: 'Cleared' });
+  }
+
+  // Shows what a deletion would do (the front door's preview), then runs it when confirmed.
+  async function confirmDeletion({ title, name, path, body, verb = 'Delete', pastVerb = 'Deleted' }) {
     const dialog = $('remove-dialog');
     const confirm = $('remove-confirm');
-    $('remove-title').textContent = 'Delete ' + e.id + '?';
+    $('remove-title').textContent = title;
     $('remove-status').textContent = 'Reading what it would delete…';
     $('remove-status').classList.remove('failed');
     for (const id of ['remove-delete', 'remove-keep', 'remove-edits', 'remove-notes']) listItems(id, []);
     confirm.hidden = true;
     confirm.onclick = null;
     dialog.showModal();
-    const request = dryRun => ({ method: 'POST', body: JSON.stringify({ engine: e.engine, id: e.id, dryRun }) });
+    const request = dryRun => ({ method: 'POST', body: JSON.stringify({ ...body, dryRun }) });
     const fail = err => {
       $('remove-status').textContent = err.message;
       $('remove-status').classList.add('failed');
     };
     let plan;
     try {
-      plan = await callDoor('/switchboard/remove', request(true));
+      plan = await callDoor(path, request(true));
     } catch (err) {
       if (err.cancelled) dialog.close();
       else fail(err);
@@ -717,16 +782,16 @@ function startPage() {
     listItems('remove-keep', plan.keep.map(k => k.path + '\n    used by ' + k.usedBy.join(', ')));
     listItems('remove-edits', plan.edits);
     listItems('remove-notes', plan.notes);
-    confirm.textContent = confirmLabel(plan);
+    confirm.textContent = confirmLabel(plan, verb);
     confirm.disabled = false;
     confirm.hidden = false;
     confirm.onclick = async () => {
       confirm.disabled = true;
-      confirm.textContent = 'Deleting…';
+      confirm.textContent = verb === 'Clear' ? 'Clearing…' : 'Deleting…';
       try {
-        const done = await callDoor('/switchboard/remove', request(false));
+        const done = await callDoor(path, request(false));
         dialog.close();
-        $('notice').textContent = 'Deleted ' + e.id + ', freed ' + formatSize(done.bytesFreed) + '.'
+        $('notice').textContent = pastVerb + ' ' + name + ', freed ' + formatSize(done.bytesFreed) + '.'
           + (done.notes.length ? ' ' + done.notes.join(' ') : '');
         $('notice').hidden = false;
         await loadCatalog(true);
@@ -738,6 +803,10 @@ function startPage() {
   }
 
   $('remove-cancel').addEventListener('click', () => $('remove-dialog').close('cancel'));
+  $('unused-sort').addEventListener('click', () => {
+    state.unusedDir = state.unusedDir === 'asc' ? 'desc' : 'asc';
+    renderDisk();
+  });
   $('forget-token').addEventListener('click', () => { localStorage.removeItem(TOKEN_KEY); render(); });
   $('token-cancel').addEventListener('click', () => $('token-dialog').close('cancel'));
 
@@ -763,6 +832,8 @@ function startPage() {
       state.entries = catalog.entries;
       state.families = catalog.families ?? {};
       state.benchmarks = catalog.benchmarks ?? {};
+      state.unused = catalog.unused ?? [];
+      state.caches = catalog.caches ?? [];
       state.columns = columnList(state.families, state.benchmarks);
       fitColumns();
       if (!$('columns-panel').hidden) showColumnPanel();
