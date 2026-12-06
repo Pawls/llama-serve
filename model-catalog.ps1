@@ -149,10 +149,13 @@ Get-Children (Join-Path $ninferDir 'models') | ForEach-Object { Add-Unused $_.Fu
 Get-Children (Join-Path $ninferDir 'cache') | ForEach-Object { Add-Unused $_.FullName 'Context cache of a removed profile.' }
 # Build folders hold no model file, so they go by name: every one but the two start-ninfer.ps1 runs.
 $builds = Get-NinferBuilds $NinferScript
+$rollback = Get-ScriptVariable $NinferScript 'InklingRollbackBuild'
 foreach ($dir in Get-Children $ninferDir | Where-Object {
         $_.PSIsContainer -and ($_.Name -like 'ninfer-*' -or $_.Name -eq '_download') -and $_.Name -notin $builds }) {
     $bytes = [long](Get-ChildItem -LiteralPath $dir.FullName -File -Recurse -Force | Measure-Object Length -Sum).Sum
-    Add-UnusedRow $dir.FullName $true 'Old ninfer build or download.' @([pscustomobject]@{ Id = $dir.FullName; Bytes = $bytes })
+    $note = if ($dir.Name -eq $rollback) { 'Rollback copy of the previous Inkling build ($InklingRollbackBuild in start-ninfer.ps1).' }
+            else { 'Old ninfer build or download.' }
+    Add-UnusedRow $dir.FullName $true $note @([pscustomobject]@{ Id = $dir.FullName; Bytes = $bytes })
 }
 
 function Get-Sum($Files) { [long]($Files | ForEach-Object { $_.bytes } | Measure-Object -Sum).Sum }
