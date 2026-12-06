@@ -166,9 +166,12 @@ GPU 0 · **After:** A1 (for `bench-needle.py`) · **Seam:** ninfer-serve's `/v1/
       `choose`). Adopted: `start-ninfer.ps1`, client configs and AGENTS.md's ninfer bullet updated, v0.18.0 kept
       for rollback. Dropped: README.md says why. (**Adopted 2026-12-06**, Paul: +39% context for the prose cost.
       `ninfer-profiles.json` gained `args`, and `"build": "all"` replaced `"inkling"`.)
-- [ ] Started through `start-ninfer.ps1 -Model qwen38-27b`: capacity line 262,144 with ~620 MiB free, tool calls
+- [x] Started through `start-ninfer.ps1 -Model qwen38-27b`: capacity line 262,144 with ~620 MiB free, tool calls
       3/3, JSON mode; then each Inkling profile once (their command line moved to the build folder and `args`),
-      tool calls 3/3. Paul's go-ahead first: it stops the router.
+      tool calls 3/3. Paul's go-ahead first: it stops the router. (2026-12-06: Qwen 262,144 rk4v4 `free 622.0 MiB`,
+      GPU 1 22,934 MiB, tool calls 3/3, JSON 3/3, every `reasoning_effort` from none to max accepted, its `.pfx`
+      written at stop; Swift `free 650.0 MiB` and Q8 `free 1.85 GiB` as before, both caches restored, tool calls
+      3/3 each.)
 - [ ] PR opened and its review answered.
 
 **Strike when:** the call is recorded and, if adopted, live.
