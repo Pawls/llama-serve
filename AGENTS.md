@@ -107,9 +107,10 @@ Other moving parts:
   `logs\presets.run.ini` with only `[*]` and the presets whose `device` and `spec-draft-device` lines are all `CUDA1`
   (and `start-strata.ps1` and the two-GPU Inkling profiles of `start-ninfer.ps1` refuse to run; ticking it stops
   them, and the tray greys out their items). A new single-GPU preset needs `device = CUDA1` to show up, plus entries in
-  Pi's `models.json` and VS Code's `chatLanguageModels.json` like any preset. Measured 2026-10-31 on GPU 1 alone: `gemma4-26b-a4b-single` holds
-  the full 262k (peak 21.1 GiB); `qwen3.8-27b-single` (Q4_K_XL) holds 131k at q8 KV (peak 21.7 GiB). Qwen at 262k and
-  the Q3_K_XL, ISTA IQ3_S and Hauhau Q3_K_P files are untried. The toggle itself was checked through
+  Pi's `models.json` and VS Code's `chatLanguageModels.json` like any preset. The only such preset is
+  `muse-glimmer-30b`: the text-only `gemma4-26b-a4b-single` and `qwen3.8-27b-single` were removed on 2026-12-05
+  (Paul's rule: a lane goes only when a member of its own family bests it; README § The models). Other
+  GPU 1 choices are ninfer's Inkling 2 Mini profiles and Qwen3.8-27B. The toggle itself was checked through
   `tray-settings.json` and a router restart; the tray menu click was not driven.
 - **Share on network.** The tray toggle sets `ShareOnNetwork`; `start-router.ps1` then passes `--host 0.0.0.0`
   instead of `127.0.0.1`, so the router also answers on the LAN and Tailscale IPv4 addresses (not IPv6). Who gets in is
@@ -264,9 +265,9 @@ Other moving parts:
   not downloaded;
   the 2026-11-21 artifacts in `models\inkling2-iq4xs\` and `models\inkling2-q8kxl\` are kept for rollback). Only the routed experts
   split; the KV cache (MXFP8 since 2026-11-23.9, half of F16) stays whole on GPU 1, so GPU 1's free memory bounds the
-  context; RAM cannot extend it. `inkling2-mini-text` (since 2026-11-30) is the one-GPU profile without `--vision`
-  (`Vision = $false` in the `$Inkling` table): 288K, prompts read ~13% slower (estimate, one run each). Each profile answers only under its own
-  model id (`inkling-2-mini[-swift|-text|-2gpu|-q8]`), and Pi, VS Code, Hermes and opencode list all five.
+  context; RAM cannot extend it. The text-only `inkling2-mini-text` (288K, 2026-11-30) was removed on 2026-12-05;
+  `Vision = $false` in the `$Inkling` table still drops `--vision`. Each profile answers only under its own
+  model id (`inkling-2-mini[-swift|-2gpu|-q8]`), and Pi, VS Code, Hermes and opencode list all four.
   **`inkling2-mini-swift`** (since 2026-12-03) is ukisai's fine-tune that thinks about a third less, GPU 1, 256K, images,
   default effort `max` (the `Effort` key of its `$Inkling` row); converted here from its GGUF
   ([README.md](./README.md#swift-inkling-2-mini-measured-2026-12-03)). The base model was measured against llama.cpp
@@ -525,9 +526,12 @@ context with the cache in RAM) against the ninfer setup (README.md § Inkling 2 
 0.2.22 (engine 0.1.69, 2026-11-25) starts it unchanged. S5 re-benched it on 0.1.69 on 2026-11-26; every slice is
 done, so the plan is ready to archive.
 
-[plans/context-and-quality-benches.md](./plans/context-and-quality-benches.md): more context for
-`qwen3.8-27b-single` (A1), Inkling 2 Mini on the `rk8v4` cache (A2), and Qwen3.8-27B on ninfer-all (A4), plus
+[plans/context-and-quality-benches.md](./plans/context-and-quality-benches.md): Inkling 2 Mini on the `rk8v4` cache (A2), and Qwen3.8-27B on ninfer-all (A4), plus
 Inkling's answer quality on the 50-task set against Swift (A3). Bench sessions Paul starts; one PR per slice.
+
+[plans/model-finder-manage.md](./plans/model-finder-manage.md): the model finder shows each model's disk use and
+location, gets movable columns, two-way sort and fuzzy search, deletes a model completely from the page, and lists
+files no model uses. Its rule for pruning lanes (Paul's): a lane goes only when a member of its own family bests it.
 
 ## Git
 

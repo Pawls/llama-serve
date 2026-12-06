@@ -223,10 +223,10 @@ Every model below was loaded and checked on 2026-09-14: correct answer, image te
 | `gemma4-26b-a4b` | Google Gemma 4 MoE; the fast Gemma | 262k | yes | off | ~100 t/s | both |
 | `gemma4-26b-a4b-dflash` | Same, with a DFlash drafter: much faster on code, slower on prose | 262k | yes | off | ~190 code / ~65 prose | both |
 | `muse-glimmer-30b` | Strong reasoner with a DFlash drafter | 262k | yes | always reasons | ~90 t/s | GPU1 only |
-| `qwen3.8-27b-single` | The default model's Q4_K_XL on one card, text only (measured 2026-10-31: peak 21.7 GiB of 24) | 131k | no | on | ~39 t/s (30 at 52k, 22 at 120k) | GPU1 only |
-| `gemma4-26b-a4b-single` | `gemma4-26b-a4b` on one card, text only (measured 2026-10-31: peak 21.1 GiB of 24) | 262k | no | off | ~100 t/s (38 at 244k) | GPU1 only |
 
-**Keeping GPU 0 for ComfyUI:** tick **Reserve GPU 0 for ComfyUI** in the tray. The router restarts and lists only the GPU1-only presets (those whose `device` and `spec-draft-device` lines all say `CUDA1` in `presets.ini`). With `muse-glimmer-30b` loaded and its image projector, GPU 0's memory did not change (4,289 to 4,276 MiB, 2026-10-31). Ticking it also stops Strata, and Strata cannot start (from the tray or `start-strata.ps1`) while it is ticked. Untick it to get the full list back. Clients that name a hidden preset get an error until then.
+The text-only one-card lanes `qwen3.8-27b-single` and `gemma4-26b-a4b-single` were removed on 2026-12-05 (Paul's call: a lane goes only when a member of its own family bests it; the Qwen one freed 17.6 GB, the Gemma one shared its file with `gemma4-26b-a4b`). On GPU 1 alone use `muse-glimmer-30b`, ninfer's Inkling 2 Mini profiles, or ninfer's Qwen3.8-27B.
+
+**Keeping GPU 0 for ComfyUI:** tick **Reserve GPU 0 for ComfyUI** in the tray. The router restarts and lists only the GPU1-only presets (those whose `device` and `spec-draft-device` lines all say `CUDA1` in `presets.ini`; now only `muse-glimmer-30b`). With `muse-glimmer-30b` loaded and its image projector, GPU 0's memory did not change (4,289 to 4,276 MiB, 2026-10-31). Ticking it also stops Strata, and Strata cannot start (from the tray or `start-strata.ps1`) while it is ticked. Untick it to get the full list back. Clients that name a hidden preset get an error until then.
 
 Names ending in `-dflash`, `-dflash2` or `-mtp` are the same model plus a small "drafter" that guesses tokens ahead for the big model to check. The output is the same model's; only speed changes. Speeds for these come from the 2026-09-14 benchmark (5 runs each, coding and essay prompts). A drafter that guesses code well can guess prose badly, so the `-dflash` coder and 26B lanes are for coding sessions.
 
@@ -677,17 +677,16 @@ v0.18.0 (2026-11-12) is the first release with both of our reports fixed: the ou
 
 Thinking Machines' Inkling 2 Mini is a looped MoE: 26.4B parameters, 3.4B active per token, and its middle 12 layers run three times with the same weights, so a token passes through 48 layers. It reasons (effort `none` to `max`; `none` still reasons briefly) and reads images. It runs through **ninfer-all**, on GPU 1 or on both GPUs, not through the router: ninfer-all decodes it about twice as fast as llama.cpp, reads prompts about 2.7 times as fast, and holds 256K of context on one card where llama.cpp stops at 64K.
 
-**Start it** from the tray (**Start ninfer → Inkling 2 Mini on GPU 1 / Swift Inkling 2 Mini on GPU 1 / text-only on GPU 1 / on both GPUs / Q8 on both GPUs**) or with `.\start-ninfer.ps1 -Model <profile>`. It shares port 8412 and the start/stop rules of [ninfer-3090](#ninfer-3090-measured-2026-10-18): starting it stops the router and Strata, and stopping it from the tray starts the router again. It answers in about 7-10 s. Five profiles, each with JSON mode, all but the text-only one with images, each answering only under its own model id (ninfer refuses any other name with `model_not_found`):
+**Start it** from the tray (**Start ninfer → Inkling 2 Mini on GPU 1 / Swift Inkling 2 Mini on GPU 1 / on both GPUs / Q8 on both GPUs**) or with `.\start-ninfer.ps1 -Model <profile>`. It shares port 8412 and the start/stop rules of [ninfer-3090](#ninfer-3090-measured-2026-10-18): starting it stops the router and Strata, and stopping it from the tray starts the router again. It answers in about 7-10 s. Four profiles, each with JSON mode and images, each answering only under its own model id (ninfer refuses any other name with `model_not_found`):
 
 | Profile (`-Model`) | Model id | Weights | GPUs | Context | Code, net tok/s 2k / 51k |
 |---|---|---|---|---|---|
 | `inkling2-mini` | `inkling-2-mini` | UD-IQ4_XS | GPU 1 | 256K | 114 / 94-95 |
 | `inkling2-mini-swift` | `inkling-2-mini-swift` | Swift IQ4_XS, thinks less ([below](#swift-inkling-2-mini-measured-2026-12-03)) | GPU 1 | 256K | 140 / 117 (2026-12-03, estimate) |
-| `inkling2-mini-text` | `inkling-2-mini-text` | UD-IQ4_XS, no images | GPU 1 | 288K | not benched ([below](#inkling-2-mini-text-only-on-gpu-1-measured-2026-11-30)) |
 | `inkling2-mini-2gpu` | `inkling-2-mini-2gpu` | UD-IQ4_XS | both | 768K | 100 / 80 |
 | `inkling2-mini-q8` | `inkling-2-mini-q8` | UD-Q8_K_XL | both | 512K | 75 / 65 |
 
-Contexts and speeds of the base model's image profiles are those of ninfer-all 2026-11-23.9 ([below](#ninfer-all-2026-11-239-mxfp8-kv-cache-measured-2026-11-23)); 2026-11-25.3 has the same contexts and, measured, the same speed ([below](#ninfer-all-2026-11-253-measured-2026-11-25)). The text-only profile was measured only on 2026-11-25.3. All five ids are in Pi (provider `ninfer`), VS Code chat (group **ninfer**), Hermes (`hermes --provider ninfer`) and opencode with these context sizes; pick the one that is running. Use `inkling2-mini` unless the conversation needs more than 256K: it is the fastest and leaves GPU 0 free. `inkling2-mini-text` is for 256-288K without pictures while GPU 0 stays free.
+Contexts and speeds of the base model's image profiles are those of ninfer-all 2026-11-23.9 ([below](#ninfer-all-2026-11-239-mxfp8-kv-cache-measured-2026-11-23)); 2026-11-25.3 has the same contexts and, measured, the same speed ([below](#ninfer-all-2026-11-253-measured-2026-11-25)). All four ids are in Pi (provider `ninfer`), VS Code chat (group **ninfer**), Hermes (`hermes --provider ninfer`) and opencode with these context sizes; pick the one that is running. Use `inkling2-mini` unless the conversation needs more than 256K: it is the fastest and leaves GPU 0 free. The text-only `inkling2-mini-text` profile (288K, [below](#inkling-2-mini-text-only-on-gpu-1-measured-2026-11-30)) was removed on 2026-12-05: 32K more context did not justify a lane without images.
 
 What runs:
 
@@ -920,6 +919,8 @@ python -m tools.convert --model <hf> --recipe inkling2_gguf `
 **ninfer-all `2026-12-03.1`** is 19 commits after `2026-12-01.4`. For Inkling they add LoopCD-Logits (off by default) and a decode change; the base model's speed is unchanged (124 / 103 code against 124.8 / 98.5). The base profile's tool calls and the two-GPU profiles have not been run on it yet. `2026-12-01.4` stays on disk for rollback (`$InklingBuild` in `start-ninfer.ps1`).
 
 ### Inkling 2 Mini, text only on GPU 1 (measured 2026-11-30)
+
+> **Removed 2026-12-05:** the profile below is gone (Paul's call: `inkling2-mini` reads images on the same file, and 32K more context was not worth a lane). Kept as a record of the ceiling.
 
 **Why:** on GPU 1 alone the context is bounded by VRAM, not by the model (it was trained to 1M). Dropping `--vision` frees the vision tower (56 MiB) and its picture workspace (580 MiB). The `inkling2-mini-text` profile is the same UD-IQ4_XS file and build (`2026-11-25.3`) without `--vision`, at `--max-context 294912` (288K).
 

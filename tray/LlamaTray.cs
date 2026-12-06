@@ -714,7 +714,6 @@ sealed partial class TrayApp : ApplicationContext
         new NinferModel("qwen38-27b", "Qwen3.8-27B on GPU 1", "qwen3.8-27b"),
         new NinferModel("inkling2-mini", "Inkling 2 Mini on GPU 1", "inkling-2-mini", "UD-IQ4_XS, 256K, images"),
         new NinferModel("inkling2-mini-swift", "Swift Inkling 2 Mini on GPU 1", "inkling-2-mini-swift", "IQ4_XS, 256K, images, thinks less"),
-        new NinferModel("inkling2-mini-text", "Inkling 2 Mini text-only on GPU 1", "inkling-2-mini-text", "UD-IQ4_XS, 288K, no images"),
         new NinferModel("inkling2-mini-2gpu", "Inkling 2 Mini on both GPUs", "inkling-2-mini-2gpu", "UD-IQ4_XS, 768K, images", true),
         new NinferModel("inkling2-mini-q8", "Inkling 2 Mini Q8 on both GPUs", "inkling-2-mini-q8", "UD-Q8_K_XL, 512K, images", true),
     };

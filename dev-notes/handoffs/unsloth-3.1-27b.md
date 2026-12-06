@@ -1,6 +1,8 @@
 # Handoff: Qwen3.8-27B to Unsloth Dynamic 3.1, then Swift 1.5 against it · Opus 5.5 / high
 
-**Status:** open. Written 2026-11-12. Move to `dev-notes/archive/` when done.
+**Status:** open. Written 2026-11-12. Move to `dev-notes/archive/` when done. **Since 2026-12-05 only UD-Q5_K_XL
+is in use:** the `qwen3.8-27b-single` preset and its UD-Q4_K_XL file were removed, and UD-Q3_K_XL is used by no
+preset, so swap only Q5_K_XL.
 **Repo:** `F:\AI\llama-serve` @ `main`. Use a branch for any script change. Docs-only results go straight to
 `main` ([AGENTS.md](../../AGENTS.md#git)).
 
@@ -15,15 +17,14 @@ published. Our three files in `F:\AI\models\llm\unsloth\Qwen3.8-27B-GGUF\` preda
 | File | Local bytes | Local date | 3.1 size (HF) |
 |---|---|---|---|
 | UD-Q5_K_XL | 20,876,938,144 | 2026-08-23 | 21.0 GB |
-| UD-Q4_K_XL | 17,559,178,144 | 2026-08-23 | 17.7 GB |
-| UD-Q3_K_XL | 13,146,393,504 | 2026-09-03 | 13.1 GB |
+| UD-Q3_K_XL (in no preset) | 13,146,393,504 | 2026-09-03 | 13.1 GB |
 
-Each has link count 2: it is hardlinked from `F:\AI\models\llm\hub` by
+UD-Q4_K_XL was deleted on 2026-12-05 with its only preset, `qwen3.8-27b-single`. Each remaining file has link count 2: it is hardlinked from `F:\AI\models\llm\hub` by
 [link-hub-models.ps1](../../link-hub-models.ps1).
 
 **Paul's decisions (2026-11-12):**
 
-- Replace all three with 3.1, with no old-against-new A/B.
+- Replace all three with 3.1, with no old-against-new A/B. (Superseded 2026-12-05: replace only UD-Q5_K_XL.)
 - Compare Swift 1.5 against Unsloth 3.1 **matched by size**, at **`xhigh`** effort (Pi's default).
 - **Time to task completion is a primary metric**: Swift 1.5's selling point is less thinking for the same answers.
 - Results go in a table.
@@ -31,13 +32,13 @@ Each has link count 2: it is hardlinked from `F:\AI\models\llm\hub` by
 ## Steps
 
 1. **Swap the files.**
-   - Download the three 3.1 files to replace the old ones, and delete the old ones. Hardlinks: also replace or
-     remove the old copies in `hub`, or the disk space is not freed.
-   - Record the HF commit of each file in the README.
+   - Download the 3.1 UD-Q5_K_XL to replace the old one, and delete the old one. Hardlinks: also replace or
+     remove the old copy in `hub` (blob and snapshot symlink), or the disk space is not freed. Do not fetch
+     UD-Q4_K_XL or UD-Q3_K_XL: no preset uses them.
+   - Record the HF commit of the file in the README.
    - Leave `mmproj-F16.gguf` alone (not re-uploaded).
 2. **Check every preset that uses them.**
-   - Presets: `qwen3.8-27b`, `qwen3.8-27b-dflash2` and `qwen3.8-27b-nopreserve` (Q5_K_XL);
-     `qwen3.8-27b-single` (Q4_K_XL).
+   - Presets: `qwen3.8-27b`, `qwen3.8-27b-dflash2` and `qwen3.8-27b-nopreserve` (Q5_K_XL).
    - For each: the `retrying without pipeline` check, the `nvidia-smi` spill check, and
      `test-tool-calls.ps1 -Model <preset>` ([AGENTS.md § Verifying changes](../../AGENTS.md#verifying-changes)).
 3. **Compare, matched by size.**
@@ -55,9 +56,6 @@ Each has link count 2: it is hardlinked from `F:\AI\models\llm\hub` by
    - tool calls
 
    Also give the per-task wall-time difference on tasks both arms solved.
-5. Optional, after the comparison: Q4_K_XL 3.1 on `qwen3.8-27b-single` against its documented 21.7 GiB peak
-   ([AGENTS.md § Reserve GPU 0](../../AGENTS.md#how-the-pieces-fit)), and whether Q3_K_XL holds 262k on GPU 1
-   alone. Both are untried.
 
 ## Traps
 
@@ -66,8 +64,7 @@ Each has link count 2: it is hardlinked from `F:\AI\models\llm\hub` by
   the summary. That makes it a code change: branch, then a PR.
 - **Swift's thinking budget:** keep `-MaxTokens` the same for both arms. A task that runs out of tokens counts as a
   failure, and its wall time still counts.
-- **The new files are slightly larger** (Q4_K_XL +0.14 GB). The `-single` lane peaked at 21.7 GiB at 131k on the
-  old file, so recheck it.
+- **The new file is slightly larger** (+0.12 GB): rerun the `nvidia-smi` spill check on each preset.
 - **MTP head:** the presets use the drafter built into the GGUF (`spec-type = draft-mtp`, no draft file). Check that
   the 3.1 files still carry it in the load log (Unsloth removed MTP only below UD-Q2_K_XL).
 - Run `nvidia-smi` first and confirm the GPUs are idle. Do not start Strata or ninfer while benching.
