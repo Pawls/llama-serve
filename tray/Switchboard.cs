@@ -43,6 +43,21 @@ interface ISwitchHost
     Task<SwitchTarget> CurrentAsync();               // the engine that is up now, or null
     Task<string> FreeAsync();                        // null once the GPUs are free; otherwise why not
     Task<Dictionary<string, object>> StatusAsync();
+    // Deletes a catalog entry (remove-model.ps1), or with dryRun only plans it. Refuses 409 while it is in use.
+    Task<RemoveResult> RemoveAsync(string engine, string id, bool dryRun);
+}
+
+// A removal's answer: the HTTP status and the JSON object to send.
+sealed class RemoveResult
+{
+    public readonly int Status;
+    public readonly object Body;
+
+    public RemoveResult(int status, object body)
+    {
+        Status = status;
+        Body = body;
+    }
 }
 
 sealed class Switchboard
