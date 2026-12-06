@@ -90,6 +90,9 @@ try {
 catch { Check 'Strata: a config without --max-context does not break the build' $_.Exception.Message 'no error' }
 finally { Remove-Item $noContextDir -Recurse -Force }
 
+Check 'GPU 1 alone is "gpu": 1 and nothing else' (@('{"gpu":1}', '{"gpu":[1]}', '{"gpu":[0,1]}', '{"gpu":"1"}', '{}') |
+    ForEach-Object { Test-StrataGpu1 ($_ | ConvertFrom-Json) }) @($true, $false, $false, $false, $false)
+
 Write-Host 'Real files'
 $real = Build @{}
 Check 'gemma4-31b: 262144 with images, both GPUs' ((Pick $real 'gemma4-31b') | ForEach-Object { @($_.context, $_.vision, $_.gpus) }) @(262144, $true, 'both')
