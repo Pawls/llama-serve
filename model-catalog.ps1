@@ -101,6 +101,16 @@ $facts = for ($i = 0; $i -lt $entries.Count; $i++) {
 # A hub blob and its link in a repo folder are two rows but one file, so the total counts each file id once.
 $unused = [Collections.Generic.List[object]]::new()
 $unusedFiles = @{}
+# A GGUF shard set is one install to Strata's setup even when a config runs one shard alone (Qwen4's shard 2), so no
+# shard of a set with a shard in use is offered: setup would download it again.
+$shardSet = '^(.*)-\d{5}-of-(\d{5})\.gguf$'
+$usedShardSets = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+foreach ($f in $facts | ForEach-Object { $_ } | ForEach-Object Links) {
+    if ($f -match $shardSet) { $null = $usedShardSets.Add($Matches[1] + '|' + $Matches[2]) }
+}
+function Test-InUse($Fact) {
+    $users.Contains($Fact.Id) -or ($Fact.Path -match $shardSet -and $usedShardSets.Contains($Matches[1] + '|' + $Matches[2]))
+}
 function Add-UnusedRow([string]$Path, [bool]$Folder, [string]$Note, $Facts) {
     $bytes = [long]0
     foreach ($f in $Facts) {
@@ -113,8 +123,8 @@ function Add-UnusedRow([string]$Path, [bool]$Folder, [string]$Note, $Facts) {
 function Add-Unused([string]$Path, [string]$Note) {
     $item = Get-Item -LiteralPath $Path -Force
     $facts = @(Get-FileFacts $item.FullName)
-    $free = @($facts | Where-Object { -not $users.Contains($_.Id) } | Group-Object Id | ForEach-Object { $_.Group[0] })
-    if ($item.PSIsContainer -and $facts.Count -and -not ($facts | Where-Object { $users.Contains($_.Id) })) {
+    $free = @($facts | Where-Object { -not (Test-InUse $_) } | Group-Object Id | ForEach-Object { $_.Group[0] })
+    if ($item.PSIsContainer -and $facts.Count -and $free.Count -eq @($facts | Group-Object Id).Count) {
         Add-UnusedRow $item.FullName $true $Note $free
         return
     }
@@ -129,7 +139,8 @@ foreach ($publisher in Get-Children $ModelsDir | Where-Object { $_.PSIsContainer
 }
 Get-Children (Join-Path $ModelsDir 'hub') 'models--*' | Where-Object PSIsContainer |
     ForEach-Object { Add-Unused $_.FullName 'LM Studio or another app may use it.' }
-foreach ($sub in 'models', 'packs', 'mtp') {
+# Not mtp: it is setup's store, which rebuilds the rt folder the configs name from the rest and fetches what is missing.
+foreach ($sub in 'models', 'packs') {
     Get-Children (Join-Path $StrataDataDir $sub) | ForEach-Object { Add-Unused $_.FullName 'In no Strata config; Strata setup may download it again.' }
 }
 Get-Children (Join-Path $ninferDir 'models') | ForEach-Object { Add-Unused $_.FullName 'No ninfer profile uses it.' }

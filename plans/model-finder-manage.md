@@ -328,10 +328,14 @@ new `remove-model.ps1`, `tray/Switchboard.cs` + `tray/TraySwitchboard.cs` (`POST
   paths, four refused cache paths, a clear), `SwitchboardTests.cs` (131/131) and `model-finder.test.mjs` (60/60). A
   scratch Playwright run against a stubbed front door passed 17 checks (sort both ways, Delete and Clear dialogs,
   Clear off while ninfer runs, rescan); S4's own check still passes. The real catalog build took 0.8-1.7 s with no
-  change to the 30 s timeout, and listed 41 rows holding 384.9 GB (each file once; largest:
-  `HauhauCS\Qwen3.8-27B-...-MTP` 33.2 GB, Qwen4's UD-Q4_K_XL shard 1 24.7 GB, `ninfer-3090\models\inkling2-q8kxl`
-  23.7 GB, Inkling's v1 `.strata` 19.3 GB) and four caches of 50.3 GB. Nothing real was deleted. The tray compiles
-  (to the scratchpad); not installed.
+  change to the 30 s timeout, and listed 38 rows holding 354.1 GB (each file once; largest:
+  `HauhauCS\Qwen3.8-27B-...-MTP` 33.2 GB, `ninfer-3090\models\inkling2-q8kxl` 23.7 GB, Inkling's v1 `.strata`
+  19.3 GB, the only Strata-data rows besides its 0.6 GB v1 picture reader) and four caches of 50.3 GB. Nothing real
+  was deleted. The tray compiles (to the scratchpad); not installed.
+- **Ruling (after a side review):** `Strata-data\mtp` is not scanned: setup rebuilds `mtp\rt` from `mtp-q2_0.gguf`
+  and `tensors` and downloads them when missing (`setup.py` 13361-13380, `mtp_corrupt`), so deleting them frees space
+  only until the next update. A GGUF shard whose set has a shard in use counts as in use (Qwen4's UD-Q4_K_XL shard 1,
+  24.7 GB, run by no config but part of setup's install); it is still not sized or deleted with its entry.
 - **Ruling:** each row's bytes are what deleting it frees, so a hub blob and its repo-folder link show the same file
   in two rows; the catalog's `unusedBytes` counts each file id once, and the list's heading shows that.
 - **Ruling:** two routes, `/switchboard/delete-unused` and `/switchboard/clear-cache`, share one handler and one host

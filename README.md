@@ -193,11 +193,13 @@ the files its engine reads from beside the model with no flag naming them: Inkli
 **Files no model uses.** The **Not used by llama-serve** list, below the models, shows what sits under the model
 folders that no router preset, Strata size or ninfer profile uses, largest first (click **Size** to reverse): each
 `<publisher>\<repo>` and `hub\models--*` folder of `F:\AI\models\llm` (not `xet`, a download cache), each child of
-`F:\AI\Strata-data\models`, `packs` and `mtp`, and of `F:\AI\ninfer-3090\models` and `cache`, and every ninfer build
+`F:\AI\Strata-data\models` and `packs` (not `mtp`, Strata setup's store, which rebuilds the `rt` folder the configs name
+from the rest and downloads what is missing), and of `F:\AI\ninfer-3090\models` and `cache`, and every ninfer build
 folder but the two `start-ninfer.ps1` runs, plus `_download`. A folder none of whose files is in use is one row; a
 folder that is partly in use lists its unused files of 1 MiB or more. Each row says what to weigh before deleting:
-LM Studio or another app may use a `models\llm` folder, Strata setup may download a `Strata-data` file again (Qwen4's
-UD-Q4_K_XL shard 1 is the conversion's input and shows here), a ninfer build is old. Its **Delete** uses the same
+LM Studio or another app may use a `models\llm` folder, Strata setup may download a `Strata-data` file again, a ninfer
+build is old. A GGUF shard counts as in use when another shard of its set is (Qwen4's UD-Q4_K_XL shard 1, which its
+config does not run but setup lists as part of the install). Its **Delete** uses the same
 dialog, and the front door deletes only a path a fresh scan still lists, with every hardlink and snapshot link of each
 file and a file's `.done` marker. From a terminal: `.\remove-model.ps1 -UnusedPath <path> [-WhatIf]`.
 

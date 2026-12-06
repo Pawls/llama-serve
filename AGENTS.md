@@ -146,8 +146,9 @@ Other moving parts:
   (`POST /switchboard/remove`, refused while that model is loaded or a switch runs): files no other entry uses,
   through every hardlink and hub snapshot link, then the launch definition, the `model-catalog.json` row and the Pi,
   VS Code and opencode entries, leaving this repo with uncommitted edits (README.md § Using the model finder).
-  The catalog also lists `unused` (folders and files under `F:\AI\models\llm`, `F:\AI\Strata-data` and
-  `F:\AI\ninfer-3090` no entry uses, by file id; ninfer builds by name, against `$Build` and `$InklingBuild`) and
+  The catalog also lists `unused` (folders and files under `F:\AI\models\llm`, `F:\AI\Strata-data` (not `mtp`) and
+  `F:\AI\ninfer-3090` no entry uses, by file id, a shard of a set in use counting as used; ninfer builds by name,
+  against `$Build` and `$InklingBuild`) and
   `caches` (each profile's `.pfx`); the page deletes them through `POST /switchboard/delete-unused` and
   `/switchboard/clear-cache` (`remove-model.ps1 -UnusedPath` / `-CachePath`; a clear is refused while ninfer runs).
   A file an engine loads without a config naming it is in use only if `model-sources.ps1` says so (`$StrataCompanions`:
