@@ -199,6 +199,8 @@ ctx-size = 8192
     # Inkling's drafter, loaded from beside the --native file with no flag naming it.
     Put 'sd\models\ink\m.strata' 40 | Out-Null
     Put 'sd\models\ink\dflash2.safetensors' $MiB2 | Out-Null
+    Put 'sd\models\ink\tokenizer.json' $MiB2 | Out-Null
+    Put 'sd\models\ink\Inkling-v1.strata' $MiB2 | Out-Null
     Set-Content (Join-Path $strataDir 'strata-ink.json') (@{ model_name = 'ink'
         args = @('--max-context', '262144', '--native', "$disk\sd\models\ink\m.strata") } | ConvertTo-Json)
     Set-Content (Join-Path $strataDir 'run-ink.bat') '@echo off'
@@ -228,6 +230,7 @@ ctx-size = 8192
         "$disk\n\models\old-art|9|True|$artNote"
         "$disk\n\models\stale.ninfer|$MiB2|False|$artNote"
         "$disk\n\ninfer-older|5|True|$buildNote"
+        "$disk\sd\models\ink\Inkling-v1.strata|$MiB2|False|$sdNote"
         "$disk\sd\models\mm.gguf|$MiB2|False|$sdNote"
         "$disk\sd\models\unused-m|30|True|$sdNote"
         "$disk\sd\mtp\tensors|10|True|$sdNote"
@@ -239,7 +242,8 @@ ctx-size = 8192
     $sz = $un
     Check 'unused: the sizes of entries are unchanged by the scan' (@(Sizes 'inkling2-mini') + @(Sizes 'q')) @(
         "$disk\n\models\ink", 670, 70, "$disk\s", 570, 570)
-    Check 'Strata: the dflash2.safetensors beside the --native file is the entry''s' (Sizes 'ink') @("$disk\sd\models\ink", (40 + $MiB2), (40 + $MiB2))
+    Check 'Strata: the drafter and tokenizer beside the --native file are the entry''s' (Sizes 'ink') @(
+        "$disk\sd\models\ink", (40 + 2 * $MiB2), (40 + 2 * $MiB2))
 }
 finally { Remove-Item $disk -Recurse -Force }
 
