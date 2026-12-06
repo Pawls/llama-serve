@@ -20,11 +20,7 @@
     "unsloth-ud-q4_k_xl": { "family": "qwen3.8-flash-next", "description": "Qwen3.8-Flash-Next 125B, Unsloth 4-bit: the most accurate Strata quant, slower, leaves ~4 GB of RAM (use the memory saver).", "thinking": "on", "speed": { "code": 75, "prose": 72 } },
     "qwen4-35b-a3b-custom-ud-q8-k-xl": { "family": "qwen4-35b-a3b", "description": "Qwen4 35B-A3B on Strata, UD-Q8_K_XL: near full precision, the longest context here (1M), reads images.", "thinking": "on", "speed": { "code": 179, "prose": 148 } },
     "qwen4-35b-a3b-ud-q4_k_xl": { "family": "qwen4-35b-a3b", "description": "Qwen4 35B-A3B on Strata, UD-Q4_K_XL on GPU 1 alone: 1M context, for when GPU 0 is busy or reserved.", "thinking": "on", "speed": { "code": 192, "prose": 159 } },
-    "inkling-2-mini-sq-20": { "family": "inkling-2-mini", "description": "Inkling 2 Mini, lossless SQ-20, on Strata across both GPUs.", "thinking": "on", "speed": { "code": 56, "prose": 56 } },
-    "inkling-2-mini-sq-20-gpu1": { "family": "inkling-2-mini", "description": "Inkling 2 Mini SQ-20 on Strata, GPU 1 alone (the cache spills to RAM past ~56k tokens). Not in the tray menu.", "thinking": "on", "speed": { "code": 85, "prose": 66 } },
-    "inkling2-mini": { "family": "inkling-2-mini", "description": "Inkling 2 Mini UD-IQ4_XS on ninfer, GPU 1 alone.", "thinking": "on", "speed": { "code": 124, "prose": 108 } },
     "inkling2-mini-swift": { "family": "swift-inkling-2-mini", "description": "Swift Inkling 2 Mini IQ4_XS on ninfer, GPU 1 alone: Inkling 2 Mini retrained to think less.", "thinking": "on", "speed": { "code": 140, "prose": 107 } },
-    "inkling2-mini-2gpu": { "family": "inkling-2-mini", "description": "Inkling 2 Mini UD-IQ4_XS on ninfer across both GPUs: the longest context here.", "thinking": "on" },
     "inkling2-mini-q8": { "family": "inkling-2-mini", "description": "Inkling 2 Mini UD-Q8_K_XL on ninfer, both GPUs: closer to full precision.", "thinking": "on", "speed": { "code": 80, "prose": 59 } },
     "qwen38-27b": { "family": "qwen3.8-27b", "description": "Qwen3.8-27B on ninfer, GPU 1: the fastest single stream (a ~4-bit conversion; quality not compared).", "thinking": "on", "speed": { "code": 204 } }
   },

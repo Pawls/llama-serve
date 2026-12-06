@@ -217,7 +217,7 @@ sealed class NinferClient
     readonly HttpClient http = new HttpClient { BaseAddress = new Uri(BaseUrl), Timeout = Timeout.InfiniteTimeSpan };
     readonly JavaScriptSerializer json = new JavaScriptSerializer();
 
-    // /v1/models' first id, e.g. "inkling-2-mini"; kept while the process lives (a busy server can miss a
+    // /v1/models' first id, e.g. "inkling-2-mini-swift"; kept while the process lives (a busy server can miss a
     // /health timeout) and cleared by ForgetModel once it is gone.
     public string Model { get; private set; }
 
@@ -569,14 +569,14 @@ static class ServerProcesses
     public static bool NinferRunning() { return AnyRunning("ninfer-serve", @"F:\AI\ninfer-3090\"); }
 
     // Strata's engine, which exists only while a model is loading or loaded (it exits on unload).
-    // Qwen4 and Inkling have their own engines, which setup installs as components under %LOCALAPPDATA%, not in the clone.
+    // Qwen4 has its own engine, which setup installs as a component under %LOCALAPPDATA%, not in the clone.
     static readonly string ShapeEngineDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Strata\components\shapes\");
 
     public static bool StrataEngineRunning()
     {
         return AnyRunning("strata", @"F:\AI\strata\terminal\engine\")
-            || new[] { "strata", "strata-q4-lite", "strata-inkling" }.Any(name => AnyRunning(name, ShapeEngineDir));
+            || new[] { "strata", "strata-q4-lite" }.Any(name => AnyRunning(name, ShapeEngineDir));
     }
 
     static bool AnyRunning(string processName, string exeDir)
@@ -705,16 +705,13 @@ sealed partial class TrayApp : ApplicationContext
         new StrataSize("unsloth-ud-q4_k_xl",
             "Flash-Next UD-Q4_K_XL (4-bit, more accurate, slower)",
             "UD-Q4_K_XL leaves only ~4 GB of RAM free. Turn on the memory saver if other apps are open."),
-        new StrataSize("inkling-2-mini-sq-20", "Inkling 2 Mini SQ-20 (lossless, 360K, images)", null),
     };
 
     // The first is also start-ninfer.ps1's default.
     static readonly NinferModel[] NinferModels =
     {
         new NinferModel("qwen38-27b", "Qwen3.8-27B on GPU 1", "qwen3.8-27b"),
-        new NinferModel("inkling2-mini", "Inkling 2 Mini on GPU 1", "inkling-2-mini", "UD-IQ4_XS, 256K, images"),
         new NinferModel("inkling2-mini-swift", "Swift Inkling 2 Mini on GPU 1", "inkling-2-mini-swift", "IQ4_XS, 256K, images, thinks less"),
-        new NinferModel("inkling2-mini-2gpu", "Inkling 2 Mini on both GPUs", "inkling-2-mini-2gpu", "UD-IQ4_XS, 768K, images", true),
         new NinferModel("inkling2-mini-q8", "Inkling 2 Mini Q8 on both GPUs", "inkling-2-mini-q8", "UD-Q8_K_XL, 512K, images", true),
     };
 
