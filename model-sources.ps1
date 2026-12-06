@@ -33,6 +33,10 @@ function Get-RouterPaths($Preset) {
 # custom_source is the folder a custom build was made from, not a file it runs.
 $StrataPathFlags = '--native', '--pack', '--ple-gguf', '--native-dense-gguf', '--mtp', '--expert-profile'
 
+# Files the engine reads from beside the --native file with no flag naming them: Inkling's DFlash 2 drafter (Strata's
+# docs\MODELS.md) and the model's tokenizer and config. They count as that size's, so the unused list never offers them.
+$StrataCompanions = 'dflash2.safetensors', 'tokenizer.json', 'config.json', 'chat_template.jinja'
+
 function Get-StrataConfigs([string]$StrataDir) {
     foreach ($file in Get-ChildItem (Join-Path $StrataDir 'strata-*.json') | Sort-Object Name) {
         $size = $file.BaseName -replace '^strata-', ''
@@ -50,7 +54,7 @@ function Get-StrataConfigs([string]$StrataDir) {
         # Inkling's --vision names its picture-reader file; Qwen's is bare or "off".
         if ($vision -ge 0 -and "$($args_[$vision + 1])" -match '^[A-Za-z]:\\') { $paths += $args_[$vision + 1] }
         $native = [array]::IndexOf($args_, '--native')
-        $drafter = if ($native -ge 0) { Join-Path (Split-Path $args_[$native + 1]) 'dflash2.safetensors' }
+        $companions = if ($native -ge 0) { $StrataCompanions | ForEach-Object { Join-Path (Split-Path $args_[$native + 1]) $_ } }
         [pscustomobject]@{
             Size      = $size
             ModelName = $cfg.model_name
@@ -59,10 +63,9 @@ function Get-StrataConfigs([string]$StrataDir) {
             Vision    = $vision -ge 0 -and $args_[$vision + 1] -ne 'off'
             Gpu1      = $cfg.gpu -is [long] -and $cfg.gpu -eq 1
             Paths     = @($paths | Where-Object { $_ })
-            # The run-*.bat files cd to the clone's root, so a relative save path lands there. The engine loads Inkling's
-            # DFlash 2 drafter from beside the --native file without a flag (Strata's docs\MODELS.md).
+            # The run-*.bat files cd to the clone's root, so a relative save path lands there.
             Extras    = @(@($cfg.expert_profile_save | Where-Object { $_ } |
-                ForEach-Object { [IO.Path]::Combine((Split-Path $StrataDir), $_) }) + @($drafter))
+                ForEach-Object { [IO.Path]::Combine((Split-Path $StrataDir), $_) }) + @($companions))
         }
     }
 }

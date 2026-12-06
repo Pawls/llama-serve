@@ -549,7 +549,8 @@ function startPage() {
       [u.note, 'note']], deletionButton('Delete', door, 'Delete it for good (asks first)', () => removeUnused(u)))));
     $('unused-section').hidden = unused.length === 0;
     $('unused-count').textContent = unused.length;
-    $('unused-total').textContent = totalSize(unused);
+    // Rows can share a file (a hub blob and its link), so the catalog's own total counts each file once.
+    $('unused-total').textContent = state.unusedBytes == null ? totalSize(unused) : formatSize(state.unusedBytes);
     $('unused-sort').textContent = 'Size ' + (state.unusedDir === 'asc' ? '↑' : '↓');
     $('unused-sort').parentElement.setAttribute('aria-sort', state.unusedDir === 'asc' ? 'ascending' : 'descending');
 
@@ -833,6 +834,7 @@ function startPage() {
       state.families = catalog.families ?? {};
       state.benchmarks = catalog.benchmarks ?? {};
       state.unused = catalog.unused ?? [];
+      state.unusedBytes = catalog.unusedBytes;
       state.caches = catalog.caches ?? [];
       state.columns = columnList(state.families, state.benchmarks);
       fitColumns();

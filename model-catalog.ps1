@@ -98,19 +98,27 @@ $facts = for ($i = 0; $i -lt $entries.Count; $i++) {
 }
 # --- Files no entry uses: a candidate folder none of whose files (by file id) an entry uses is one row; a partly used
 # one lists its unused files of 1 MiB or more (configs, readmes and .done markers are not worth a row).
+# A hub blob and its link in a repo folder are two rows but one file, so the total counts each file id once.
 $unused = [Collections.Generic.List[object]]::new()
-function Get-UniqueBytes($Facts) { [long]($Facts | Group-Object Id | ForEach-Object { $_.Group[0].Bytes } | Measure-Object -Sum).Sum }
+$unusedFiles = @{}
+function Add-UnusedRow([string]$Path, [bool]$Folder, [string]$Note, $Facts) {
+    $bytes = [long]0
+    foreach ($f in $Facts) {
+        if ($unusedFiles.ContainsKey($f.Id)) { $bytes += $unusedFiles[$f.Id]; continue }
+        $unusedFiles[$f.Id] = $f.Bytes
+        $bytes += $f.Bytes
+    }
+    $unused.Add([ordered]@{ path = $Path; bytes = $bytes; folder = $Folder; note = $Note })
+}
 function Add-Unused([string]$Path, [string]$Note) {
     $item = Get-Item -LiteralPath $Path -Force
     $facts = @(Get-FileFacts $item.FullName)
-    $free = @($facts | Where-Object { -not $users.Contains($_.Id) })
-    if ($item.PSIsContainer -and $facts.Count -and $free.Count -eq $facts.Count) {
-        $unused.Add([ordered]@{ path = $item.FullName; bytes = Get-UniqueBytes $free; folder = $true; note = $Note })
+    $free = @($facts | Where-Object { -not $users.Contains($_.Id) } | Group-Object Id | ForEach-Object { $_.Group[0] })
+    if ($item.PSIsContainer -and $facts.Count -and -not ($facts | Where-Object { $users.Contains($_.Id) })) {
+        Add-UnusedRow $item.FullName $true $Note $free
         return
     }
-    foreach ($group in $free | Where-Object Bytes -ge 1MB | Group-Object Id) {
-        $unused.Add([ordered]@{ path = $group.Group[0].Path; bytes = $group.Group[0].Bytes; folder = $false; note = $Note })
-    }
+    foreach ($f in $free | Where-Object Bytes -ge 1MB) { Add-UnusedRow $f.Path $false $Note @($f) }
 }
 function Get-Children([string]$Dir, [string]$Filter = '*') {
     if (Test-Path -LiteralPath $Dir) { Get-ChildItem -LiteralPath $Dir -Filter $Filter -Force }
@@ -131,7 +139,7 @@ $builds = Get-NinferBuilds $NinferScript
 foreach ($dir in Get-Children $ninferDir | Where-Object {
         $_.PSIsContainer -and ($_.Name -like 'ninfer-*' -or $_.Name -eq '_download') -and $_.Name -notin $builds }) {
     $bytes = [long](Get-ChildItem -LiteralPath $dir.FullName -File -Recurse -Force | Measure-Object Length -Sum).Sum
-    $unused.Add([ordered]@{ path = $dir.FullName; bytes = $bytes; folder = $true; note = 'Old ninfer build or download.' })
+    Add-UnusedRow $dir.FullName $true 'Old ninfer build or download.' @([pscustomobject]@{ Id = $dir.FullName; Bytes = $bytes })
 }
 
 function Get-Sum($Files) { [long]($Files | ForEach-Object { $_.bytes } | Measure-Object -Sum).Sum }
@@ -156,6 +164,7 @@ $catalog = [ordered]@{
     families   = $meta.families ?? @{}
     benchmarks = $meta.benchmarks ?? @{}
     unused     = $unused
+    unusedBytes = [long]($unusedFiles.Values | Measure-Object -Sum).Sum
     caches     = $caches
 }
 New-Item -ItemType Directory -Force (Split-Path $Out) | Out-Null

@@ -184,6 +184,29 @@ or an engine is switching, and the router keeps serving a deleted preset until i
 a terminal: `.\remove-model.ps1 -Engine router -Id <preset> -WhatIf` prints the plan, and without `-WhatIf` runs it
 (`-Engine strata -Id <size>`, `-Engine ninfer -Id <profile>`). It refuses to remove the last ninfer profile.
 
+**Disk use.** **Disk** is what an entry's files take, each file once however many hardlinks name it (a
+`models\llm\hub` blob linked into a repo folder counts once; a hub snapshot link counts nothing). **Frees** is the part
+no other entry uses, so what Delete gives back. **Location** is the folder of its model file. A Strata size also counts
+the files its engine reads from beside the model with no flag naming them: Inkling's `dflash2.safetensors` drafter,
+`tokenizer.json`, `config.json` and `chat_template.jinja`.
+
+**Files no model uses.** The **Not used by llama-serve** list, below the models, shows what sits under the model
+folders that no router preset, Strata size or ninfer profile uses, largest first (click **Size** to reverse): each
+`<publisher>\<repo>` and `hub\models--*` folder of `F:\AI\models\llm` (not `xet`, a download cache), each child of
+`F:\AI\Strata-data\models`, `packs` and `mtp`, and of `F:\AI\ninfer-3090\models` and `cache`, and every ninfer build
+folder but the two `start-ninfer.ps1` runs, plus `_download`. A folder none of whose files is in use is one row; a
+folder that is partly in use lists its unused files of 1 MiB or more. Each row says what to weigh before deleting:
+LM Studio or another app may use a `models\llm` folder, Strata setup may download a `Strata-data` file again (Qwen4's
+UD-Q4_K_XL shard 1 is the conversion's input and shows here), a ninfer build is old. Its **Delete** uses the same
+dialog, and the front door deletes only a path a fresh scan still lists, with every hardlink and snapshot link of each
+file and a file's `.done` marker. From a terminal: `.\remove-model.ps1 -UnusedPath <path> [-WhatIf]`.
+
+**Context caches.** Each ninfer profile saves its conversations' context to `F:\AI\ninfer-3090\cache\<profile>.pfx`
+when it stops (up to ~20 GB each, 50 GB for the four on 2026-12-05). The **Context caches** list shows them with a
+**Clear** button, which deletes the file: nothing permanent is lost, the next long conversation reads its prompt again.
+Clear is off while ninfer runs, because a running ninfer writes its cache on shutdown over a cleared one. A cache of a
+profile that no longer exists shows under Not used instead. From a terminal: `.\remove-model.ps1 -CachePath <file>`.
+
 **Benchmark columns.** Each model shows the scores its publisher gives on its own page (read 2026-11-27), for the
 full-precision model: the quant and drafter lanes this PC runs share that number, and none of it was measured here.
 Sorting by a benchmark's column puts the highest score first and shows a line on what it tests and what a higher

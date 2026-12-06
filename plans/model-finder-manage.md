@@ -11,14 +11,14 @@
 > now in use is refused (S5); column state saved before a new benchmark column existed (S3).
 > **Flow:** lean
 > **Next:** S4's last box (`install-tray.ps1` and the real-front-door removal by Playwright) once `feat/qwen4-35b-a3b`
-> has merged; until then S5, on the same branch (S1 waits only on its tray reinstall after the merge)
+> has merged (S1 waits only on its tray reinstall after the merge); S5 is done, so nothing else is open
 > **Branch:** S1 `chore/prune-text-lanes` (its own PR); S2-S5 `feat/finder-manage` (one PR), both off `main`
 
 - [S1 — Remove three text-only GPU 1 lanes](#s1)
 - ~~[S2 — Files, sizes and location in the catalog and page](#s2)~~
 - ~~[S3 — Column chooser, two-way sort, fuzzy search](#s3)~~
 - [S4 — Delete a model from the page](#s4)
-- [S5 — Files no model uses](#s5)
+- ~~[S5 — Files no model uses](#s5)~~
 
 ## Traps
 
@@ -299,26 +299,57 @@ new `remove-model.ps1`, `tray/Switchboard.cs` + `tray/TraySwitchboard.cs` (`POST
 - **Ruling:** the page's Delete is not blocked by Reserve GPU 0 or a missing tray menu item (removing needs no GPU),
   only by the front door's reach and the entry being loaded or loading; after a delete it reloads `catalog.json?rescan=1`.
 
-### S5 — Files no model uses · Opus 5.5 / medium {#s5}
+### ~~S5 — Files no model uses · Opus 5.5 / medium~~ {#s5}
 
-**Status:** not started.
+**Status:** done on `feat/finder-manage` 2026-12-05 (not merged; waits with S4's last box).
 **Touches:** `model-catalog.ps1`, `model-files.ps1`, `remove-model.ps1` (`-UnusedPath`),
 `tray/Switchboard.cs` + `TraySwitchboard.cs` (`POST /switchboard/delete-unused`), `web/model-finder.*`, tests.
 **After:** S4.
 **Seam:** catalog `unused` list; `remove-model.ps1 -UnusedPath <p> [-WhatIf]`; `POST /switchboard/delete-unused`.
 
-- [ ] Catalog `unused`: under `F:\AI\models\llm` each `<publisher>\<repo>` and `hub\models--*` folder, under
+- [x] Catalog `unused`: under `F:\AI\models\llm` each `<publisher>\<repo>` and `hub\models--*` folder, under
       `F:\AI\Strata-data` each child of `models`, `packs`, `mtp`, under `F:\AI\ninfer-3090` each child of `models`,
       `cache` and each build folder, that holds no file (by file id) any entry uses; a partly used folder lists its
       unused files instead. Each with bytes and a note (rollback copy, conversion input, other apps may use it).
       Test on fixtures.
-- [ ] `-UnusedPath` deletes only a path the fresh scan lists as unused (else exit 1). Front door endpoint like S4.
-- [ ] Page section **Not used by llama-serve**, sortable by size, with Delete and the same confirm dialog.
-- [ ] **Context caches:** `F:\AI\ninfer-3090\cache\<profile>.pfx` of a profile that still exists is in use, so the
+- [x] `-UnusedPath` deletes only a path the fresh scan lists as unused (else exit 1). Front door endpoint like S4.
+- [x] Page section **Not used by llama-serve**, sortable by size, with Delete and the same confirm dialog.
+- [x] **Context caches:** `F:\AI\ninfer-3090\cache\<profile>.pfx` of a profile that still exists is in use, so the
       unused scan skips it, yet together they held 65 GB on 2026-12-05 (up to ~20 GB each, `--host-cache-mib 20480`).
       The catalog adds `caches: [{profile, path, bytes}]`; the page lists them in their own **Context caches** rows
       with a **Clear** button ("loses nothing permanent: the next long conversation reads its prompt again"). The
       front door refuses a clear while ninfer runs (409), because a running ninfer writes its cache on shutdown.
       Clearing goes through `remove-model.ps1 -CachePath <p>`, which accepts only a `.pfx` in that folder. Test:
       a fixture cache is listed, cleared, and a path outside the folder is refused.
-- [ ] README § Using the model finder documents storage, columns, search, delete and the unused list.
+- [x] README § Using the model finder documents storage, columns, search, delete and the unused list.
+
+- **Note (2026-12-05):** fixtures in `model-catalog.tests.ps1` (14 unused rows, their total, caches, the Strata companions),
+  `remove-model.tests.ps1` (preview, folder and file deletion through every link, the `.done` marker, five refused
+  paths, four refused cache paths, a clear), `SwitchboardTests.cs` (131/131) and `model-finder.test.mjs` (60/60). A
+  scratch Playwright run against a stubbed front door passed 17 checks (sort both ways, Delete and Clear dialogs,
+  Clear off while ninfer runs, rescan); S4's own check still passes. The real catalog build took 0.8-1.7 s with no
+  change to the 30 s timeout, and listed 41 rows holding 384.9 GB (each file once; largest:
+  `HauhauCS\Qwen3.8-27B-...-MTP` 33.2 GB, Qwen4's UD-Q4_K_XL shard 1 24.7 GB, `ninfer-3090\models\inkling2-q8kxl`
+  23.7 GB, Inkling's v1 `.strata` 19.3 GB) and four caches of 50.3 GB. Nothing real was deleted. The tray compiles
+  (to the scratchpad); not installed.
+- **Ruling:** each row's bytes are what deleting it frees, so a hub blob and its repo-folder link show the same file
+  in two rows; the catalog's `unusedBytes` counts each file id once, and the list's heading shows that.
+- **Ruling:** two routes, `/switchboard/delete-unused` and `/switchboard/clear-cache`, share one handler and one host
+  method `DeletePathAsync(kind, path, dryRun)` with S4's busy rule (`RunDeletionAsync`). A path passes only as a
+  drive-letter path with no quote, control character or trailing backslash (safe inside the quotes the tray puts
+  round it); the script decides the rest against a fresh scan, so the page's list is never trusted.
+- **Ruling:** a cache stays one of its profile's files too, so removing a profile still deletes its cache; `caches`
+  is an extra view, and an orphan `.pfx` is an unused row.
+- **Ruling:** an unused file row needs 1 MiB or more, whether a candidate itself or inside a partly used folder
+  (configs, readmes, `.done` markers are not worth a row); a wholly unused folder is a row at any size. `xet` and loose
+  files in `models\llm` are not scanned. Deleting a file row also deletes its `<file>.done`; deleting a folder row
+  removes what is left in it (symlinks, empty folders) and walks up through emptied parents with S4's floor.
+- **Ruling:** the S2 note's companions (`dflash2.safetensors`, `tokenizer.json`, `config.json`,
+  `chat_template.jinja` beside a `--native` file) count as that Strata size's (`$StrataCompanions` in
+  `model-sources.ps1`), so they are sized with it, removed with it and never offered as unused. Inkling's v1
+  `.strata` files appear only in `args_written` (setup's record), so they are listed as unused.
+- **Ruling:** build folders go by name: every `ninfer-*` folder but `$Build` and `$InklingBuild` (read from
+  `start-ninfer.ps1` by `Get-NinferBuilds`), plus `_download`, sized without file ids.
+- **Ruling:** Clear is refused while ninfer is in any state but Stopped or its process runs; unused deletions need no
+  engine check (no engine uses them by definition), only S4's no-reply-or-switch rule.
+- Fixed on the way: `showHeaders` rewrote every `<thead>` on the page; it now rewrites only the two model tables.
