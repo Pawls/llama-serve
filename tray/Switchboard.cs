@@ -227,6 +227,11 @@ sealed class Switchboard
             await FreeAsync(response);
             return;
         }
+        if (request.HttpMethod == "POST" && path == "/switchboard/remove")
+        {
+            await RemoveAsync(request, response);
+            return;
+        }
 
         byte[] body = await ReadBodyAsync(request, response);
         if (body == null) return;
@@ -279,6 +284,55 @@ sealed class Switchboard
         finally { switchLock.Release(); }
     }
 
+    static string StringField(Dictionary<string, object> root, string key)
+    {
+        return root != null && root.ContainsKey(key) ? root[key] as string : null;
+    }
+
+    static readonly System.Text.RegularExpressions.Regex EntryIdPattern =
+        new System.Text.RegularExpressions.Regex(@"^[A-Za-z0-9][A-Za-z0-9._-]*$");
+
+    // The model finder's Delete button. The engine and id reach a script's command line, so only plain ids pass.
+    // A preview (dryRun) changes nothing and is always answered; a removal waits for no reply and refuses while a
+    // reply or a switch runs.
+    async Task RemoveAsync(HttpListenerRequest request, HttpListenerResponse response)
+    {
+        byte[] body = await ReadBodyAsync(request, response);
+        if (body == null) return;
+        Dictionary<string, object> root = ReadRequest(body).Root;
+        string engine = StringField(root, "engine");
+        string id = StringField(root, "id");
+        bool dryRun = root != null && root.ContainsKey("dryRun") && root["dryRun"] is bool && (bool)root["dryRun"];
+        if (!new[] { "router", "strata", "ninfer" }.Contains(engine) || id == null || !EntryIdPattern.IsMatch(id))
+        {
+            await WriteErrorAsync(response, 400, "invalid_request_error",
+                "Send {\"engine\": \"router\" | \"strata\" | \"ninfer\", \"id\": <catalog id>, \"dryRun\": true | false}.");
+            return;
+        }
+        if (dryRun)
+        {
+            RemoveResult plan = await host.RemoveAsync(engine, id, true);
+            await WriteJsonAsync(response, plan.Status, plan.Body);
+            return;
+        }
+        lock (gate)
+        {
+            if (activeCount > 0 || !switchLock.Wait(0))
+            {
+                var busy = new Dictionary<string, object> { { "error", Error("busy",
+                    "A reply or an engine switch is running" + (activeKey == null ? "" : " on " + activeKey) + ". Try again when it ends.") } };
+                WriteJsonNow(response, 409, busy);
+                return;
+            }
+        }
+        try
+        {
+            RemoveResult result = await host.RemoveAsync(engine, id, false);
+            await WriteJsonAsync(response, result.Status, result.Body);
+        }
+        finally { switchLock.Release(); }
+    }
+
     // Keeps the load outcomes the page may still be following when the tray replaces this Switchboard.
     public void CopyLoadsFrom(Switchboard other)
     {
@@ -304,8 +358,8 @@ sealed class Switchboard
         byte[] body = await ReadBodyAsync(request, response);
         if (body == null) return;
         Dictionary<string, object> root = ReadRequest(body).Root;
-        string engine = root != null && root.ContainsKey("engine") ? root["engine"] as string : null;
-        string id = root != null && root.ContainsKey("id") ? root["id"] as string : null;
+        string engine = StringField(root, "engine");
+        string id = StringField(root, "id");
         if (engine == null || id == null)
         {
             await WriteErrorAsync(response, 400, "invalid_request_error", "Send {\"engine\": ..., \"id\": ...}.");
