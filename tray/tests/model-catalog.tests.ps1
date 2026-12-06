@@ -30,12 +30,13 @@ function Pick($Catalog, [string]$Id) {
 }
 
 Write-Host 'Fixtures'
-$fx = Build @{ Presets = (Join-Path $Fixtures 'presets.ini'); NinferScript = (Join-Path $Fixtures 'start-ninfer.ps1')
-    Metadata = (Join-Path $Fixtures 'model-catalog.json'); StrataDir = (Join-Path $Fixtures 'strata') }
+$FxNinfer = @{ NinferScript = (Join-Path $Fixtures 'start-ninfer.ps1'); NinferProfiles = (Join-Path $Fixtures 'ninfer-profiles.json') }
+$fx = Build (@{ Presets = (Join-Path $Fixtures 'presets.ini')
+    Metadata = (Join-Path $Fixtures 'model-catalog.json'); StrataDir = (Join-Path $Fixtures 'strata') } + $FxNinfer)
 
 Check 'entry order: router, Strata, ninfer' ($fx.entries.id) @('vision-mtp', 'short-dflash', 'gpu1-always', 'half-gpu1',
-    'not-in-json', 'budget-zero', 'off-unlimited', 'auto-thinking', 'big-gpu1', 'big', 'blind', 'inkling2-mini',
-    'inkling2-mini-text', 'inkling2-mini-blind', 'inkling2-mini-swift', 'inkling2-mini-q8', 'qwen38-27b')
+    'not-in-json', 'budget-zero', 'off-unlimited', 'auto-thinking', 'big-gpu1', 'big', 'blind', 'qwen38-27b',
+    'inkling2-mini', 'inkling2-mini-text', 'inkling2-mini-swift', 'inkling2-mini-q8', 'inkling2-mini-tune')
 Check 'router: mmproj, mtp, reasoning on' (Pick $fx 'vision-mtp') ([ordered]@{ engine = 'router'; modelId = 'vision-mtp'
     context = 262144; vision = $true; gpus = 'both'; thinking = 'on'; drafter = 'mtp'; codeOnly = $false })
 Check 'router: dflash, reasoning off, codeOnly from the JSON' (Pick $fx 'short-dflash') ([ordered]@{ engine = 'router'
@@ -55,17 +56,15 @@ Check 'Strata: --vision off is no images' ((Pick $fx 'blind').vision) $false
 Check 'Strata: a config without run-*.bat is left out' (Pick $fx 'orphan') $null
 Check 'ninfer: one-GPU Inkling' (Pick $fx 'inkling2-mini') ([ordered]@{ engine = 'ninfer'; modelId = 'inkling-2-mini'
     context = 262144; vision = $true; gpus = 'gpu1'; thinking = 'on'; drafter = $null; codeOnly = $false })
-Check 'ninfer: Vision = $false is a text-only Inkling' (Pick $fx 'inkling2-mini-text') ([ordered]@{ engine = 'ninfer'
+Check 'ninfer: "vision": false is a text-only Inkling' (Pick $fx 'inkling2-mini-text') ([ordered]@{ engine = 'ninfer'
     modelId = 'inkling-2-mini-text'; context = 294912; vision = $false; gpus = 'gpu1'; thinking = 'on'; drafter = $null; codeOnly = $false })
-Check 'ninfer: Vision before Gpus and a trailing comment still parse' ((Pick $fx 'inkling2-mini-blind') |
-    ForEach-Object { @($_.context, $_.vision, $_.gpus) }) @(131072, $false, 'gpu1')
 Check 'ninfer: two-GPU Inkling' ((Pick $fx 'inkling2-mini-q8').gpus) 'both'
-Check 'ninfer: profile names come from the artifact file, fine-tune and quant included' (@(Get-NinferProfiles (Join-Path $Fixtures 'start-ninfer.ps1') |
-    Where-Object Profile -in 'inkling2-mini', 'inkling2-mini-swift' | ForEach-Object Name)) @('Inkling 2 Mini UD-IQ4_XS', 'Swift Inkling 2 Mini IQ4_XS')
-$otherTune = Join-Path ([IO.Path]::GetTempPath()) 'model-catalog-other-tune.ps1'
-Set-Content $otherTune "`$Tune = 'models	une\Other-Tune-Q4-ninfer-v3.ninfer'`n    'inkling2-mini-tune' = @{ File = `$Tune; Context = 262144; Gpus = '' }"
-Check 'ninfer: an artifact name it cannot parse falls back to the profile name' (Get-NinferProfiles $otherTune).Name 'inkling2-mini-tune'
-Remove-Item $otherTune
+$fxNames = @{}
+Get-NinferProfiles (Join-Path $Fixtures 'ninfer-profiles.json') | ForEach-Object { $fxNames[$_.Profile] = $_.Name }
+Check 'ninfer: profile names come from the artifact file, fine-tune and quant included' @($fxNames['inkling2-mini'],
+    $fxNames['inkling2-mini-swift']) @('Inkling 2 Mini UD-IQ4_XS', 'Swift Inkling 2 Mini IQ4_XS')
+Check 'ninfer: a file name it cannot parse gives the label without its GPU words' @($fxNames['inkling2-mini-tune'],
+    $fxNames['qwen38-27b']) @('Other tune', 'Qwen3.8-27B')
 Check 'ninfer: Qwen3.8-27B, text, GPU 1, 188416' (Pick $fx 'qwen38-27b') ([ordered]@{ engine = 'ninfer'; modelId = 'qwen3.8-27b'
     context = 188416; vision = $false; gpus = 'gpu1'; thinking = 'on'; drafter = $null; codeOnly = $false })
 Check 'metadata: description, family and speed carried' (($fx.entries | Where-Object id -eq 'vision-mtp') |
@@ -82,19 +81,219 @@ Copy-Item (Join-Path $Fixtures 'strata') $noContextDir -Recurse
 Set-Content (Join-Path $noContextDir 'strata-nocontext.json') '{ "model_name": "x", "gpu": 1, "args": ["--gpus", "1"] }'
 Set-Content (Join-Path $noContextDir 'run-nocontext.bat') '@echo off'
 try {
-    $nc = Build @{ Presets = (Join-Path $Fixtures 'presets.ini'); NinferScript = (Join-Path $Fixtures 'start-ninfer.ps1')
-        Metadata = (Join-Path $Fixtures 'model-catalog.json'); StrataDir = $noContextDir }
+    $nc = Build (@{ Presets = (Join-Path $Fixtures 'presets.ini')
+        Metadata = (Join-Path $Fixtures 'model-catalog.json'); StrataDir = $noContextDir } + $FxNinfer)
     Check 'Strata: a config without --max-context is left out, the rest still listed' (@($nc.entries.id | Where-Object {
         $_ -in 'nocontext', 'big' })) @('big')
 }
 catch { Check 'Strata: a config without --max-context does not break the build' $_.Exception.Message 'no error' }
 finally { Remove-Item $noContextDir -Recurse -Force }
 
+Write-Host 'Files and sizes'
+. (Join-Path $Root 'model-files.ps1')
+$disk = Join-Path ([IO.Path]::GetTempPath()) "model-catalog-test-files-$PID"
+function Put([string]$Rel, [int]$Bytes) {
+    $path = Join-Path $disk $Rel
+    New-Item -ItemType Directory -Force (Split-Path $path) | Out-Null
+    [IO.File]::WriteAllBytes($path, [byte[]]::new($Bytes))
+    $path
+}
+function Fwd([string]$Path) { $Path -replace '\\', '/' }
+try {
+    $shard1 = Put 'm\x-00001-of-00002.gguf' 1000
+    $shard2 = Put 'm\x-00002-of-00002.gguf' 2000
+    $shared = Put 'm\mm.gguf' 300
+    $blob = Put 'hub\blobs\abc' 4000
+    $linked = Join-Path $disk 'm\linked.gguf'
+    New-Item -ItemType HardLink -Path $linked -Target $blob | Out-Null
+    Put 's\q-00001-of-00002.gguf' 7000 | Out-Null
+    $ple = Put 's\q-00002-of-00002.gguf' 500
+    Put 's\pack\a.bin' 10 | Out-Null
+    Put 's\pack\tokenizer\t.json' 20 | Out-Null
+    Put 'strata-root\learned.bin' 40 | Out-Null
+    Put 'n\models\ink\ink.ninfer' 600 | Out-Null
+    Put 'n\cache\inkling2-mini.pfx' 70 | Out-Null
+    Put 'n\models\qwen3_8_27b.ninfer' 800 | Out-Null
+
+    $twin = @($blob, $linked | Sort-Object)
+    Check 'file facts: a hardlink twin is one file id with both paths' (@(Get-FileFacts @($blob, $linked)) |
+        ForEach-Object { @(($_.Id -eq (Get-FileFacts $blob).Id), $_.Bytes, @($_.Links | Sort-Object)) }) @(
+        $true, 4000, $twin, $true, 4000, $twin)
+    Check 'file facts: a shard 1 brings its siblings, a missing path is flagged' (@(Get-FileFacts @($shard1, "$disk\m\none.gguf")) |
+        ForEach-Object { @($_.Path, $_.Bytes, $_.Missing) }) @($shard1, 1000, $false, $shard2, 2000, $false, "$disk\m\none.gguf", 0, $true)
+    $symTarget = Put 'm\real.gguf' 900
+    $sym = Join-Path $disk 'm\sym.gguf'
+    [IO.File]::CreateSymbolicLink($sym, $symTarget) | Out-Null
+    Check 'file facts: a symlink named directly gives its target''s file, with the link among its paths' (@(Get-FileFacts $sym) |
+        ForEach-Object { @($_.Path, $_.Bytes, ($_.Id -eq (Get-FileFacts $symTarget).Id), @($_.Links | Sort-Object)) }) @(
+        $symTarget, 900, $true, @($sym, $symTarget | Sort-Object))
+    $locked = Put 'm\locked.gguf' 800
+    $lock = [IO.File]::Open($locked, 'Open', 'Read', 'None')
+    try { $lockedFacts = @(Get-FileFacts $locked) | ForEach-Object { @($_.Path, $_.Bytes, [bool]$_.Id) } }
+    catch { $lockedFacts = $_.Exception.Message }
+    finally { $lock.Dispose() }
+    Check 'file facts: a file another program holds without sharing is still sized' $lockedFacts @($locked, 800, $true)
+
+    $presets = Join-Path $disk 'presets.ini'
+    Set-Content $presets @"
+[sharded]
+model = $($shard1 -replace '\\', '/')
+mmproj = $($shared -replace '\\', '/')
+ctx-size = 8192
+[shares]
+model = $($linked -replace '\\', '/')
+mmproj = $($shared -replace '\\', '/')
+ctx-size = 8192
+[gone]
+model = $disk/m/none.gguf
+ctx-size = 8192
+"@
+    $strataDir = Join-Path $disk 'strata-root\terminal'
+    New-Item -ItemType Directory -Force $strataDir | Out-Null
+    $cfg = @{ model_name = 'q'; expert_profile_save = 'learned.bin'; tokenizer = "$disk\s\pack\tokenizer"
+        args = @('--max-context', '262144', '--pack', "$disk\s\pack", '--native', $ple, '--ple-gguf', $ple) }
+    Set-Content (Join-Path $strataDir 'strata-q.json') ($cfg | ConvertTo-Json)
+    Set-Content (Join-Path $strataDir 'run-q.bat') '@echo off'
+    $ninferScript = Join-Path $disk 'start-ninfer.ps1'
+    Set-Content $ninferScript @"
+`$NinferDir = '$disk\n'
+"@
+    $ninferProfiles = Join-Path $disk 'ninfer-profiles.json'
+    Set-Content $ninferProfiles (@{ profiles = [ordered]@{
+        'inkling2-mini'      = @{ modelId = 'inkling-2-mini'; build = 'inkling'; file = 'models\ink\ink.ninfer'; context = 262144; gpus = '' }
+        'inkling2-mini-2gpu' = @{ modelId = 'inkling-2-mini-2gpu'; build = 'inkling'; file = 'models\ink\ink.ninfer'; context = 786432; gpus = 'x' }
+        'qwen38-27b'         = @{ modelId = 'qwen3.8-27b'; build = 'v018'; file = 'models\qwen3_8_27b.ninfer'; context = 188416; gpus = '' }
+    } } | ConvertTo-Json -Depth 4)
+    $sz = Build @{ Presets = $presets; NinferScript = $ninferScript; NinferProfiles = $ninferProfiles; Metadata = (Join-Path $Fixtures 'model-catalog.json'); StrataDir = $strataDir }
+    function Sizes([string]$Id) { $sz.entries | Where-Object id -eq $Id | ForEach-Object { @($_.location, $_.bytes, $_.freeBytes) } }
+    Check 'router: shards and mmproj counted; the mmproj another preset uses is not freed' (Sizes 'sharded') @("$disk\m", 3300, 3000)
+    Check 'router: a hardlinked model counts once, with every link listed' ($sz.entries | Where-Object id -eq 'shares' |
+        ForEach-Object { @($_.bytes, $_.freeBytes, @($_.files[0].links | Sort-Object), @($_.files[1].sharedWith)) }) @(
+        4300, 4000, $twin, @('sharded'))
+    Check 'router: a missing model file is listed as missing and sized 0' ($sz.entries | Where-Object id -eq 'gone' |
+        ForEach-Object { @($_.bytes, $_.files[0].path, $_.files[0].missing) }) @(0, "$disk\m\none.gguf", $true)
+    Check 'Strata: pack, shard 2 (not shard 1), tokenizer and the saved profile, each once' (Sizes 'q') @("$disk\s", 570, 570)
+    Check 'ninfer: the artifact and its cache file; two profiles on one file free only the cache' (@(Sizes 'inkling2-mini') +
+        @(Sizes 'inkling2-mini-2gpu')) @("$disk\n\models\ink", 670, 70, "$disk\n\models\ink", 600, 0)
+    Check 'ninfer: Qwen3.8-27B is run.bat''s file under models' (Sizes 'qwen38-27b') @("$disk\n\models", 800, 800)
+
+    Write-Host 'Files no model uses'
+    $MiB2 = 2MB
+    # models\llm: a used repo folder that also holds a stale file and a readme, its hub folder (one file id with the
+    # used model), an unused repo folder, an unused hub folder with a snapshot link, and what is not a repo folder.
+    $usedBlob = Put 'llm\hub\models--pub--used\blobs\h' 100
+    $usedModel = Join-Path $disk 'llm\pub\used\u.gguf'
+    New-Item -ItemType Directory -Force (Split-Path $usedModel) | Out-Null
+    New-Item -ItemType HardLink -Path $usedModel -Target $usedBlob | Out-Null
+    Put 'llm\pub\used\stale.gguf' $MiB2 | Out-Null
+    Put 'llm\pub\used\README.md' 30 | Out-Null
+    Put 'llm\pub\old\o.gguf' 1000 | Out-Null
+    Put 'llm\hub\models--pub--gone\blobs\g' 50 | Out-Null
+    $goneSnap = Join-Path $disk 'llm\hub\models--pub--gone\snapshots\r\g.gguf'
+    New-Item -ItemType Directory -Force (Split-Path $goneSnap) | Out-Null
+    [IO.File]::CreateSymbolicLink($goneSnap, '..\..\blobs\g') | Out-Null
+    # An unused hub blob hardlinked into an unused repo folder: two rows, one file.
+    $twinBlob = Put 'llm\hub\models--pub--twin\blobs\t' 70
+    $twinFile = Join-Path $disk 'llm\pub\twin\t.gguf'
+    New-Item -ItemType Directory -Force (Split-Path $twinFile) | Out-Null
+    New-Item -ItemType HardLink -Path $twinFile -Target $twinBlob | Out-Null
+    Put 'llm\xet\cas\chunk' $MiB2 | Out-Null
+    Put 'llm\notes.md' 10 | Out-Null
+    # Strata-data: mtp is setup's store (it rebuilds rt from the rest and fetches what is missing), so none of it is
+    # listed; an unused model folder; an unused mmproj with its 0-byte marker.
+    Put 'sd\mtp\rt\r.bin' 0 | Out-Null
+    Put 'sd\mtp\tensors\t.bin' 10 | Out-Null
+    Put 'sd\mtp\mtp-q2_0.gguf' $MiB2 | Out-Null
+    Put 'sd\models\unused-m\x.gguf' 30 | Out-Null
+    Put 'sd\models\mm.gguf' $MiB2 | Out-Null
+    Put 'sd\models\mm.gguf.done' 0 | Out-Null
+    # ninfer: the two builds in use, an old build, a download folder, an unused artifact folder and file, an orphan cache.
+    Put 'n\ninfer-v018\run.bat' 5 | Out-Null
+    Put 'n\ninfer-ink\ninfer-serve.exe' 5 | Out-Null
+    Put 'n\ninfer-older\ninfer-serve.exe' 5 | Out-Null
+    Put 'n\_download\z.zip' 6 | Out-Null
+    Put 'n\models\old-art\a.ninfer' 9 | Out-Null
+    Put 'n\models\stale.ninfer' $MiB2 | Out-Null
+    Put 'n\cache\gone.pfx' $MiB2 | Out-Null
+    # Inkling's drafter, loaded from beside the --native file with no flag naming it.
+    Put 'sd\models\ink\m.strata' 40 | Out-Null
+    Put 'sd\models\ink\dflash2.safetensors' $MiB2 | Out-Null
+    Put 'sd\models\ink\tokenizer.json' $MiB2 | Out-Null
+    Put 'sd\models\ink\Inkling-v1.strata' $MiB2 | Out-Null
+    # Like Qwen4: the config names shard 2 alone; setup counts shard 1 as part of the install.
+    Put 'sd\models\ink\p-00001-of-00002.gguf' $MiB2 | Out-Null
+    Put 'sd\models\ink\p-00002-of-00002.gguf' 10 | Out-Null
+    Set-Content (Join-Path $strataDir 'strata-ink.json') (@{ model_name = 'ink'
+        args = @('--max-context', '262144', '--native', "$disk\sd\models\ink\m.strata",
+            '--ple-gguf', "$disk\sd\models\ink\p-00002-of-00002.gguf") } | ConvertTo-Json)
+    Set-Content (Join-Path $strataDir 'run-ink.bat') '@echo off'
+    # A shard set from the hub: a preset runs shard 2 alone; shard 1's hub blob is named by its hash, and only its
+    # repo-folder link carries the shard name.
+    $setBlob1 = Put 'llm\hub\models--pub--set\blobs\s1' $MiB2
+    $setBlob2 = Put 'llm\hub\models--pub--set\blobs\s2' 10
+    $set1 = Join-Path $disk 'llm\pub\set\x-00001-of-00002.gguf'
+    $set2 = Join-Path $disk 'llm\pub\set\x-00002-of-00002.gguf'
+    New-Item -ItemType Directory -Force (Split-Path $set1) | Out-Null
+    New-Item -ItemType HardLink -Path $set1 -Target $setBlob1 | Out-Null
+    New-Item -ItemType HardLink -Path $set2 -Target $setBlob2 | Out-Null
+
+    Add-Content $presets "[usedllm]`nmodel = $(Fwd $usedModel)`nctx-size = 8192"
+    Add-Content $presets "[setllm]`nmodel = $(Fwd $set2)`nctx-size = 8192"
+    $cfg.args += @('--mtp', "$disk\sd\mtp\rt")
+    Set-Content (Join-Path $strataDir 'strata-q.json') ($cfg | ConvertTo-Json)
+    Set-Content $ninferScript @"
+`$NinferDir = '$disk\n'
+`$Build     = 'ninfer-v018'
+`$InklingBuild = 'ninfer-ink'
+"@
+    $un = Build @{ Presets = $presets; NinferScript = $ninferScript; NinferProfiles = $ninferProfiles
+        Metadata = (Join-Path $Fixtures 'model-catalog.json'); StrataDir = $strataDir; ModelsDir = "$disk\llm"; StrataDataDir = "$disk\sd" }
+    $llmNote = 'LM Studio or another app may use it.'
+    $sdNote = 'In no Strata config; Strata setup may download it again.'
+    $buildNote = 'Old ninfer build or download.'
+    $artNote = 'No ninfer profile uses it.'
+    $cacheNote = 'Context cache of a removed profile.'
+    # One "path|bytes|folder|note" string per row, in path order.
+    $expected = @(
+        "$disk\llm\hub\models--pub--gone|50|True|$llmNote"
+        "$disk\llm\hub\models--pub--twin|70|True|$llmNote"
+        "$disk\llm\pub\old|1000|True|$llmNote"
+        "$disk\llm\pub\twin|70|True|$llmNote"
+        "$disk\llm\pub\used\stale.gguf|$MiB2|False|$llmNote"
+        "$disk\n\_download|6|True|$buildNote"
+        "$disk\n\cache\gone.pfx|$MiB2|False|$cacheNote"
+        "$disk\n\models\old-art|9|True|$artNote"
+        "$disk\n\models\stale.ninfer|$MiB2|False|$artNote"
+        "$disk\n\ninfer-older|5|True|$buildNote"
+        "$disk\sd\models\ink\Inkling-v1.strata|$MiB2|False|$sdNote"
+        "$disk\sd\models\mm.gguf|$MiB2|False|$sdNote"
+        "$disk\sd\models\unused-m|30|True|$sdNote"
+    ) | Sort-Object
+    Check 'unused: whole folders and the big unused files of used folders, each with bytes and a note; nothing in use, no build in use, no xet, no loose file, no file under 1 MiB, nothing under mtp, no shard of a set in use' (
+        @($un.unused | ForEach-Object { "$($_.path)|$($_.bytes)|$($_.folder)|$($_.note)" } | Sort-Object)) @($expected)
+    Check 'unused: the total counts a file listed in two rows once' $un.unusedBytes (50 + 70 + 1000 + 6 + 9 + 5 + 30 + 5 * $MiB2)
+    Check 'unused: a used model''s caches are not unused but listed under caches, with their profile' (
+        @($un.caches | ForEach-Object { , @($_.profile, $_.path, $_.bytes) })) @(, @('inkling2-mini', "$disk\n\cache\inkling2-mini.pfx", 70))
+    $sz = $un
+    Check 'unused: the sizes of entries are unchanged by the scan' (@(Sizes 'inkling2-mini') + @(Sizes 'q')) @(
+        "$disk\n\models\ink", 670, 70, "$disk\s", 570, 570)
+    Check 'Strata: the drafter and tokenizer beside the --native file are the entry''s' (Sizes 'ink') @(
+        "$disk\sd\models\ink", (50 + 2 * $MiB2), (50 + 2 * $MiB2))
+}
+finally { Remove-Item $disk -Recurse -Force }
+
 Check 'GPU 1 alone is "gpu": 1 and nothing else' (@('{"gpu":1}', '{"gpu":[1]}', '{"gpu":[0,1]}', '{"gpu":"1"}', '{}') |
     ForEach-Object { Test-StrataGpu1 ($_ | ConvertFrom-Json) }) @($true, $false, $false, $false, $false)
 
 Write-Host 'Real files'
+$timer = [Diagnostics.Stopwatch]::StartNew()
 $real = Build @{}
+Check 'the real build, sizes included, stays under the tray''s 30 s timeout' ($timer.Elapsed.TotalSeconds -lt 30) $true
+Write-Host "        real build: $([math]::Round($timer.Elapsed.TotalSeconds, 1)) s"
+$swift = $real.entries | Where-Object id -eq 'swift-iq3_s'
+$swiftShards = (Get-ChildItem 'F:\AI\Strata-data\models\swift-IQ3_S\*.gguf' | Measure-Object Length -Sum).Sum
+Check 'swift-iq3_s: its folder, and a size no smaller than its two shards' @($swift.location, ($swift.bytes -ge $swiftShards)) @(
+    'F:\AI\Strata-data\models\swift-IQ3_S', $true)
 Check 'gemma4-31b: 262144 with images, both GPUs' ((Pick $real 'gemma4-31b') | ForEach-Object { @($_.context, $_.vision, $_.gpus) }) @(262144, $true, 'both')
 Check 'qwen3-coder-30b: 262144, text, both GPUs' ((Pick $real 'qwen3-coder-30b') | ForEach-Object { @($_.context, $_.vision, $_.gpus) }) @(262144, $false, 'both')
 Check 'muse-glimmer-30b: always reasons, dflash, GPU 1' ((Pick $real 'muse-glimmer-30b') | ForEach-Object { @($_.thinking, $_.drafter, $_.gpus) }) @('always', 'dflash', 'gpu1')

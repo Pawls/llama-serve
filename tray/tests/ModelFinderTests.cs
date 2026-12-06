@@ -185,6 +185,16 @@ static class ModelFinderTests
             Check("a newer source: rebuilt", rig.Rebuilds == 2 && (await third.Content.ReadAsStringAsync()) == "{\"built\":2}", rig.Rebuilds.ToString());
         });
 
+        await Run("catalog: ?rescan=1 rebuilds a fresh catalog (sizes can change deep in a model folder)", async rig =>
+        {
+            await rig.Get("/catalog.json");
+            var rescan = await rig.Get("/catalog.json?rescan=1");
+            Check("rescan: rebuilt and served", rig.Rebuilds == 2 && (await rescan.Content.ReadAsStringAsync()) == "{\"built\":2}",
+                rig.Rebuilds.ToString());
+            await rig.Get("/catalog.json?rescan=0");
+            Check("rescan=0: not rebuilt", rig.Rebuilds == 2, rig.Rebuilds.ToString());
+        });
+
         await Run("catalog: a file deleted from a source folder rebuilds it", async rig =>
         {
             await rig.Get("/catalog.json");

@@ -78,6 +78,22 @@ sealed class FakeHost : ISwitchHost
         return Task.FromResult(new Dictionary<string, object> { { "engine", "fake" } });
     }
     public Task<string> FreeAsync() { FreeCalls++; return Task.FromResult(FreeError); }
+    public readonly List<string> RemoveLog = new List<string>();
+    public Func<string, string, bool, RemoveResult> Remove = (engine, id, dryRun) =>
+        new RemoveResult(200, new Dictionary<string, object> { { "bytesFreed", 1234 }, { "dryRun", dryRun } });
+    public Task<RemoveResult> RemoveAsync(string engine, string id, bool dryRun)
+    {
+        lock (RemoveLog) RemoveLog.Add(engine + "/" + id + (dryRun ? " dry" : ""));
+        return Task.FromResult(Remove(engine, id, dryRun));
+    }
+    public readonly List<string> PathLog = new List<string>();
+    public Func<string, string, bool, RemoveResult> DeletePath = (kind, path, dryRun) =>
+        new RemoveResult(200, new Dictionary<string, object> { { "bytesFreed", 1234 }, { "dryRun", dryRun } });
+    public Task<RemoveResult> DeletePathAsync(string kind, string path, bool dryRun)
+    {
+        lock (PathLog) PathLog.Add(kind + ":" + path + (dryRun ? " dry" : ""));
+        return Task.FromResult(DeletePath(kind, path, dryRun));
+    }
 
     public Task<string> EnsureAsync(SwitchTarget t)
     {
@@ -190,9 +206,9 @@ static class Tests
         return ((object[])root["data"]).Select(e => (string)((Dictionary<string, object>)e)["id"]).ToList();
     }
 
-    static HttpRequestMessage LoadPost(Rig rig, string json)
+    static HttpRequestMessage LoadPost(Rig rig, string json, string path = "/switchboard/load")
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, rig.Url + "/switchboard/load")
+        var request = new HttpRequestMessage(HttpMethod.Post, rig.Url + path)
         {
             Content = new StringContent(json, Encoding.UTF8, "application/json"),
         };
@@ -553,6 +569,87 @@ static class Tests
             Check("and the slot is released", !rig.Board.Busy);
         });
 
+        await Run("removing a model for the model finder page", async rig =>
+        {
+            const string path = "/switchboard/remove";
+            var unauthorized = LoadPost(rig, "{\"engine\":\"router\",\"id\":\"model-a\"}", path);
+            unauthorized.Headers.Remove("Authorization");
+            Check("a removal without a token is 401 and reaches no host",
+                (await rig.Http.SendAsync(unauthorized)).StatusCode == HttpStatusCode.Unauthorized && rig.Host.RemoveLog.Count == 0);
+            foreach (string bad in new[] { "not json", "{\"engine\":\"router\"}", "{\"engine\":\"gpu\",\"id\":\"model-a\"}",
+                "{\"engine\":\"router\",\"id\":\"a b\"}", "{\"engine\":\"router\",\"id\":\"x\\\" -WhatIf:$false\"}", "{\"engine\":\"router\",\"id\":\"..\\\\x\"}" })
+                Check("a removal body of " + bad + " is 400", (await rig.Http.SendAsync(LoadPost(rig, bad, path))).StatusCode == HttpStatusCode.BadRequest);
+            Check("none of those reached the host", rig.Host.RemoveLog.Count == 0, string.Join(",", rig.Host.RemoveLog));
+
+            var preview = await rig.Http.SendAsync(LoadPost(rig, "{\"engine\":\"strata\",\"id\":\"swift-iq3_s\",\"dryRun\":true}", path));
+            string previewText = await preview.Content.ReadAsStringAsync();
+            Check("a preview is 200 with the host's plan, dryRun passed on",
+                preview.StatusCode == HttpStatusCode.OK && previewText.Contains("\"bytesFreed\":1234") && rig.Host.RemoveLog.Last() == "strata/swift-iq3_s dry", previewText);
+            var removed = await rig.Http.SendAsync(LoadPost(rig, "{\"engine\":\"router\",\"id\":\"qwen3.8-27b\"}", path));
+            Check("a removal is 200 and is no dry run by default",
+                removed.StatusCode == HttpStatusCode.OK && rig.Host.RemoveLog.Last() == "router/qwen3.8-27b");
+
+            rig.Host.Remove = (engine, id, dryRun) => new RemoveResult(409, new Dictionary<string, object> {
+                { "error", new Dictionary<string, object> { { "message", "model-a is loaded. Unload it first." }, { "type", "busy" } } } });
+            var loaded = await rig.Http.SendAsync(LoadPost(rig, "{\"engine\":\"router\",\"id\":\"model-a\"}", path));
+            string loadedText = await loaded.Content.ReadAsStringAsync();
+            Check("the host's refusal of a loaded model is passed on as 409", loaded.StatusCode == HttpStatusCode.Conflict && loadedText.Contains("Unload it first"), loadedText);
+
+            rig.Host.Remove = (engine, id, dryRun) => new RemoveResult(200, new Dictionary<string, object> { { "dryRun", dryRun } });
+            rig.A.Handler = async ctx => { await Task.Delay(800); await JsonReply("{}")(ctx); };
+            Task<HttpResponseMessage> pending = rig.Http.SendAsync(rig.Post("model-a"));
+            await Task.Delay(250);
+            int before = rig.Host.RemoveLog.Count;
+            var during = await rig.Http.SendAsync(LoadPost(rig, "{\"engine\":\"router\",\"id\":\"other\"}", path));
+            Check("a removal while a reply runs is 409 and reaches no host", during.StatusCode == HttpStatusCode.Conflict && rig.Host.RemoveLog.Count == before);
+            var previewDuring = await rig.Http.SendAsync(LoadPost(rig, "{\"engine\":\"router\",\"id\":\"other\",\"dryRun\":true}", path));
+            Check("a preview still works then", previewDuring.StatusCode == HttpStatusCode.OK);
+            await pending;
+        });
+
+        await Run("deleting an unused file or clearing a context cache for the model finder page", async rig =>
+        {
+            const string unused = "/switchboard/delete-unused";
+            const string cache = "/switchboard/clear-cache";
+            var unauthorized = LoadPost(rig, "{\"path\":\"F:\\\\AI\\\\old\"}", unused);
+            unauthorized.Headers.Remove("Authorization");
+            Check("a delete without a token is 401 and reaches no host",
+                (await rig.Http.SendAsync(unauthorized)).StatusCode == HttpStatusCode.Unauthorized && rig.Host.PathLog.Count == 0);
+            foreach (string bad in new[] { "not json", "{}", "{\"path\":\"models\\\\x\"}", "{\"path\":\"F:\\\\a\\\" -WhatIf:$false\"}",
+                "{\"path\":\"F:\\\\AI\\\\\"}", "{\"path\":\"F:\\\\a\\nb\"}", "{\"path\":\"\\\\\\\\server\\\\share\"}" })
+            {
+                Check("a delete body of " + bad + " is 400", (await rig.Http.SendAsync(LoadPost(rig, bad, unused))).StatusCode == HttpStatusCode.BadRequest);
+                Check("a cache body of " + bad + " is 400", (await rig.Http.SendAsync(LoadPost(rig, bad, cache))).StatusCode == HttpStatusCode.BadRequest);
+            }
+            Check("none of those reached the host", rig.Host.PathLog.Count == 0, string.Join(",", rig.Host.PathLog));
+
+            var preview = await rig.Http.SendAsync(LoadPost(rig, "{\"path\":\"F:\\\\AI\\\\models\\\\llm\\\\pub\\\\old repo\",\"dryRun\":true}", unused));
+            string previewText = await preview.Content.ReadAsStringAsync();
+            Check("an unused preview is 200 with the host's plan, path and dryRun passed on",
+                preview.StatusCode == HttpStatusCode.OK && previewText.Contains("\"bytesFreed\":1234") &&
+                rig.Host.PathLog.LastOrDefault() == "unused:F:\\AI\\models\\llm\\pub\\old repo dry", rig.Host.PathLog.LastOrDefault());
+            var cleared = await rig.Http.SendAsync(LoadPost(rig, "{\"path\":\"F:\\\\AI\\\\ninfer-3090\\\\cache\\\\a.pfx\"}", cache));
+            Check("a cache clear is 200 and is no dry run by default",
+                cleared.StatusCode == HttpStatusCode.OK && rig.Host.PathLog.LastOrDefault() == "cache:F:\\AI\\ninfer-3090\\cache\\a.pfx", rig.Host.PathLog.LastOrDefault());
+
+            rig.Host.DeletePath = (kind, p, dryRun) => new RemoveResult(409, new Dictionary<string, object> {
+                { "error", new Dictionary<string, object> { { "message", "ninfer is running." }, { "type", "busy" } } } });
+            var refused = await rig.Http.SendAsync(LoadPost(rig, "{\"path\":\"F:\\\\AI\\\\ninfer-3090\\\\cache\\\\a.pfx\"}", cache));
+            Check("the host's refusal is passed on as 409", refused.StatusCode == HttpStatusCode.Conflict &&
+                (await refused.Content.ReadAsStringAsync()).Contains("ninfer is running"));
+
+            rig.Host.DeletePath = (kind, p, dryRun) => new RemoveResult(200, new Dictionary<string, object> { { "dryRun", dryRun } });
+            rig.A.Handler = async ctx => { await Task.Delay(800); await JsonReply("{}")(ctx); };
+            Task<HttpResponseMessage> pending = rig.Http.SendAsync(rig.Post("model-a"));
+            await Task.Delay(250);
+            int before = rig.Host.PathLog.Count;
+            var during = await rig.Http.SendAsync(LoadPost(rig, "{\"path\":\"F:\\\\AI\\\\old\"}", unused));
+            Check("a delete while a reply runs is 409 and reaches no host", during.StatusCode == HttpStatusCode.Conflict && rig.Host.PathLog.Count == before);
+            var previewDuring = await rig.Http.SendAsync(LoadPost(rig, "{\"path\":\"F:\\\\AI\\\\old\",\"dryRun\":true}", unused));
+            Check("a preview still works then", previewDuring.StatusCode == HttpStatusCode.OK);
+            await pending;
+        });
+
         // Share on the network or the front-door toggle replaces the Switchboard; a load the page is still following
         // must survive that, or the page reports a load that worked as lost.
         await Run("load records survive a rebind", async rig =>
@@ -646,6 +743,16 @@ static class Tests
                 catch (Exception ex) { error = ex.GetType().Name; }
                 Check("body " + body + " gives null, no throw", error == null && loaded == null && strata.Model == null, error ?? strata.Model);
             }
+        });
+
+        await Run("a removal is refused while the engine may be serving the entry", rig =>
+        {
+            Check("a stopped engine serves nothing", !RemovalGuard.MayServe(false, true, "m", "m"));
+            Check("an entry the tray has no row for is refused while the engine runs", RemovalGuard.MayServe(true, false, "m", null));
+            Check("an entry is refused while the running model is not known yet", RemovalGuard.MayServe(true, true, null, "m"));
+            Check("the running model's entry is refused", RemovalGuard.MayServe(true, true, "m", "m"));
+            Check("another model's entry is allowed", !RemovalGuard.MayServe(true, true, "other", "m"));
+            return Task.FromResult(0);
         });
     }
 }

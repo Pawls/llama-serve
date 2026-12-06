@@ -44,6 +44,34 @@ interface ISwitchHost
     Task<SwitchTarget> PreferAsync(SwitchTarget named);   // where a request naming this target goes: two Strata sizes can share an id
     Task<string> FreeAsync();                        // null once the GPUs are free; otherwise why not
     Task<Dictionary<string, object>> StatusAsync();
+    // Deletes a catalog entry (remove-model.ps1), or with dryRun only plans it. Refuses 409 while it is in use.
+    Task<RemoveResult> RemoveAsync(string engine, string id, bool dryRun);
+    // Deletes a path the catalog lists as unused (kind "unused") or clears a ninfer context cache (kind "cache"),
+    // or with dryRun only plans it.
+    Task<RemoveResult> DeletePathAsync(string kind, string path, bool dryRun);
+}
+
+// A removal's answer: the HTTP status and the JSON object to send.
+sealed class RemoveResult
+{
+    public readonly int Status;
+    public readonly object Body;
+
+    public RemoveResult(int status, object body)
+    {
+        Status = status;
+        Body = body;
+    }
+}
+
+static class RemovalGuard
+{
+    // Whether a running Strata or ninfer may be serving an entry, so removing it must wait. An entry the tray has no
+    // row for (a size setup made later) counts as served, and so does every entry until the running model id is known.
+    public static bool MayServe(bool engineRunning, bool entryKnown, string runningModelId, string entryModelId)
+    {
+        return engineRunning && (!entryKnown || runningModelId == null || runningModelId == entryModelId);
+    }
 }
 
 sealed class Switchboard
@@ -213,6 +241,16 @@ sealed class Switchboard
             await FreeAsync(response);
             return;
         }
+        if (request.HttpMethod == "POST" && path == "/switchboard/remove")
+        {
+            await RemoveAsync(request, response);
+            return;
+        }
+        if (request.HttpMethod == "POST" && (path == "/switchboard/delete-unused" || path == "/switchboard/clear-cache"))
+        {
+            await DeletePathAsync(request, response, path == "/switchboard/clear-cache" ? "cache" : "unused");
+            return;
+        }
 
         byte[] body = await ReadBodyAsync(request, response);
         if (body == null) return;
@@ -266,6 +304,85 @@ sealed class Switchboard
         finally { switchLock.Release(); }
     }
 
+    static string StringField(Dictionary<string, object> root, string key)
+    {
+        return root != null && root.ContainsKey(key) ? root[key] as string : null;
+    }
+
+    static readonly System.Text.RegularExpressions.Regex EntryIdPattern =
+        new System.Text.RegularExpressions.Regex(@"^[A-Za-z0-9][A-Za-z0-9._-]*$");
+
+    // The model finder's Delete button. The engine and id reach a script's command line, so only plain ids pass.
+    async Task RemoveAsync(HttpListenerRequest request, HttpListenerResponse response)
+    {
+        byte[] body = await ReadBodyAsync(request, response);
+        if (body == null) return;
+        Dictionary<string, object> root = ReadRequest(body).Root;
+        string engine = StringField(root, "engine");
+        string id = StringField(root, "id");
+        if (!new[] { "router", "strata", "ninfer" }.Contains(engine) || id == null || !EntryIdPattern.IsMatch(id))
+        {
+            await WriteErrorAsync(response, 400, "invalid_request_error",
+                "Send {\"engine\": \"router\" | \"strata\" | \"ninfer\", \"id\": <catalog id>, \"dryRun\": true | false}.");
+            return;
+        }
+        await RunDeletionAsync(response, DryRun(root), dry => host.RemoveAsync(engine, id, dry));
+    }
+
+    // A full local path that is safe inside double quotes on a command line: a drive letter, no quote, no control
+    // character and no trailing backslash (which would escape the closing quote). The script checks the rest.
+    static readonly System.Text.RegularExpressions.Regex LocalPathPattern =
+        new System.Text.RegularExpressions.Regex(@"^[A-Za-z]:\\[^""\x00-\x1f]*[^""\\\x00-\x1f]$");
+
+    // The model finder's Delete on an unused file and Clear on a context cache: same rules as RemoveAsync.
+    async Task DeletePathAsync(HttpListenerRequest request, HttpListenerResponse response, string kind)
+    {
+        byte[] body = await ReadBodyAsync(request, response);
+        if (body == null) return;
+        Dictionary<string, object> root = ReadRequest(body).Root;
+        string target = StringField(root, "path");
+        if (target == null || !LocalPathPattern.IsMatch(target))
+        {
+            await WriteErrorAsync(response, 400, "invalid_request_error",
+                "Send {\"path\": <a full local path from the catalog>, \"dryRun\": true | false}.");
+            return;
+        }
+        await RunDeletionAsync(response, DryRun(root), dry => host.DeletePathAsync(kind, target, dry));
+    }
+
+    static bool DryRun(Dictionary<string, object> root)
+    {
+        return root != null && root.ContainsKey("dryRun") && root["dryRun"] is bool && (bool)root["dryRun"];
+    }
+
+    // A preview (dryRun) changes nothing and is always answered; a deletion waits for no reply and refuses while a
+    // reply or a switch runs.
+    async Task RunDeletionAsync(HttpListenerResponse response, bool dryRun, Func<bool, Task<RemoveResult>> call)
+    {
+        if (dryRun)
+        {
+            RemoveResult plan = await call(true);
+            await WriteJsonAsync(response, plan.Status, plan.Body);
+            return;
+        }
+        lock (gate)
+        {
+            if (activeCount > 0 || !switchLock.Wait(0))
+            {
+                var busy = new Dictionary<string, object> { { "error", Error("busy",
+                    "A reply or an engine switch is running" + (activeKey == null ? "" : " on " + activeKey) + ". Try again when it ends.") } };
+                WriteJsonNow(response, 409, busy);
+                return;
+            }
+        }
+        try
+        {
+            RemoveResult result = await call(false);
+            await WriteJsonAsync(response, result.Status, result.Body);
+        }
+        finally { switchLock.Release(); }
+    }
+
     // Keeps the load outcomes the page may still be following when the tray replaces this Switchboard.
     public void CopyLoadsFrom(Switchboard other)
     {
@@ -291,8 +408,8 @@ sealed class Switchboard
         byte[] body = await ReadBodyAsync(request, response);
         if (body == null) return;
         Dictionary<string, object> root = ReadRequest(body).Root;
-        string engine = root != null && root.ContainsKey("engine") ? root["engine"] as string : null;
-        string id = root != null && root.ContainsKey("id") ? root["id"] as string : null;
+        string engine = StringField(root, "engine");
+        string id = StringField(root, "id");
         if (engine == null || id == null)
         {
             await WriteErrorAsync(response, 400, "invalid_request_error", "Send {\"engine\": ..., \"id\": ...}.");

@@ -1,6 +1,8 @@
 # Runs the model finder's tests: the page's filter and sort rules (node), the catalog builder on fixtures and on the
-# real launch files (tray\tests\model-catalog.tests.ps1), and the tray's listener (tray\ModelFinder.cs, built with
-# tray\tests\ModelFinderTests.cs on a free loopback port). Reads files only: no engine, no GPU. Exit 1 means a failure.
+# real launch files (tray\tests\model-catalog.tests.ps1), remove-model.ps1 on fixtures in a temp folder
+# (tray\tests\remove-model.tests.ps1), and the tray's listener (tray\ModelFinder.cs, built with
+# tray\tests\ModelFinderTests.cs on a free loopback port). No engine, no GPU; it writes only in the temp folder. Exit 1
+# means a failure.
 $ErrorActionPreference = 'Stop'
 
 $Root = $PSScriptRoot
@@ -17,6 +19,10 @@ if ($LASTEXITCODE -ne 0) { $failed += 'page rules' }
 Write-Host '== catalog builder'
 & pwsh -NoProfile -File (Join-Path $Root 'tray\tests\model-catalog.tests.ps1')
 if ($LASTEXITCODE -ne 0) { $failed += 'catalog builder' }
+
+Write-Host '== model removal'
+& pwsh -NoProfile -File (Join-Path $Root 'tray/tests/remove-model.tests.ps1')
+if ($LASTEXITCODE -ne 0) { $failed += 'model removal' }
 
 Write-Host '== listener'
 $References = 'System.dll', 'System.Core.dll', 'System.Net.Http.dll', 'System.Web.Extensions.dll', 'System.Windows.Forms.dll' |

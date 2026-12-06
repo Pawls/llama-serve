@@ -3,7 +3,11 @@
 #   Get-RouterPresets <presets.ini>       ordered id -> @{ flag = value } per preset section ([*] left out)
 #   Get-StrataConfigs <StrataDir>         one row per strata-<size>.json that has a run-<size>.bat (what
 #                                         start-strata.ps1 -Model <size> accepts), in file-name order
-#   Get-NinferProfiles <start-ninfer.ps1> one row per $Inkling profile; $NinferQwen is the run.bat Qwen profile
+#   Get-NinferProfiles <ninfer-profiles.json> one row per profile, the default first
+#   Get-RouterPaths <preset>              the model files a router preset names, its weights first
+#   Get-NinferDir <start-ninfer.ps1>      the folder the profiles' File paths are relative to
+# Strata and ninfer rows carry Paths (weights first) and Extras (files counted only when they exist). Nothing here
+# reads the model files: sizes are model-files.ps1's.
 
 function Get-KeyValueSections([string]$Path) {
     $sections = [ordered]@{}
@@ -21,6 +25,18 @@ function Get-RouterPresets([string]$Path) {
     $sections
 }
 
+function Get-RouterPaths($Preset) {
+    @($Preset['model'], $Preset['mmproj'], $Preset['spec-draft-model']) | Where-Object { $_ }
+}
+
+# The args flags and config keys that name model files or folders. vision.model repeats --native, and
+# custom_source is the folder a custom build was made from, not a file it runs.
+$StrataPathFlags = '--native', '--pack', '--ple-gguf', '--native-dense-gguf', '--mtp', '--expert-profile'
+
+# Files the engine reads from beside the --native file with no flag naming them: Inkling's DFlash 2 drafter (Strata's
+# docs\MODELS.md) and the model's tokenizer and config. They count as that size's, so the unused list never offers them.
+$StrataCompanions = 'dflash2.safetensors', 'tokenizer.json', 'config.json', 'chat_template.jinja'
+
 # "gpu": 1 (a bare number) is GPU 1 alone, as the tray's StrataSize.BothGpus reads it; a list such as [1] or [0, 1]
 # is not. start-strata.ps1 lets such a config run while GPU 0 is reserved.
 function Test-StrataGpu1($Config) { $Config.gpu -is [long] -and $Config.gpu -eq 1 }
@@ -34,6 +50,15 @@ function Get-StrataConfigs([string]$StrataDir) {
         $at = [array]::IndexOf($args_, '--max-context')
         if ($at -lt 0) { Write-Warning "$($file.Name) has no --max-context; left out."; continue }
         $vision = [array]::IndexOf($args_, '--vision')
+        $paths = foreach ($flag in $StrataPathFlags) {
+            $flagAt = [array]::IndexOf($args_, $flag)
+            if ($flagAt -ge 0) { $args_[$flagAt + 1] }
+        }
+        $paths = @($paths) + @($cfg.vision.mmproj, $cfg.qwen4_mtp, $cfg.tokenizer)
+        # Inkling's --vision names its picture-reader file; Qwen's is bare or "off".
+        if ($vision -ge 0 -and "$($args_[$vision + 1])" -match '^[A-Za-z]:\\') { $paths += $args_[$vision + 1] }
+        $native = [array]::IndexOf($args_, '--native')
+        $companions = if ($native -ge 0) { $StrataCompanions | ForEach-Object { Join-Path (Split-Path $args_[$native + 1]) $_ } }
         [pscustomobject]@{
             Size      = $size
             ModelName = $cfg.model_name
@@ -41,31 +66,49 @@ function Get-StrataConfigs([string]$StrataDir) {
             # --vision takes an optional value: a path or "off".
             Vision    = $vision -ge 0 -and $args_[$vision + 1] -ne 'off'
             Gpu1      = Test-StrataGpu1 $cfg
+            Paths     = @($paths | Where-Object { $_ })
+            # The run-*.bat files cd to the clone's root, so a relative save path lands there.
+            Extras    = @(@($cfg.expert_profile_save | Where-Object { $_ } |
+                ForEach-Object { [IO.Path]::Combine((Split-Path $StrataDir), $_) }) + @($companions))
         }
     }
 }
 
-# ninfer-3090's run.bat Qwen3.8-27B profile; 188416 is its NINFER_SPEC=dflash2 maximum context.
-$NinferQwen = [pscustomobject]@{ Profile = 'qwen38-27b'; Id = 'qwen3.8-27b'; Context = 188416; Gpu1 = $true; Vision = $false }
+function Get-NinferDir([string]$ScriptPath) {
+    $dir = Get-ScriptVariable $ScriptPath 'NinferDir'
+    if (-not $dir) { throw "No `$NinferDir line in $ScriptPath." }
+    $dir
+}
 
-function Get-NinferProfiles([string]$ScriptPath) {
-    $text = Get-Content $ScriptPath -Raw
-    $names = @{}
-    [regex]::Matches($text, '(?m)^\$(\w+)\s*=\s*''models\\[^\\]+\\((?:Swift-)?Inkling-2-Mini)-([\w-]+?)-ninfer') |
-        ForEach-Object { $names[$_.Groups[1].Value] = ($_.Groups[2].Value -replace '-', ' ') + ' ' + $_.Groups[3].Value }
-    # Each row's keys are read from its body, in any order; start-ninfer.ps1 drops --vision only for Vision = $false.
-    $rows = foreach ($m in [regex]::Matches($text, "(?m)^\s*'(inkling2-[\w-]+)'\s*=\s*@\{([^}]*)\}")) {
-        $body = $m.Groups[2].Value
+# The build folders start-ninfer.ps1 runs ($Build, $InklingBuild); a missing line gives none.
+function Get-NinferBuilds([string]$ScriptPath) {
+    @('Build', 'InklingBuild' | ForEach-Object { Get-ScriptVariable $ScriptPath $_ } | Where-Object { $_ })
+}
+
+# A `$Name = '<value>'` line at the start of a line, or $null.
+function Get-ScriptVariable([string]$ScriptPath, [string]$Name) {
+    $m = [regex]::Match((Get-Content $ScriptPath -Raw), "(?m)^\`$$Name\s*=\s*'([^']+)'")
+    if ($m.Success) { $m.Groups[1].Value }
+}
+
+# Name is for opencode: an Inkling artifact's file name gives the model and quant ("Inkling 2 Mini UD-IQ4_XS");
+# any other profile takes its menu label without the GPU words.
+function Get-NinferProfiles([string]$Path) {
+    $profiles = (Get-Content $Path -Raw | ConvertFrom-Json -AsHashtable).profiles
+    if (-not $profiles.Count) { throw "No profiles in $Path." }
+    foreach ($key in $profiles.Keys) {
+        $p = $profiles[$key]
+        $artifact = [regex]::Match($p.file, '^models\\[^\\]+\\((?:Swift-)?Inkling-2-Mini)-([\w-]+?)-ninfer')
         [pscustomobject]@{
-            Profile = $m.Groups[1].Value
-            # The model id is the profile name with dashes, as start-ninfer.ps1 passes it.
-            Id      = $m.Groups[1].Value -replace '^inkling2', 'inkling-2'
-            Context = [int]([regex]::Match($body, 'Context\s*=\s*(\d+)').Groups[1].Value)
-            Gpu1    = $body -match "Gpus\s*=\s*''"
-            Vision  = $body -notmatch 'Vision\s*=\s*\$false'
-            Name    = $names[[regex]::Match($body, 'File\s*=\s*\$(\w+)').Groups[1].Value] ?? $m.Groups[1].Value
+            Profile = $key
+            Id      = $p.modelId
+            Build   = $p.build
+            Context = [int]$p.context
+            Gpu1    = -not $p.gpus
+            Vision  = $p.vision -ne $false
+            Name    = if ($artifact.Success) { ($artifact.Groups[1].Value -replace '-', ' ') + ' ' + $artifact.Groups[2].Value }
+                      else { $p.label -replace ' on (GPU 1|both GPUs)$', '' }
+            File    = $p.file
         }
     }
-    if (-not $rows) { throw "No Inkling profiles found in $ScriptPath; its `$Inkling table changed shape." }
-    $rows
 }

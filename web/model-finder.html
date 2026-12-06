@@ -37,7 +37,20 @@
   }
   h1 { font-size: 1.25rem; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
   #count { color: var(--muted); font-variant-numeric: tabular-nums; }
-  .sort { margin-left: auto; display: flex; align-items: center; gap: 0.5rem; color: var(--muted); }
+
+  .toolbar { position: relative; display: flex; align-items: center; gap: 0.9rem; flex-wrap: wrap; margin: 1rem 0 0.25rem; }
+  .toolbar .hint { margin: 0; }
+  input#search { width: 20rem; max-width: 100%; }
+  #columns-button { margin-left: auto; }
+  .panel {
+    position: absolute; right: 0; top: calc(100% + 0.4rem); z-index: 5; min-width: 17rem; max-height: 70vh; overflow: auto;
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.9rem 1rem;
+    box-shadow: 0 10px 30px rgb(0 0 0 / 0.5);
+  }
+  .panel ol { list-style: none; margin: 0 0 0.8rem; padding: 0; }
+  .panel li { display: flex; align-items: center; gap: 0.3rem; }
+  .panel li label.check { flex: 1; }
+  button.move { padding: 0 0.45rem; font-size: 0.8rem; line-height: 1.5; }
 
   main { display: grid; grid-template-columns: 19rem 1fr; min-height: calc(100vh - 3.6rem); }
   aside { border-right: 1px solid var(--line); padding: 1.25rem 1.5rem 2rem; }
@@ -52,7 +65,7 @@
   .context-row { display: flex; align-items: center; gap: 0.75rem; }
   .speed-row { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.6rem; white-space: nowrap; }
   input[type=range] { flex: 1; min-width: 0; }
-  input[type=text], input[type=number], select {
+  input[type=text], input[type=number], input[type=search], select {
     font: inherit; color: var(--text); background: var(--panel);
     border: 1px solid var(--line); border-radius: var(--radius); padding: 0.3rem 0.5rem;
   }
@@ -75,6 +88,15 @@
   dialog p { margin: 0 0 0.8rem; }
   dialog input { width: 100%; }
   dialog menu { display: flex; justify-content: flex-end; gap: 0.6rem; margin: 1rem 0 0; padding: 0; }
+  button.delete { color: var(--faint); margin-left: 0.4rem; }
+  button.delete:hover:not(:disabled) { color: var(--warn); border-color: var(--warn); }
+  #remove-dialog { max-width: min(52rem, 94vw); }
+  #remove-dialog h2 { font-size: 1.05rem; margin: 0 0 0.8rem; }
+  #remove-dialog h3 { font-size: 0.8rem; font-weight: 600; color: var(--muted); margin: 0.9rem 0 0.3rem; }
+  #remove-dialog ul { margin: 0; padding: 0; list-style: none; max-height: 14rem; overflow: auto; }
+  #remove-dialog li { white-space: pre-wrap; overflow-wrap: anywhere; font: 0.78rem/1.45 ui-monospace, Consolas, monospace; }
+  #remove-status.failed { color: var(--warn); }
+  #remove-confirm { border-color: var(--warn); color: var(--warn); font-weight: 600; }
 
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
   th {
@@ -89,6 +111,7 @@
   .id { display: flex; align-items: center; gap: 0.6rem; font-weight: 600; }
   .desc { color: var(--muted); font-size: 0.86rem; margin-top: 0.15rem; max-width: 62ch; }
   .muted { color: var(--faint); }
+  td.path { color: var(--muted); font-size: 0.86rem; }
   .loaded {
     font-size: 0.72rem; font-weight: 600; color: var(--ok);
     border: 1px solid color-mix(in srgb, var(--ok) 45%, transparent); border-radius: 999px; padding: 0 0.5rem;
@@ -97,14 +120,25 @@
   .reason { color: var(--warn); font-size: 0.82rem; margin-top: 0.2rem; }
   td a { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
   td a:hover { color: var(--accent); text-decoration-color: var(--accent); }
+  th button.head {
+    font: inherit; color: inherit; background: none; border: 0; border-radius: 3px; padding: 0; margin: 0;
+    text-align: inherit; cursor: pointer;
+  }
+  th button.head:hover { color: var(--accent); }
+  th[draggable=true] { cursor: grab; }
+  th.drop { box-shadow: inset 2px 0 0 var(--accent); }
   td.sorted, th.sorted { color: var(--accent); font-weight: 600; }
   td.sorted.muted { color: var(--faint); font-weight: 400; }
   .explain { margin: 1rem 0 0; color: var(--muted); font-size: 0.9rem; max-width: 80ch; }
   .explain strong { color: var(--text); }
 
-  #nofit-section { margin-top: 2rem; }
-  #nofit-section summary { cursor: pointer; color: var(--muted); padding: 0.4rem 0; }
-  #nofit-section summary:hover { color: var(--text); }
+  #nofit-section, .disk-section { margin-top: 2rem; }
+  #nofit-section summary, .disk-section summary { cursor: pointer; color: var(--muted); padding: 0.4rem 0; }
+  #nofit-section summary:hover, .disk-section summary:hover { color: var(--text); }
+  .disk-section td.size { white-space: nowrap; font-variant-numeric: tabular-nums; text-align: right; }
+  .disk-section td.path { word-break: break-all; }
+  .disk-section td.note { color: var(--muted); font-size: 0.85rem; }
+  .disk-section button.delete { margin-left: 0; }
   #nofit-section tbody td { opacity: 0.62; }
   #nofit-section tbody td .reason { opacity: 1; }
 
@@ -136,13 +170,6 @@
   <h1>Model finder</h1>
   <span id="count">loading…</span>
   <button id="forget-token" type="button" hidden title="Ask for the front-door token again at the next Load">Forget token</button>
-  <label class="sort">Sort by
-    <select id="sort">
-      <option value="speed">Speed on code</option>
-      <option value="context">Context</option>
-      <option value="name">Name</option>
-    </select>
-  </label>
 </header>
 <main>
   <aside>
@@ -199,27 +226,61 @@
     <p class="notice error" id="error" hidden></p>
     <p class="notice" id="offline" hidden>The tray is not answering, so the loaded model is not shown.</p>
     <p class="notice" id="door" hidden></p>
+    <p class="notice" id="notice" role="status" hidden></p>
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="Search: ink swft, q4 qwen…" aria-label="Search models by name, family or location" autocomplete="off">
+      <span class="hint">Click a column heading to sort, again to reverse; drag a heading to move it.</span>
+      <button id="columns-button" type="button" aria-expanded="false" aria-controls="columns-panel">Columns</button>
+      <div id="columns-panel" class="panel" hidden>
+        <p class="label">Show and order columns</p>
+        <ol id="columns-list"></ol>
+        <button id="columns-reset" type="button">Show all, default order</button>
+      </div>
+    </div>
     <p class="explain" id="explain" hidden><strong id="explain-name"></strong> <span id="explain-text"></span>
       Scores are each publisher's own, run on different setups: a few points apart is a tie.
       <a id="explain-about" target="_blank" rel="noopener" hidden>About this benchmark</a></p>
     <div class="table-wrap">
     <table>
-      <thead>
-        <tr><th>Model</th><th>Engine</th><th class="num">Context</th><th>Images</th><th>GPUs</th><th>Thinking</th><th class="num">Code t/s</th><th class="num">Prose t/s</th></tr>
-      </thead>
+      <thead></thead>
       <tbody id="fit"></tbody>
     </table>
     </div>
-    <p class="notice" id="empty" hidden>Nothing fits all of these. Loosen a filter, or open the list below to see what each model misses.</p>
+    <p class="notice" id="empty" hidden></p>
 
     <details id="nofit-section">
       <summary>Not fitting (<span id="nofit-count">0</span>), with what each misses</summary>
       <div class="table-wrap">
       <table>
-        <thead>
-          <tr><th>Model</th><th>Engine</th><th class="num">Context</th><th>Images</th><th>GPUs</th><th>Thinking</th><th class="num">Code t/s</th><th class="num">Prose t/s</th></tr>
-        </thead>
+        <thead></thead>
         <tbody id="nofit"></tbody>
+      </table>
+      </div>
+    </details>
+
+    <details id="unused-section" class="disk-section">
+      <summary>Not used by llama-serve (<span id="unused-count">0</span>, <span id="unused-total">0 GB</span>)</summary>
+      <p class="hint">Folders and files under the model folders that no router preset, Strata size or ninfer profile
+        uses. Another app may still use some: each row says which. Delete is permanent, not the Recycle Bin.</p>
+      <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th aria-sort="descending"><button class="head" id="unused-sort" type="button">Size ↓</button></th>
+          <th>Folder or file</th><th>Before deleting</th><th></th>
+        </tr></thead>
+        <tbody id="unused"></tbody>
+      </table>
+      </div>
+    </details>
+
+    <details id="caches-section" class="disk-section">
+      <summary>Context caches (<span id="caches-count">0</span>, <span id="caches-total">0 GB</span>)</summary>
+      <p class="hint">Each ninfer profile keeps its conversations' context in a cache file, saved when ninfer stops.
+        Clearing one loses nothing permanent: the next long conversation reads its prompt again.</p>
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>Size</th><th>Profile</th><th>File</th><th></th></tr></thead>
+        <tbody id="caches"></tbody>
       </table>
       </div>
     </details>
@@ -242,6 +303,18 @@
       <button value="ok">Save</button>
     </menu>
   </form>
+</dialog>
+<dialog id="remove-dialog" aria-labelledby="remove-title">
+  <h2 id="remove-title"></h2>
+  <p id="remove-status" role="status"></p>
+  <section hidden><h3>Deleted for good (not the Recycle Bin)</h3><ul id="remove-delete"></ul></section>
+  <section hidden><h3>Kept: another model uses it</h3><ul id="remove-keep"></ul></section>
+  <section hidden><h3>Entry removed from</h3><ul id="remove-edits"></ul></section>
+  <section hidden><h3>Note</h3><ul id="remove-notes"></ul></section>
+  <menu>
+    <button id="remove-cancel" type="button">Cancel</button>
+    <button id="remove-confirm" type="button" hidden></button>
+  </menu>
 </dialog>
 <script type="module" src="model-finder.js"></script>
 </body>

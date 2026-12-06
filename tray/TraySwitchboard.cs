@@ -133,7 +133,7 @@ sealed partial class TrayApp : ISwitchHost
     {
         var targets = new List<SwitchTarget>();
         foreach (string id in presetOrder) AddSwitchTarget(targets, "router", id, RouterClient.BaseUrl, id);
-        foreach (StrataSize size in StrataSizes.Where(size => size.ModelId != null)) AddSwitchTarget(targets, "strata", size.ModelId, StrataClient.BaseUrl, size.Script);
+        foreach (StrataSize size in StrataSizes.Where(size => size.Installed && size.ModelId != null)) AddSwitchTarget(targets, "strata", size.ModelId, StrataClient.BaseUrl, size.Script);
         foreach (NinferModel model in NinferModels) AddSwitchTarget(targets, "ninfer", model.ModelId, NinferClient.BaseUrl, model.Script);
         return targets;
     }
@@ -199,6 +199,93 @@ sealed partial class TrayApp : ISwitchHost
     Task<Dictionary<string, object>> ISwitchHost.StatusAsync()
     {
         return OnUi(() => Task.FromResult(EngineStatus()));
+    }
+
+    static readonly TimeSpan RemoveTimeout = TimeSpan.FromSeconds(120);
+
+    // remove-model.ps1 prints one JSON object: the plan with -WhatIf, else what it did (README § Using the model finder).
+    async Task<RemoveResult> ISwitchHost.RemoveAsync(string engine, string id, bool dryRun)
+    {
+        if (!dryRun)
+        {
+            string blocker = await OnUi(() => Task.FromResult(RemoveBlocker(engine, id)));
+            if (blocker != null) return new RemoveResult(409, ErrorBody("busy", blocker));
+        }
+        RemoveResult result = await Task.Run(() => RunRemoveScript("-Engine " + engine + " -Id " + id, dryRun));
+        if (!dryRun)
+        {
+            await OnUi(() =>
+            {
+                ReloadModelLists();
+                if (switchTargets != null) switchTargets = BuildSwitchTargets();
+                return Task.FromResult(true);
+            });
+        }
+        return result;
+    }
+
+    // A running ninfer writes its context cache on shutdown, over a cleared one; unused files need no engine check.
+    async Task<RemoveResult> ISwitchHost.DeletePathAsync(string kind, string path, bool dryRun)
+    {
+        if (!dryRun && kind == "cache")
+        {
+            bool ninferUp = await OnUi(() => Task.FromResult(ninferState != NinferState.Stopped || ninferLaunching || ninferStopping))
+                || ServerProcesses.NinferRunning();
+            if (ninferUp) return new RemoveResult(409, ErrorBody("busy", "ninfer is running and writes its cache when it stops. Stop ninfer first."));
+        }
+        string flag = kind == "cache" ? "-CachePath" : "-UnusedPath";
+        return await Task.Run(() => RunRemoveScript(flag + " \"" + path + "\"", dryRun));
+    }
+
+    // Why this entry cannot be removed now, or null. Any engine starting or stopping counts, and while Strata or
+    // ninfer runs a model whose id is not known yet, every entry of that engine counts.
+    string RemoveBlocker(string engine, string id)
+    {
+        if (strataLaunching || strataLoading || strataStopping || strataUnloading || ninferLaunching || ninferStopping
+            || ninferState == NinferState.Starting || state == RouterState.Starting || state == RouterState.Loading)
+            return "An engine is starting or stopping. Try again when it has settled.";
+        switch (engine)
+        {
+            case "router":
+                return activeModel != null && activeModel.Id == id ? id + " is loaded in the router. Unload it first." : null;
+            case "strata":
+                StrataSize size = StrataSizes.FirstOrDefault(s => s.Script == id);
+                return RemovalGuard.MayServe(strataState != StrataState.Stopped, size != null, strata.Model, size == null ? null : size.ModelId)
+                    ? "Strata is running " + id + ". Stop Strata first." : null;
+            default:
+                NinferModel model = NinferModels.FirstOrDefault(m => m.Script == id);
+                return RemovalGuard.MayServe(ninferState != NinferState.Stopped, model != null, ninfer.Model, model == null ? null : model.ModelId)
+                    ? "ninfer is running " + id + ". Stop ninfer first." : null;
+        }
+    }
+
+    static Dictionary<string, object> ErrorBody(string type, string message)
+    {
+        return new Dictionary<string, object> { { "error", new Dictionary<string, object> { { "message", message }, { "type", type } } } };
+    }
+
+    // The Switchboard checked ids against a plain-id pattern and paths against a quote-safe one before they reach
+    // this command line.
+    RemoveResult RunRemoveScript(string arguments, bool dryRun)
+    {
+        System.Diagnostics.ProcessStartInfo info = HiddenScript.StartInfo(root, "remove-model.ps1",
+            arguments + (dryRun ? " -WhatIf" : ""), true);
+        info.StandardOutputEncoding = System.Text.Encoding.UTF8;
+        using (System.Diagnostics.Process process = System.Diagnostics.Process.Start(info))
+        {
+            Task<string> errors = process.StandardError.ReadToEndAsync();
+            Task<string> output = process.StandardOutput.ReadToEndAsync();
+            if (!process.WaitForExit((int)RemoveTimeout.TotalMilliseconds))
+            {
+                try { process.Kill(); } catch (Exception) { }
+                return new RemoveResult(504, ErrorBody("timeout", "remove-model.ps1 ran past 120 s and was stopped."));
+            }
+            object body = null;
+            try { body = new System.Web.Script.Serialization.JavaScriptSerializer().DeserializeObject(output.Result); }
+            catch (Exception) { }
+            if (body is Dictionary<string, object>) return new RemoveResult(process.ExitCode == 0 ? 200 : 500, body);
+            return new RemoveResult(500, ErrorBody("remove_failed", HiddenScript.LastLine(errors.Result) ?? "remove-model.ps1 printed no JSON."));
+        }
     }
 
     // Each engine's state and model, as the front door's /switchboard/status and the model finder's /status.json

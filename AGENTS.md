@@ -42,7 +42,7 @@ Clients that consume these servers (none of their configs are in this repo):
   adding an entry there too. The **Strata** and **ninfer** (Inkling 2 Mini) groups were added by hand.
 - **opencode**: `~\.config\opencode\opencode.jsonc` has no model discovery, so [sync-opencode.ps1](./sync-opencode.ps1)
   regenerates its three providers (router, Strata, ninfer) from `presets.ini`, `F:\AI\strata\terminal\strata-*.json` and the
-  `$Inkling` table in `start-ninfer.ps1`. Rerun it after changing any of them and restart opencode. Display names
+  `ninfer-profiles.json`. Rerun it after changing any of them and restart opencode. Display names
   persist per id; a new preset gets an auto name until edited in the file.
 - llama.cpp's own chat page at `http://127.0.0.1:8410/`.
 
@@ -139,13 +139,28 @@ Other moving parts:
   ([tray/ModelFinder.cs](./tray/ModelFinder.cs), [tray/TrayModelFinder.cs](./tray/TrayModelFinder.cs), `web\`): every
   router preset, Strata size and ninfer profile, filtered by context, images, GPUs, engine, thinking and speed.
   [model-catalog.ps1](./model-catalog.ps1) builds `logs\model-catalog.json` from the launch files through
-  [model-sources.ps1](./model-sources.ps1) (which `sync-opencode.ps1` also uses) plus
+  [model-sources.ps1](./model-sources.ps1) (which `sync-opencode.ps1` also uses), each entry's files and sizes through
+  [model-files.ps1](./model-files.ps1) (hardlinks counted once by file id; `GET /catalog.json?rescan=1` rebuilds
+  after a change deep in a model folder), plus
   [model-catalog.json](./model-catalog.json) (descriptions, speeds, code-only lanes, Strata and ninfer thinking); the
-  tray reruns it when a source is newer. **A new preset, Strata size or ninfer profile needs a row in
+  tray reruns it when a source is newer. The page's **Delete** button previews, then runs, [remove-model.ps1](./remove-model.ps1) through the front door
+  (`POST /switchboard/remove`, refused while that model is loaded or a switch runs): files no other entry uses,
+  through every hardlink and hub snapshot link, then the launch definition, the `model-catalog.json` row and the Pi,
+  VS Code and opencode entries, leaving this repo with uncommitted edits (README.md § Using the model finder).
+  The catalog also lists `unused` (folders and files under `F:\AI\models\llm`, `F:\AI\Strata-data` (not `mtp`) and
+  `F:\AI\ninfer-3090` no entry uses, by file id, a shard of a set in use counting as used; ninfer builds by name,
+  against `$Build` and `$InklingBuild`) and
+  `caches` (each profile's `.pfx`); the page deletes them through `POST /switchboard/delete-unused` and
+  `/switchboard/clear-cache` (`remove-model.ps1 -UnusedPath` / `-CachePath`; a clear is refused while ninfer runs).
+  A file an engine loads without a config naming it is in use only if `model-sources.ps1` says so (`$StrataCompanions`:
+  Inkling's `dflash2.safetensors` and the tokenizer and config beside a `--native` file); a new such companion needs
+  adding there, or the list offers it for deletion.
+  **A new preset, Strata size or ninfer profile needs a row in
   `model-catalog.json`**; `.\test-model-finder.ps1` fails until it has one. Its `families` table holds each
   model's published benchmark scores (the publisher's own page, full precision, read 2026-11-27) and `benchmarks` what
-  each tests; a benchmark three families report becomes a sortable column by itself. Plan:
-  [dev-notes/archive/model-finder.md](./dev-notes/archive/model-finder.md).
+  each tests; a benchmark three families report becomes a sortable column by itself. Plans (shipped, archived):
+  [dev-notes/archive/model-finder.md](./dev-notes/archive/model-finder.md) and, for disk use, columns, search, delete
+  and the unused list, [dev-notes/archive/model-finder-manage.md](./dev-notes/archive/model-finder-manage.md).
 - **Memory saver.** [memory-saver.ps1](./memory-saver.ps1) closes and reopens background apps to free RAM for Strata.
   Since `--resident-experts` (2026-11-01) Swift and IQ3_XXS leave 21-28 GB free with the usual apps closed by hand, so
   it matters mainly for UD-Q4_K_XL (~4 GB free that way, ~3 GB with SonarLint running). Ticks live in `memory-saver.choices.json` (untracked); what it
@@ -262,12 +277,12 @@ Other moving parts:
   and `2026-12-05.1` archives stay in `F:\AI\ninfer-3090\_download\`). Two profiles since 2026-12-05 (Paul's call):
   **`inkling2-mini-swift`** (since 2026-12-03, listed first) is ukisai's fine-tune that thinks about a third less, GPU 1,
   256K, images and `--structured-output` (`models\swift-inkling2-iq4xs\`, 16 GB, carries the base model's DSpark and DFlash2 drafters),
-  default effort `max` (the `Effort` key of its `$Inkling` row); converted here from its GGUF
+  default effort `max` (the `effort` key of its profile in `ninfer-profiles.json`); converted here from its GGUF
   ([README.md](./README.md#swift-inkling-2-mini-measured-2026-12-03)). **`inkling2-mini-q8`** (both GPUs, split 1,3,
   512K, `--default-reasoning-effort high`) is UD-Q8_K_XL in `models\inkling2-q8kxl-20261124\`, revision `8063174c` of the
   HF repo, BF16 banks; its newest revision stores layers 20-23 as MXFP8, 19.1 GiB, not downloaded. Only the routed experts
   split; the KV cache (MXFP8 since 2026-11-23.9, half of F16) stays whole on GPU 1, so GPU 1's free memory bounds the
-  context; RAM cannot extend it. `Vision = $false` in the `$Inkling` table drops `--vision`. Each profile answers only
+  context; RAM cannot extend it. `"vision": false` in `ninfer-profiles.json` drops `--vision`. Each profile answers only
   under its own model id (`inkling-2-mini-swift`, `inkling-2-mini-q8`); Pi, VS Code and opencode list both (Hermes has
   no ninfer provider, checked 2026-12-05). **Deleted 2026-12-05:** the base model's UD-IQ4_XS profiles `inkling2-mini`
   (GPU 1, 256K) and `inkling2-mini-2gpu` (768K), their weights and `.pfx` caches, the 2026-11-21 rollback artifacts and
@@ -277,7 +292,7 @@ Other moving parts:
   #32752, #32718 and #32751 open; #32740 merged 2026-11-23), the 2026-11-23.9 numbers and the other engines checked
   (maya-inkling-mini, a vLLM 2x3090 image, Unsloth's runtime) are in
   [README.md](./README.md#inkling-2-mini-measured-2026-11-21). The tray's ninfer submenu has one item per
-  `NinferModels` row in [tray/LlamaTray.cs](./tray/LlamaTray.cs) and names the running model from `/v1/models`.
+  profile in [ninfer-profiles.json](./ninfer-profiles.json) and names the running model from `/v1/models`.
   Qwen3.8-27B stays on v0.18.0; ninfer-all also serves it, untested here.
   **Inkling's host cache is 20 GiB with a cache file since 2026-11-23** (`--host-cache-mib 20480`, `--prefix-cache-file
   F:\AI\ninfer-3090\cache\<profile>.pfx`; 24576 fails to pin); it is saved only on a graceful stop, so `stop-ninfer.ps1` posts `/shutdown`
@@ -510,10 +525,6 @@ republish it to the artifact URL named in the plan.
 [plans/context-and-quality-benches.md](./plans/context-and-quality-benches.md): Swift Inkling 2 Mini and Inkling Q8 on
 the `rk8v4` cache (A2), and Qwen3.8-27B on ninfer-all (A4), plus Swift Inkling's answer quality on the 50-task set
 against Swift 1.5 (A3). Bench sessions Paul starts; one PR per slice.
-
-[plans/model-finder-manage.md](./plans/model-finder-manage.md): the model finder shows each model's disk use and
-location, gets movable columns, two-way sort and fuzzy search, deletes a model completely from the page, and lists
-files no model uses. Its rule for pruning lanes (Paul's): a lane goes only when a member of its own family bests it.
 
 ## Git
 

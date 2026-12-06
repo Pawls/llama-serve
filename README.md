@@ -156,13 +156,17 @@ Tests: `.\test-switchboard.ps1` runs the proxy against fake engines on loopback 
 Tray menu: **Model finder (which models fit)** opens `http://127.0.0.1:8407/`, a page that lists every router
 preset, Strata size and ninfer profile and drops the ones that miss what you need: the context (a slider from 8K to
 1M, or type `32k`, `262144` or `1M`), images, GPU 1 only (ticked by itself while Reserve GPU 0 is on), engine,
-thinking, code-only drafter lanes and a minimum speed. Sort by a benchmark, speed on code, context or name. The model an engine is
-serving now is marked **loaded**, and the list of models that do not fit says what each one misses. Filters are kept
-in the browser between visits. The page itself only reads; each row that is not loaded has a **Load** button that
-asks the front door to start it (below).
+thinking, code-only drafter lanes and a minimum speed. Click a column heading to sort by it (numbers start largest
+first, text A to Z; click again to reverse; a missing value stays last either way). **Columns** shows or hides each
+column and moves it up or down; dragging a heading onto another also moves it, just before that one. The search field
+filters both lists: every word must match, either as letters in order in the id, model id, family or location
+(`ink swft` finds `inkling2-mini-swift`, `q4 qwen` the 4-bit Qwen sizes) or as the start of a word in the description.
+The model an engine is serving now is marked **loaded**, and the list of models that do not fit says what each one
+misses. Filters, column order, hidden columns and the sort are kept in the browser between visits; the search is not. The page itself only reads; each row that is not loaded has a **Load** button that
+asks the front door to start it (below), and every row has a **Delete** button (see Deleting a model, below).
 
 Context, images, GPUs and thinking are read from the files the engines start with (`presets.ini`, the Strata
-configs, `start-ninfer.ps1`, through `model-sources.ps1`). Descriptions and measured speeds are in
+configs, `ninfer-profiles.json`, through `model-sources.ps1`). Descriptions and measured speeds are in
 `model-catalog.json`; add a row there for a new preset (`.\test-model-finder.ps1` fails and names any preset
 without one). The tray rebuilds the list with `model-catalog.ps1` when one of those files changes. Tests:
 `.\test-model-finder.ps1` (no engine, no GPU). With **Share router on the network** ticked and
@@ -171,9 +175,46 @@ answers on the LAN and Tailscale at `http://<this PC>:8407/`. It needs no token:
 could list (the Load button below needs the front-door token, not the page). Without the reservation the tray says so (at every start while Share is ticked) and the page stays on this PC. If you
 ran the older `allow-switchboard.ps1`, run `allow-tray-ports.ps1` once: it adds port 8407.
 
+**Deleting a model.** **Delete** asks the front door what removing that entry would do and shows it before anything
+happens: every file it deletes with its size and every other path that names it (a hardlink in `models\llm\hub`, the
+hub's snapshot links), the files it keeps because another entry uses them, and the files its entry is taken out of.
+The confirm button names the space it frees ("Delete 17.6 GB"). Files are deleted for good, not moved to the Recycle
+Bin. Then the entry goes from its launch file (a `presets.ini` section with its comment block; a Strata size's config,
+run script and log; a `ninfer-profiles.json` profile), from `model-catalog.json`, from Pi's `models.json` and VS Code's
+`chatLanguageModels.json` when nothing left on that engine serves its model id, and from opencode
+(`sync-opencode.ps1`), so this repo is left with uncommitted edits. The front door refuses while that model is loaded
+or an engine is switching, and the router keeps serving a deleted preset until its next start. The same removal from
+a terminal: `.\remove-model.ps1 -Engine router -Id <preset> -WhatIf` prints the plan, and without `-WhatIf` runs it
+(`-Engine strata -Id <size>`, `-Engine ninfer -Id <profile>`). It refuses to remove the last ninfer profile.
+
+**Disk use.** **Disk** is what an entry's files take, each file once however many hardlinks name it (a
+`models\llm\hub` blob linked into a repo folder counts once; a hub snapshot link counts nothing). **Frees** is the part
+no other entry uses, so what Delete gives back. **Location** is the folder of its model file. A Strata size also counts
+the files its engine reads from beside the model with no flag naming them: Inkling's `dflash2.safetensors` drafter,
+`tokenizer.json`, `config.json` and `chat_template.jinja`.
+
+**Files no model uses.** The **Not used by llama-serve** list, below the models, shows what sits under the model
+folders that no router preset, Strata size or ninfer profile uses, largest first (click **Size** to reverse): each
+`<publisher>\<repo>` and `hub\models--*` folder of `F:\AI\models\llm` (not `xet`, a download cache), each child of
+`F:\AI\Strata-data\models` and `packs` (not `mtp`, Strata setup's store, which rebuilds the `rt` folder the configs name
+from the rest and downloads what is missing), and of `F:\AI\ninfer-3090\models` and `cache`, and every ninfer build
+folder but the two `start-ninfer.ps1` runs, plus `_download`. A folder none of whose files is in use is one row; a
+folder that is partly in use lists its unused files of 1 MiB or more. Each row says what to weigh before deleting:
+LM Studio or another app may use a `models\llm` folder, Strata setup may download a `Strata-data` file again, a ninfer
+build is old. A GGUF shard counts as in use when another shard of its set is (Qwen4's UD-Q4_K_XL shard 1, which its
+config does not run but setup lists as part of the install). Its **Delete** uses the same
+dialog, and the front door deletes only a path a fresh scan still lists, with every hardlink and snapshot link of each
+file and a file's `.done` marker. From a terminal: `.\remove-model.ps1 -UnusedPath <path> [-WhatIf]`.
+
+**Context caches.** Each ninfer profile saves its conversations' context to `F:\AI\ninfer-3090\cache\<profile>.pfx`
+when it stops (up to ~20 GB each, 50 GB for the four on 2026-12-05). The **Context caches** list shows them with a
+**Clear** button, which deletes the file: nothing permanent is lost, the next long conversation reads its prompt again.
+Clear is off while ninfer runs, because a running ninfer writes its cache on shutdown over a cleared one. A cache of a
+profile that no longer exists shows under Not used instead. From a terminal: `.\remove-model.ps1 -CachePath <file>`.
+
 **Benchmark columns.** Each model shows the scores its publisher gives on its own page (read 2026-11-27), for the
 full-precision model: the quant and drafter lanes this PC runs share that number, and none of it was measured here.
-Picking a benchmark in **Sort by** puts the highest score first and shows a line on what it tests and what a higher
+Sorting by a benchmark's column puts the highest score first and shows a line on what it tests and what a higher
 number means; a score links to the page it came from and its tooltip names the model and harness. The page opens
 sorted by the benchmark the most model families report (GPQA Diamond) until you pick a sort. Publishers run different
 harnesses, so a few points apart is a tie. A dash means the publisher gives no number: `qwen3-coder-30b` (its card

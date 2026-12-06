@@ -97,7 +97,7 @@ NLL says nothing about retrieval at depth, so the needle and the tool calls deci
   memory holds ~660K at `rk8v4` (arithmetic, not measured). The one-card profile is Swift (same file layout and
   context as the deleted base profile, so the one-card sizes below stand).
 
-**Touches:** `start-ninfer.ps1` (`$Inkling` table), [tray/LlamaTray.cs](../tray/LlamaTray.cs) labels, README.md,
+**Touches:** [ninfer-profiles.json](../ninfer-profiles.json) (context, labels), README.md,
 the four client configs, GPU 1 and GPU 0 · **After:** A1 (for `bench-needle.py`) · **Seam:** ninfer-serve's
 `/v1/chat/completions` on :8412
 

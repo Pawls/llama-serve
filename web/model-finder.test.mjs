@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as finder from './model-finder.js';
 
-const { filterModels, sortModels, defaultFilters, whyHidden, parseContext, formatContext, loadedIds, thinkingName,
-  scoreOf, benchmarkColumns, benchOf } = finder;
+const { filterModels, sortModels, defaultFilters, whyHidden, parseContext, formatContext, formatBytes, loadedIds,
+  thinkingName, scoreOf, benchmarkColumns, benchOf } = finder;
 
 const entries = [
   { id: 'big-vision', engine: 'router', context: 262144, vision: true, gpus: 'both', thinking: 'on', speed: { code: 57, prose: 50 } },
@@ -75,6 +75,32 @@ test('sort by name', () => {
     ['big-vision', 'coder-dflash', 'ninfer-untimed', 'short-vision', 'single-text', 'strata-big']);
 });
 
+test('sort by code speed ascending: slowest first, unmeasured still last', () => {
+  assert.deepEqual(ids(sortModels(entries, 'speed', 'asc')),
+    ['short-vision', 'single-text', 'big-vision', 'strata-big', 'coder-dflash', 'ninfer-untimed']);
+});
+
+test('sort by name descending', () => {
+  assert.deepEqual(ids(sortModels(entries, 'name', 'desc')),
+    ['strata-big', 'single-text', 'short-vision', 'ninfer-untimed', 'coder-dflash', 'big-vision']);
+});
+
+test('a text column starts A to Z: engine by its shown name, ties in id order', () => {
+  assert.deepEqual(ids(sortModels(entries, 'engine')),
+    ['ninfer-untimed', 'big-vision', 'coder-dflash', 'short-vision', 'single-text', 'strata-big']);
+});
+
+test('images starts with the models that read them', () => {
+  assert.deepEqual(ids(sortModels(entries, 'images')),
+    ['big-vision', 'ninfer-untimed', 'short-vision', 'strata-big', 'coder-dflash', 'single-text']);
+});
+
+test('a missing location sorts last in both directions', () => {
+  const placed = [{ id: 'a', location: 'F:\\b' }, { id: 'b' }, { id: 'c', location: 'F:\\a' }];
+  assert.deepEqual(ids(sortModels(placed, 'location')), ['c', 'a', 'b']);
+  assert.deepEqual(ids(sortModels(placed, 'location', 'desc')), ['a', 'c', 'b']);
+});
+
 test('sorting does not reorder the input', () => {
   const before = ids(entries);
   sortModels(entries, 'speed');
@@ -111,6 +137,14 @@ test('formatContext writes tokens in binary K and M, as the tray menu does', () 
   assert.equal(formatContext(1048576), '1M');
   assert.equal(formatContext(786432), '768K');
   assert.equal(formatContext(188416), '184K');
+});
+
+test('formatBytes writes GB with one decimal in binary units, as Explorer does', () => {
+  assert.equal(formatBytes(18982458624), '17.7 GB');   // qwen3_8_27b.ninfer: 18,982,458,624 bytes
+  assert.equal(formatBytes(1610612736), '1.5 GB');
+  assert.equal(formatBytes(1073741824), '1.0 GB');
+  assert.equal(formatBytes(0), '0.0 GB');
+  assert.equal(formatBytes(undefined), '–');
 });
 
 const running = [
@@ -163,18 +197,23 @@ const scored = [
 ];
 
 test('sort by a benchmark: highest first, ties in name order, missing scores last in name order', () => {
-  assert.deepEqual(ids(sortModels(scored, 'bench:swe', families)),
+  assert.deepEqual(ids(sortModels(scored, 'bench:swe', undefined, families)),
     ['beta-one', 'alpha-lane', 'gamma-one', 'zeta', 'delta-one', 'finetune']);
 });
 
+test('sort by a benchmark ascending: lowest first, missing scores still last', () => {
+  assert.deepEqual(ids(sortModels(scored, 'bench:swe', 'asc', families)),
+    ['alpha-lane', 'gamma-one', 'zeta', 'beta-one', 'delta-one', 'finetune']);
+});
+
 test('sort by a benchmark: a score of 0 is a score, not a missing one', () => {
-  assert.deepEqual(ids(sortModels(scored, 'bench:gpqa', families)),
+  assert.deepEqual(ids(sortModels(scored, 'bench:gpqa', undefined, families)),
     ['alpha-lane', 'beta-one', 'zeta', 'delta-one', 'finetune', 'gamma-one']);
 });
 
 test('sort by a benchmark nobody reports, or with no family table, is name order', () => {
   const byName = ['alpha-lane', 'beta-one', 'delta-one', 'finetune', 'gamma-one', 'zeta'];
-  assert.deepEqual(ids(sortModels(scored, 'bench:nope', families)), byName);
+  assert.deepEqual(ids(sortModels(scored, 'bench:nope', undefined, families)), byName);
   assert.deepEqual(ids(sortModels(scored, 'bench:swe')), byName);
 });
 
@@ -281,10 +320,163 @@ test('with GPU 0 reserved a Strata size on GPU 1 alone can load, and a two-GPU o
   assert.match(loadBlocker({ engine: 'strata', id: 'qwen4-35b-a3b-custom-ud-q8-k-xl', gpus: 'both' }, status, 'pc'), /GPU 0/);
 });
 
+// ---- Columns and search ----
+
+const { columnList, mergeColumnState, resolveSort, fuzzyMatch } = finder;
+
+test('columnList: the name first, the fixed columns in their old order, then one column per benchmark', () => {
+  const keys = columnList(families, { gpqa: { name: 'GPQA Diamond' } }).map(c => c.key);
+  assert.deepEqual(keys, ['name', 'engine', 'context', 'images', 'gpus', 'thinking', 'speed', 'prose', 'disk', 'frees',
+    'location', 'bench:gpqa', 'bench:swe']);
+  const gpqa = columnList(families, { gpqa: { name: 'GPQA Diamond' } }).find(c => c.key === 'bench:gpqa');
+  assert.equal(gpqa.label, 'GPQA Diamond');
+  assert.equal(columnList(families, {}).find(c => c.key === 'bench:swe').label, 'swe');
+});
+
+test('every column draws a cell for an entry that lacks every optional field', () => {
+  for (const column of columnList(families, {}).filter(c => c.cell)) {
+    assert.equal(typeof column.cell({ id: 'bare', engine: 'router', family: 'none' }, families).text, 'string', column.key);
+  }
+});
+
+test('mergeColumnState keeps the saved order, appends new columns, and drops gone ones', () => {
+  const available = ['engine', 'context', 'disk', 'bench:swe'];
+  const merged = mergeColumnState({ v: 1, order: ['disk', 'gone', 'engine'], hidden: ['gone', 'context'],
+    sort: 'bench:gone', dir: 'asc' }, available);
+  assert.deepEqual(merged, { v: 1, order: ['disk', 'engine', 'context', 'bench:swe'], hidden: ['context'],
+    sort: null, dir: null });
+});
+
+test('moveKey inserts a column before another, at the end for null, and leaves a column dropped on itself in place', () => {
+  const { moveKey } = finder;
+  assert.deepEqual(moveKey(['a', 'b', 'c'], 'c', 'a'), ['c', 'a', 'b']);
+  assert.deepEqual(moveKey(['a', 'b', 'c'], 'a', null), ['b', 'c', 'a']);
+  // Dropped on the Model header, the first column moves before the first column: itself.
+  assert.deepEqual(moveKey(['a', 'b', 'c'], 'a', 'a'), ['a', 'b', 'c']);
+});
+
+test('mergeColumnState with nothing saved shows every column in the default order and follows the default sort', () => {
+  assert.deepEqual(mergeColumnState(null, ['engine', 'context']),
+    { v: 1, order: ['engine', 'context'], hidden: [], sort: null, dir: null });
+});
+
+test('mergeColumnState keeps a saved name or column sort, and drops a direction it does not know', () => {
+  assert.equal(mergeColumnState({ sort: 'name', dir: 'desc' }, ['engine']).dir, 'desc');
+  assert.equal(mergeColumnState({ sort: 'name' }, ['engine']).sort, 'name');
+  assert.deepEqual(mergeColumnState({ sort: 'engine', dir: 'sideways' }, ['engine']),
+    { v: 1, order: ['engine'], hidden: [], sort: 'engine', dir: null });
+});
+
+test('resolveSort: no sort picked means the first benchmark column descending, else speed; a picked one keeps its own start', () => {
+  const columns = columnList(families, {});
+  assert.deepEqual(resolveSort({ sort: null, dir: null }, columns), { key: 'bench:gpqa', dir: 'desc' });
+  assert.deepEqual(resolveSort({ sort: null, dir: null }, columnList({}, {})), { key: 'speed', dir: 'desc' });
+  assert.deepEqual(resolveSort({ sort: 'name', dir: null }, columns), { key: 'name', dir: 'asc' });
+  assert.deepEqual(resolveSort({ sort: 'context', dir: 'asc' }, columns), { key: 'context', dir: 'asc' });
+});
+
+const qwen4 = { id: 'qwen4-35b-a3b-ud-q4_k_xl', modelId: 'qwen4-35b-a3b-ud-q4_k_xl', engine: 'strata',
+  description: 'Qwen4 35B MoE', family: 'qwen4-35b-a3b', location: 'F:\\AI\\Strata-data\\models\\qwen4-35b-a3b' };
+const swift = { id: 'inkling2-mini-swift', modelId: 'inkling-2-mini-swift', engine: 'ninfer',
+  description: 'Fine-tune that thinks less', family: 'inkling-2-mini', location: 'F:\\AI\\ninfer-3090\\models\\x' };
+
+test('fuzzyMatch: every word is a letter-order match within one of the fields, case ignored', () => {
+  assert.ok(fuzzyMatch('q4 qwen', qwen4));
+  assert.ok(fuzzyMatch('ink swft', swift));
+  assert.ok(fuzzyMatch('INK', swift));
+  assert.ok(!fuzzyMatch('ink swft', qwen4));
+  assert.ok(!fuzzyMatch('zzz', qwen4));
+  assert.ok(!fuzzyMatch('zzz', swift));
+});
+
+test('fuzzyMatch: an empty query matches everything, and an entry without the optional fields does not throw', () => {
+  assert.ok(fuzzyMatch('', qwen4));
+  assert.ok(fuzzyMatch('   ', { id: 'bare' }));
+  assert.ok(fuzzyMatch('bre', { id: 'bare' }));
+});
+
+// Letters in order turn up in almost any sentence, so a description matches only where one of its words starts
+// with the query word: "ink" is not found in "thinks".
+test('fuzzyMatch: a description matches by word start, not letters in order', () => {
+  const swiftLane = { id: 'swift-iq3_s', description: 'Thinks less than the base model' };
+  assert.ok(!fuzzyMatch('ink swft', swiftLane));
+  assert.ok(fuzzyMatch('less swft', swiftLane));
+  assert.ok(fuzzyMatch('BASE', swiftLane));
+});
+
+test('fuzzyMatch searches the model id, family and location too', () => {
+  assert.ok(fuzzyMatch('strata-data', qwen4));
+  assert.ok(fuzzyMatch('2-mini-swift', swift));
+});
+
 test('the page-wide notice is about the front door only, so a tray that lists loadable entries does not trip it', () => {
   const { doorBlocker } = finder;
   assert.equal(doorBlocker({ front_door: 'network', loadable: ['router/x'], reserve_gpu0: true }, 'pc'), null);
   assert.match(doorBlocker({ front_door: null }, 'pc'), /front door/i);
   assert.match(doorBlocker({ front_door: 'local' }, '192.168.1.5'), /share/i);
   assert.equal(doorBlocker(null, 'pc'), null);
+});
+
+// ---- Deleting a model through the front door ----
+
+const { deleteBlocker, formatSize, confirmLabel, deleteRows } = finder;
+
+test('Delete is blocked while the entry is loaded, and like Load while the front door cannot be reached', () => {
+  const entry = { engine: 'router', id: 'x', gpus: 'both' };
+  assert.match(deleteBlocker(entry, { front_door: 'network' }, 'pc', new Set(['x'])), /loaded/i);
+  assert.equal(deleteBlocker(entry, { front_door: 'network' }, 'pc', new Set(['y'])), null);
+  assert.match(deleteBlocker(entry, { front_door: null }, 'pc', new Set()), /front door/i);
+  assert.match(deleteBlocker(entry, { front_door: 'local' }, '192.168.1.5', new Set()), /share/i);
+});
+
+test('Delete is not blocked by Reserve GPU 0 or a missing menu item: removing needs no GPU', () => {
+  const status = { front_door: 'network', reserve_gpu0: true, loadable: [] };
+  assert.equal(deleteBlocker({ engine: 'strata', id: 'big', gpus: 'both' }, status, 'pc', new Set()), null);
+});
+
+test('dialog sizes pick a unit a person reads at a glance', () => {
+  assert.equal(formatSize(0), '0 B');
+  assert.equal(formatSize(512), '512 B');
+  assert.equal(formatSize(20480), '20 KB');
+  assert.equal(formatSize(5 * 1048576), '5 MB');
+  assert.equal(formatSize(18897856102), '17.6 GB');
+});
+
+test('the confirm button names what the deletion frees', () => {
+  assert.equal(confirmLabel({ bytesFreed: 18897856102 }), 'Delete 17.6 GB');
+  assert.equal(confirmLabel({ bytesFreed: 0 }), 'Delete (frees nothing)');
+});
+
+test('each file to delete shows its size and the other paths that name it', () => {
+  const plan = { delete: [
+    { path: 'F:/m/a.gguf', bytes: 1073741824, links: ['F:/hub/blobs/x', 'F:/m/a.gguf', 'F:/hub/snapshots/r/a.gguf'] },
+    { path: 'F:/s/run-a.bat', bytes: 20, links: ['F:/s/run-a.bat'] },
+  ] };
+  assert.deepEqual(deleteRows(plan), [
+    { path: 'F:/m/a.gguf', size: '1.0 GB', also: ['F:/hub/blobs/x', 'F:/hub/snapshots/r/a.gguf'] },
+    { path: 'F:/s/run-a.bat', size: '20 B', also: [] },
+  ]);
+});
+
+// ---- Files no model uses and context caches ----
+
+const { sortUnused, cacheBlocker } = finder;
+
+test('unused rows sort by size, largest first by default, then by path', () => {
+  const rows = [{ path: 'F:/b', bytes: 5 }, { path: 'F:/a', bytes: 900 }, { path: 'F:/c', bytes: 5 }];
+  assert.deepEqual(sortUnused(rows, 'desc').map(r => r.path), ['F:/a', 'F:/b', 'F:/c']);
+  assert.deepEqual(sortUnused(rows, 'asc').map(r => r.path), ['F:/b', 'F:/c', 'F:/a']);
+  assert.deepEqual(rows.map(r => r.path), ['F:/b', 'F:/a', 'F:/c'], 'the catalog list itself is not reordered');
+});
+
+test('the confirm button takes the dialog verb', () => {
+  assert.equal(confirmLabel({ bytesFreed: 22011707392 }, 'Clear'), 'Clear 20.5 GB');
+});
+
+test('Clear is blocked while ninfer is up in any state, and like Delete while the front door cannot be reached', () => {
+  assert.equal(cacheBlocker({ front_door: 'network', ninfer: { state: 'Stopped' } }, 'pc'), null);
+  assert.match(cacheBlocker({ front_door: 'network', ninfer: { state: 'Ready' } }, 'pc'), /ninfer/);
+  assert.match(cacheBlocker({ front_door: 'network', ninfer: { state: 'Starting' } }, 'pc'), /ninfer/);
+  assert.match(cacheBlocker({ front_door: null, ninfer: { state: 'Stopped' } }, 'pc'), /front door/i);
+  assert.equal(cacheBlocker(null, 'pc'), null);
 });
