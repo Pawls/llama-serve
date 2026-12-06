@@ -96,9 +96,10 @@ Check 'gemma4-31b: 262144 with images, both GPUs' ((Pick $real 'gemma4-31b') | F
 Check 'qwen3-coder-30b: 262144, text, both GPUs' ((Pick $real 'qwen3-coder-30b') | ForEach-Object { @($_.context, $_.vision, $_.gpus) }) @(262144, $false, 'both')
 Check 'muse-glimmer-30b: always reasons, dflash, GPU 1' ((Pick $real 'muse-glimmer-30b') | ForEach-Object { @($_.thinking, $_.drafter, $_.gpus) }) @('always', 'dflash', 'gpu1')
 Check 'Strata swift-iq3_s: 262144 with images' ((Pick $real 'swift-iq3_s') | ForEach-Object { @($_.modelId, $_.context, $_.vision) }) @('swift-1.5-iq3_s', 262144, $true)
-Check 'Strata inkling-2-mini-sq-20: 368640 on both GPUs' ((Pick $real 'inkling-2-mini-sq-20') | ForEach-Object { @($_.context, $_.gpus) }) @(368640, 'both')
-Check 'ninfer inkling2-mini-2gpu: 786432 on both GPUs' ((Pick $real 'inkling2-mini-2gpu') | ForEach-Object { @($_.context, $_.gpus) }) @(786432, 'both')
-Check 'ninfer inkling2-mini: 262144 with images, GPU 1' ((Pick $real 'inkling2-mini') | ForEach-Object { @($_.context, $_.vision, $_.gpus) }) @(262144, $true, 'gpu1')
+Check 'ninfer inkling2-mini-q8: 524288 on both GPUs' ((Pick $real 'inkling2-mini-q8') | ForEach-Object { @($_.context, $_.gpus) }) @(524288, 'both')
+Check 'ninfer inkling2-mini-swift: 262144 with images, GPU 1' ((Pick $real 'inkling2-mini-swift') | ForEach-Object { @($_.modelId, $_.context, $_.vision, $_.gpus) }) @('inkling-2-mini-swift', 262144, $true, 'gpu1')
+$ninferFiles = [regex]::Matches((Get-Content (Join-Path $Root 'start-ninfer.ps1') -Raw), "'(models\\[^']+\.ninfer)'") | ForEach-Object { $_.Groups[1].Value }
+Check 'every .ninfer file start-ninfer.ps1 names is on disk' @($ninferFiles | Where-Object { -not (Test-Path (Join-Path 'F:\AI\ninfer-3090' $_)) }) @()
 Check 'every real entry has a model-catalog.json row' (@($real.missing)) @()
 
 if ($script:Failures) { Write-Host "$script:Failures check(s) failed."; exit 1 }
