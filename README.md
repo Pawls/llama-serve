@@ -717,6 +717,27 @@ v0.18.0 (2026-11-12) is the first release with both of our reports fixed: the ou
 - Not tested: images, streaming, a client, and long sessions. The concurrent same-prefix crash (upstream #414) is still open, and the `qwen38-27b` profile still runs one lane.
 - **Which to run:** v0.18.0.
 
+### Qwen3.8-27B on ninfer-all 2026-12-06.2 (measured 2026-12-06)
+
+ninfer-all (the engine Inkling runs on, [below](#inkling-2-mini-measured-2026-11-21)) also serves Qwen3.8-27B, and **loads the installed `models\qwen3_8_27b.ninfer` as it is** (18,982,458,624 bytes, from 2026-10-16; its downloader now pins a 20,437,521,664-byte revision, not fetched). Started by hand from its `configs\qwen3.8-27b-dflash2.ini` (rk4v4, DFlash2, `--gdn-state-fp16`) on GPU 1, build `2026-12-06.2`:
+
+- **Context: the full 262,144 tokens fit on one card**, start log `free 624.0 MiB` (`free 622.0 MiB` with `--structured-output`), against v0.18.0's 188K (`run.bat`'s DFlash2 ceiling). The config's own 192,512 leaves 1.77 GiB.
+- **Checks at 262K:** the needle (`bench-needle.py`, a code hidden at 37% of a 258,165-token prompt) found in 290 s with GPU 1 peaking at 22,934 MiB, no spill; tool calls 3/3 (twice); JSON mode 3/3 with `--structured-output` (without it the server refuses `response_format` with HTTP 400).
+- **The config drafts 5 tokens; v0.18.0's `run.bat` drafts 7.** At 5 code is slower; `--draft-tokens 7` (same memory) closes the gap.
+- Two GPUs were not tried: one card already holds the model's full trained context (`n_ctx_train 262144`).
+
+Speed, driver 621.47, GPU 1 undervolted to 1650 MHz, `bench-depth.ps1 -Depth 2000,52000,128000 -Runs 3`, thinking off, default temperature, a fresh start before every round; medians of three round medians, net tok/s. v0.18.0 and ninfer-all with 5 drafts ran interleaved; the three rounds with 7 drafts ran right after them:
+
+| | Context | GPU 1 peak | Code 2k / 52k / 128k | Essay 2k / 52k / 128k |
+|---|---|---|---|---|
+| v0.18.0 `run.bat qwen38-27b` (DFlash2 K=7) | 188K | 22,134 MiB | 191 / 169 / 143 | 98 / 85 / 74 |
+| ninfer-all, K=5 (its config) | 262K | 22,934 MiB | 170 / 146 / 130 | 97 / 87 / 75 |
+| **ninfer-all, K=7** | 262K | 22,934 MiB | **192 / 167 / 144** | 93 / 83 / 72 |
+
+The table is rounded. From the unrounded medians (v0.18.0 code 191.4 / 168.9 / 143.3, essay 98.2 / 84.7 / 74.4; K=7 code 191.7 / 167.1 / 143.9, essay 92.6 / 83.1 / 72.4), with 7 drafts ninfer-all gives 39% more context (262,144 against v0.18.0's 188,416) at the same code speed (+0.2%, -1.1%, +0.4%) and slower prose (-5.7%, -1.9%, -2.7%). Round-to-round spread was up to 12% on code at 2k in every arm. Logs: `logs\bench-depth-20261206-{0406,0428,0449}.txt` (v0.18.0), `-{0414,0435,0457}.txt` (K=5), `-{0504,0511,0517}.txt` (K=7).
+
+**Not adopted yet: Paul's call.** The plan's bar was no more than 5% lower decode; code meets it, prose at 2k misses it (-5.7%). Adopting means a ninfer-all profile for Qwen in `ninfer-profiles.json` (it runs through v0.18.0's `run.bat` today), 262144 in the four client configs and the tray label, and v0.18.0 kept for rollback.
+
 ## Inkling 2 Mini (measured 2026-11-21)
 
 Thinking Machines' Inkling 2 Mini is a looped MoE: 26.4B parameters, 3.4B active per token, and its middle 12 layers run three times with the same weights, so a token passes through 48 layers. It reasons (effort `none` to `max`; `none` still reasons briefly) and reads images. It runs through **ninfer-all**, on GPU 1 or on both GPUs, not through the router: ninfer-all decodes it about twice as fast as llama.cpp, reads prompts about 2.7 times as fast, and holds 256K of context on one card where llama.cpp stops at 64K.
