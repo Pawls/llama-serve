@@ -304,6 +304,23 @@ Check 'muse-glimmer-30b: always reasons, dflash, GPU 1' ((Pick $real 'muse-glimm
 Check 'Strata swift-iq3_s: 262144 with images' ((Pick $real 'swift-iq3_s') | ForEach-Object { @($_.modelId, $_.context, $_.vision) }) @('swift-1.5-iq3_s', 262144, $true)
 Check 'ninfer inkling2-mini-q8: 524288 on both GPUs' ((Pick $real 'inkling2-mini-q8') | ForEach-Object { @($_.context, $_.gpus) }) @(524288, 'both')
 Check 'ninfer inkling2-mini-swift: 262144 with images, GPU 1' ((Pick $real 'inkling2-mini-swift') | ForEach-Object { @($_.modelId, $_.context, $_.vision, $_.gpus) }) @('inkling-2-mini-swift', 262144, $true, 'gpu1')
+Check 'ninfer qwen38-27b: 262144, text, GPU 1' ((Pick $real 'qwen38-27b') | ForEach-Object { @($_.modelId, $_.context, $_.vision, $_.gpus) }) @('qwen3.8-27b', 262144, $false, 'gpu1')
+# The command lines measured in README § Qwen3.8-27B on ninfer-all and § Inkling 2 Mini.
+function NinferCommand([string]$Name) { & (Join-Path $Root 'start-ninfer.ps1') -Model $Name -WhatIf }
+$allServer = 'F:\AI\ninfer-3090\' + (Get-ScriptVariable (Join-Path $Root 'start-ninfer.ps1') 'InklingBuild') + '\ninfer-serve.exe'
+$qwenCommand = NinferCommand 'qwen38-27b'
+Check 'qwen38-27b starts ninfer-all with its DFlash2 config, 262144 and 7 drafts, text only' @(
+    $qwenCommand.Contains("`"$allServer`" `"F:\AI\ninfer-3090\models\qwen3_8_27b.ninfer`" --model-id qwen3.8-27b "),
+    $qwenCommand.Contains(' --max-context 262144 '),
+    $qwenCommand.Contains(' --config configs\qwen3.8-27b-dflash2.ini --kv-capacity 262144 --draft-tokens 7'),
+    $qwenCommand.Contains('--structured-output'), $qwenCommand.Contains('--vision'), $qwenCommand.Contains('--host-cache-mib')) @(
+    $true, $true, $true, $true, $false, $false)
+$swiftCommand = NinferCommand 'inkling2-mini-swift'
+Check 'inkling2-mini-swift keeps images, effort max and the 20 GiB host cache' @(
+    $swiftCommand.Contains(' --max-context 262144 --vision --structured-output '),
+    $swiftCommand.Contains(' --default-reasoning-effort max '), $swiftCommand.Contains(' --host-cache-mib 20480 ')) @($true, $true, $true)
+Check 'inkling2-mini-q8 keeps its split and effort high' @(
+    $(NinferCommand 'inkling2-mini-q8') | ForEach-Object { $_.Contains('--devices 1,0 --tensor-parallel --tensor-split 1,3'); $_.Contains(' --default-reasoning-effort high ') }) @($true, $true)
 $ninferFiles = [regex]::Matches((Get-Content (Join-Path $Root 'start-ninfer.ps1') -Raw), "'(models\\[^']+\.ninfer)'") | ForEach-Object { $_.Groups[1].Value }
 Check 'every .ninfer file start-ninfer.ps1 names is on disk' @($ninferFiles | Where-Object { -not (Test-Path (Join-Path 'F:\AI\ninfer-3090' $_)) }) @()
 Check 'every real entry has a model-catalog.json row' (@($real.missing)) @()
