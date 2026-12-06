@@ -98,6 +98,7 @@ function Put([string]$Rel, [int]$Bytes) {
     [IO.File]::WriteAllBytes($path, [byte[]]::new($Bytes))
     $path
 }
+function Fwd([string]$Path) { $Path -replace '\\', '/' }
 try {
     $shard1 = Put 'm\x-00001-of-00002.gguf' 1000
     $shard2 = Put 'm\x-00002-of-00002.gguf' 2000
@@ -163,6 +164,74 @@ ctx-size = 8192
     Check 'ninfer: the artifact and its cache file; two profiles on one file free only the cache' (@(Sizes 'inkling2-mini') +
         @(Sizes 'inkling2-mini-2gpu')) @("$disk\n\models\ink", 670, 70, "$disk\n\models\ink", 600, 0)
     Check 'ninfer: Qwen3.8-27B is run.bat''s file under models' (Sizes 'qwen38-27b') @("$disk\n\models", 800, 800)
+
+    Write-Host 'Files no model uses'
+    $MiB2 = 2MB
+    # models\llm: a used repo folder that also holds a stale file and a readme, its hub folder (one file id with the
+    # used model), an unused repo folder, an unused hub folder with a snapshot link, and what is not a repo folder.
+    $usedBlob = Put 'llm\hub\models--pub--used\blobs\h' 100
+    $usedModel = Join-Path $disk 'llm\pub\used\u.gguf'
+    New-Item -ItemType Directory -Force (Split-Path $usedModel) | Out-Null
+    New-Item -ItemType HardLink -Path $usedModel -Target $usedBlob | Out-Null
+    Put 'llm\pub\used\stale.gguf' $MiB2 | Out-Null
+    Put 'llm\pub\used\README.md' 30 | Out-Null
+    Put 'llm\pub\old\o.gguf' 1000 | Out-Null
+    Put 'llm\hub\models--pub--gone\blobs\g' 50 | Out-Null
+    $goneSnap = Join-Path $disk 'llm\hub\models--pub--gone\snapshots\r\g.gguf'
+    New-Item -ItemType Directory -Force (Split-Path $goneSnap) | Out-Null
+    [IO.File]::CreateSymbolicLink($goneSnap, '..\..\blobs\g') | Out-Null
+    Put 'llm\xet\cas\chunk' $MiB2 | Out-Null
+    Put 'llm\notes.md' 10 | Out-Null
+    # Strata-data: a used mtp folder, an unused one, an unused model folder, an unused mmproj with its 0-byte marker.
+    Put 'sd\mtp\rt\r.bin' 0 | Out-Null
+    Put 'sd\mtp\tensors\t.bin' 10 | Out-Null
+    Put 'sd\models\unused-m\x.gguf' 30 | Out-Null
+    Put 'sd\models\mm.gguf' $MiB2 | Out-Null
+    Put 'sd\models\mm.gguf.done' 0 | Out-Null
+    # ninfer: the two builds in use, an old build, a download folder, an unused artifact folder and file, an orphan cache.
+    Put 'n\ninfer-v018\run.bat' 5 | Out-Null
+    Put 'n\ninfer-ink\ninfer-serve.exe' 5 | Out-Null
+    Put 'n\ninfer-older\ninfer-serve.exe' 5 | Out-Null
+    Put 'n\_download\z.zip' 6 | Out-Null
+    Put 'n\models\old-art\a.ninfer' 9 | Out-Null
+    Put 'n\models\stale.ninfer' $MiB2 | Out-Null
+    Put 'n\cache\gone.pfx' $MiB2 | Out-Null
+
+    Add-Content $presets "[usedllm]`nmodel = $(Fwd $usedModel)`nctx-size = 8192"
+    $cfg.args += @('--mtp', "$disk\sd\mtp\rt")
+    Set-Content (Join-Path $strataDir 'strata-q.json') ($cfg | ConvertTo-Json)
+    Set-Content $ninferScript @"
+`$NinferDir = '$disk\n'
+`$Build     = 'ninfer-v018'
+`$InklingBuild = 'ninfer-ink'
+"@
+    $un = Build @{ Presets = $presets; NinferScript = $ninferScript; NinferProfiles = $ninferProfiles
+        Metadata = (Join-Path $Fixtures 'model-catalog.json'); StrataDir = $strataDir; ModelsDir = "$disk\llm"; StrataDataDir = "$disk\sd" }
+    $llmNote = 'LM Studio or another app may use it.'
+    $sdNote = 'In no Strata config; Strata setup may download it again.'
+    $buildNote = 'Old ninfer build or download.'
+    $artNote = 'No ninfer profile uses it.'
+    $cacheNote = 'Context cache of a removed profile.'
+    # One "path|bytes|folder|note" string per row, in path order.
+    $expected = @(
+        "$disk\llm\hub\models--pub--gone|50|True|$llmNote"
+        "$disk\llm\pub\old|1000|True|$llmNote"
+        "$disk\llm\pub\used\stale.gguf|$MiB2|False|$llmNote"
+        "$disk\n\_download|6|True|$buildNote"
+        "$disk\n\cache\gone.pfx|$MiB2|False|$cacheNote"
+        "$disk\n\models\old-art|9|True|$artNote"
+        "$disk\n\models\stale.ninfer|$MiB2|False|$artNote"
+        "$disk\n\ninfer-older|5|True|$buildNote"
+        "$disk\sd\models\mm.gguf|$MiB2|False|$sdNote"
+        "$disk\sd\models\unused-m|30|True|$sdNote"
+        "$disk\sd\mtp\tensors|10|True|$sdNote"
+    ) | Sort-Object
+    Check 'unused: whole folders and the big unused files of used folders, each with bytes and a note; nothing in use, no build in use, no xet, no loose file, no file under 1 MiB' (
+        @($un.unused | ForEach-Object { "$($_.path)|$($_.bytes)|$($_.folder)|$($_.note)" } | Sort-Object)) @($expected)
+    Check 'unused: a used model''s caches are not unused but listed under caches, with their profile' (
+        @($un.caches | ForEach-Object { , @($_.profile, $_.path, $_.bytes) })) @(, @('inkling2-mini', "$disk\n\cache\inkling2-mini.pfx", 70))
+    Check 'unused: the sizes of entries are unchanged by the scan' (@(Sizes 'inkling2-mini') + @(Sizes 'q')) @(
+        "$disk\n\models\ink", 670, 70, "$disk\s", 570, 570)
 }
 finally { Remove-Item $disk -Recurse -Force }
 

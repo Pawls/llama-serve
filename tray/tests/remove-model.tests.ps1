@@ -302,14 +302,17 @@ ctx-size = 8192
     $opencode = Join-Path $disk 'opencode\opencode.jsonc'
     $fixtureArgs = @('-Presets', $presets, '-StrataDir', $strataDir, '-NinferScript', $ninferScript,
         '-NinferProfiles', $profiles, '-Metadata', $metadata, '-PiModels', $pi, '-VsCodeModels', $vscode,
-        '-OpencodeConfig', $opencode)
+        '-OpencodeConfig', $opencode, '-ModelsDir', (Join-Path $disk 'llm'), '-StrataDataDir', (Join-Path $disk 'sd'))
     New-Item -ItemType Directory -Force (Split-Path $opencode) | Out-Null
     & pwsh -NoProfile -File (Join-Path $Root 'sync-opencode.ps1') -Config $opencode -StrataDir $strataDir -Presets $presets `
         -NinferProfiles $profiles 3>$null | Out-Null
     function RouterIds { @((Get-Content $opencode -Raw | ConvertFrom-Json).providers.'llama-router'.models.PSObject.Properties.Name) }
 
     function Invoke-Remove([string]$Engine, [string]$Id, [switch]$Preview) {
-        $argList = @('-Engine', $Engine, '-Id', $Id) + $fixtureArgs + @(if ($Preview) { '-WhatIf' })
+        Invoke-Script (@('-Engine', $Engine, '-Id', $Id) + @(if ($Preview) { '-WhatIf' }))
+    }
+    function Invoke-Script([string[]]$Mode) {
+        $argList = $Mode + $fixtureArgs
         $out = & pwsh -NoProfile -File $Script @argList 2>$null
         $code = $LASTEXITCODE
         $json = try { ($out -join "`n") | ConvertFrom-Json } catch { $null }
@@ -404,6 +407,55 @@ ctx-size = 8192
     Check 'router last: the last row goes with the comma before it' (Text $metadata) ($mHead + $mKeepA + "`n" + $mTail)
     Check 'router last: Pi loses its own comment and the comma before it' (Text $pi) (Crlf ($piHead + $piKeepA + "`n" + $piStrata +
         $piQShared + "`n" + $piNinfer + $piTail))
+
+    Write-Host 'Files no model uses'
+    # A repo folder whose only file is a hardlink of a hub blob with a snapshot link; nothing uses either.
+    $orphanBlob = Put 'llm\hub\models--pub--orph\blobs\sha2' 3000
+    $orphanFile = Join-Path $disk 'llm\pub\orphan\o.gguf'
+    New-Item -ItemType Directory -Force (Split-Path $orphanFile) | Out-Null
+    New-Item -ItemType HardLink -Path $orphanFile -Target $orphanBlob | Out-Null
+    $orphanSnap = Join-Path $disk 'llm\hub\models--pub--orph\snapshots\r\o.gguf'
+    New-Item -ItemType Directory -Force (Split-Path $orphanSnap) | Out-Null
+    [IO.File]::CreateSymbolicLink($orphanSnap, '..\..\blobs\sha2') | Out-Null
+    $mmx = Put 'sd\models\mmx.gguf' 2MB
+    $mmxDone = Put 'sd\models\mmx.gguf.done' 0
+    $before = Snapshot
+    $u = Invoke-Script @('-UnusedPath', (Join-Path $disk 'llm\pub\orphan'), '-WhatIf')
+    Check 'unused preview: exit 0, dryRun, the file through every link and the snapshot link, sized once' @($u.Code, $u.Json.dryRun,
+        @($u.Json.delete).Count, @(@($u.Json.delete)[0].links | Sort-Object), $u.Json.bytesFreed) @(0, $true, 1,
+        @($orphanBlob, $orphanFile, $orphanSnap | Sort-Object), 3000)
+    Check 'unused preview: the scan''s note, no edits, nothing changed' @(@($u.Json.notes), @($u.Json.edits).Count,
+        (((Snapshot) -join '|') -eq ($before -join '|'))) @(@('LM Studio or another app may use it.'), 0, $true)
+    $u = Invoke-Script @('-UnusedPath', (Join-Path $disk 'llm\pub\orphan'))
+    Check 'unused: deletes every link, then the repo folder and the emptied hub folder' @($u.Code, (Deleted $u),
+        (Exists (Split-Path $orphanFile)), (Exists (Join-Path $disk 'llm\hub\models--pub--orph'))) @(0,
+        @($orphanBlob, $orphanFile, $orphanSnap | Sort-Object), $false, $false)
+    $u = Invoke-Script @('-UnusedPath', $mmx)
+    Check 'unused: a file goes with its .done marker' @($u.Code, (Deleted $u), (Exists $mmx), (Exists $mmxDone)) @(
+        0, @($mmx, $mmxDone | Sort-Object), $false, $false)
+    $before = Snapshot
+    foreach ($path in (Join-Path $disk 'llm\pub\shared'), $mm, (Join-Path $disk 'llm'), (Join-Path $disk 'opencode'), 'C:\Windows') {
+        $u = Invoke-Script @('-UnusedPath', $path)
+        Check "unused: refused, nothing changed: $path" @($u.Code, $u.Json.error.type, (((Snapshot) -join '|') -eq ($before -join '|'))) @(
+            1, 'not_unused', $true)
+    }
+
+    Write-Host 'Context caches'
+    $cache = Put 'n\cache\ink-2gpu.pfx' 90
+    $notCache = Put 'n\cache\notes.txt' 5
+    $outside = Put 'n\models\x.pfx' 7
+    $before = Snapshot
+    $c = Invoke-Script @('-CachePath', $cache, '-WhatIf')
+    Check 'cache preview: exit 0, the file and its size, nothing changed' @($c.Code, $c.Json.dryRun, @($c.Json.delete).path,
+        $c.Json.bytesFreed, (((Snapshot) -join '|') -eq ($before -join '|'))) @(0, $true, $cache, 90, $true)
+    foreach ($path in $notCache, $outside, (Join-Path $disk 'n\cache\none.pfx'), (Join-Path $disk 'n\cache\..\models\x.pfx')) {
+        $c = Invoke-Script @('-CachePath', $path)
+        Check "cache: refused, nothing changed: $path" @($c.Code, $c.Json.error.type, (((Snapshot) -join '|') -eq ($before -join '|'))) @(
+            1, 'bad_cache_path', $true)
+    }
+    $c = Invoke-Script @('-CachePath', $cache)
+    Check 'cache: cleared, its folder stays' @($c.Code, (Deleted $c), (Exists $cache), (Exists (Split-Path $cache))) @(
+        0, @($cache), $false, $true)
 }
 finally { Remove-Item $disk -Recurse -Force -ErrorAction SilentlyContinue }
 

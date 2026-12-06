@@ -84,6 +84,14 @@ sealed class FakeHost : ISwitchHost
         lock (RemoveLog) RemoveLog.Add(engine + "/" + id + (dryRun ? " dry" : ""));
         return Task.FromResult(Remove(engine, id, dryRun));
     }
+    public readonly List<string> PathLog = new List<string>();
+    public Func<string, string, bool, RemoveResult> DeletePath = (kind, path, dryRun) =>
+        new RemoveResult(200, new Dictionary<string, object> { { "bytesFreed", 1234 }, { "dryRun", dryRun } });
+    public Task<RemoveResult> DeletePathAsync(string kind, string path, bool dryRun)
+    {
+        lock (PathLog) PathLog.Add(kind + ":" + path + (dryRun ? " dry" : ""));
+        return Task.FromResult(DeletePath(kind, path, dryRun));
+    }
 
     public Task<string> EnsureAsync(SwitchTarget t)
     {
@@ -585,6 +593,49 @@ static class Tests
             var during = await rig.Http.SendAsync(LoadPost(rig, "{\"engine\":\"router\",\"id\":\"other\"}", path));
             Check("a removal while a reply runs is 409 and reaches no host", during.StatusCode == HttpStatusCode.Conflict && rig.Host.RemoveLog.Count == before);
             var previewDuring = await rig.Http.SendAsync(LoadPost(rig, "{\"engine\":\"router\",\"id\":\"other\",\"dryRun\":true}", path));
+            Check("a preview still works then", previewDuring.StatusCode == HttpStatusCode.OK);
+            await pending;
+        });
+
+        await Run("deleting an unused file or clearing a context cache for the model finder page", async rig =>
+        {
+            const string unused = "/switchboard/delete-unused";
+            const string cache = "/switchboard/clear-cache";
+            var unauthorized = LoadPost(rig, "{\"path\":\"F:\\\\AI\\\\old\"}", unused);
+            unauthorized.Headers.Remove("Authorization");
+            Check("a delete without a token is 401 and reaches no host",
+                (await rig.Http.SendAsync(unauthorized)).StatusCode == HttpStatusCode.Unauthorized && rig.Host.PathLog.Count == 0);
+            foreach (string bad in new[] { "not json", "{}", "{\"path\":\"models\\\\x\"}", "{\"path\":\"F:\\\\a\\\" -WhatIf:$false\"}",
+                "{\"path\":\"F:\\\\AI\\\\\"}", "{\"path\":\"F:\\\\a\\nb\"}", "{\"path\":\"\\\\\\\\server\\\\share\"}" })
+            {
+                Check("a delete body of " + bad + " is 400", (await rig.Http.SendAsync(LoadPost(rig, bad, unused))).StatusCode == HttpStatusCode.BadRequest);
+                Check("a cache body of " + bad + " is 400", (await rig.Http.SendAsync(LoadPost(rig, bad, cache))).StatusCode == HttpStatusCode.BadRequest);
+            }
+            Check("none of those reached the host", rig.Host.PathLog.Count == 0, string.Join(",", rig.Host.PathLog));
+
+            var preview = await rig.Http.SendAsync(LoadPost(rig, "{\"path\":\"F:\\\\AI\\\\models\\\\llm\\\\pub\\\\old repo\",\"dryRun\":true}", unused));
+            string previewText = await preview.Content.ReadAsStringAsync();
+            Check("an unused preview is 200 with the host's plan, path and dryRun passed on",
+                preview.StatusCode == HttpStatusCode.OK && previewText.Contains("\"bytesFreed\":1234") &&
+                rig.Host.PathLog.LastOrDefault() == "unused:F:\\AI\\models\\llm\\pub\\old repo dry", rig.Host.PathLog.LastOrDefault());
+            var cleared = await rig.Http.SendAsync(LoadPost(rig, "{\"path\":\"F:\\\\AI\\\\ninfer-3090\\\\cache\\\\a.pfx\"}", cache));
+            Check("a cache clear is 200 and is no dry run by default",
+                cleared.StatusCode == HttpStatusCode.OK && rig.Host.PathLog.LastOrDefault() == "cache:F:\\AI\\ninfer-3090\\cache\\a.pfx", rig.Host.PathLog.LastOrDefault());
+
+            rig.Host.DeletePath = (kind, p, dryRun) => new RemoveResult(409, new Dictionary<string, object> {
+                { "error", new Dictionary<string, object> { { "message", "ninfer is running." }, { "type", "busy" } } } });
+            var refused = await rig.Http.SendAsync(LoadPost(rig, "{\"path\":\"F:\\\\AI\\\\ninfer-3090\\\\cache\\\\a.pfx\"}", cache));
+            Check("the host's refusal is passed on as 409", refused.StatusCode == HttpStatusCode.Conflict &&
+                (await refused.Content.ReadAsStringAsync()).Contains("ninfer is running"));
+
+            rig.Host.DeletePath = (kind, p, dryRun) => new RemoveResult(200, new Dictionary<string, object> { { "dryRun", dryRun } });
+            rig.A.Handler = async ctx => { await Task.Delay(800); await JsonReply("{}")(ctx); };
+            Task<HttpResponseMessage> pending = rig.Http.SendAsync(rig.Post("model-a"));
+            await Task.Delay(250);
+            int before = rig.Host.PathLog.Count;
+            var during = await rig.Http.SendAsync(LoadPost(rig, "{\"path\":\"F:\\\\AI\\\\old\"}", unused));
+            Check("a delete while a reply runs is 409 and reaches no host", during.StatusCode == HttpStatusCode.Conflict && rig.Host.PathLog.Count == before);
+            var previewDuring = await rig.Http.SendAsync(LoadPost(rig, "{\"path\":\"F:\\\\AI\\\\old\",\"dryRun\":true}", unused));
             Check("a preview still works then", previewDuring.StatusCode == HttpStatusCode.OK);
             await pending;
         });
