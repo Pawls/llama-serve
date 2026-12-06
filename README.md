@@ -950,6 +950,18 @@ Swift at its default thinks 34% less than the base at its default and finishes t
 
 Swift passes `test-tool-calls.ps1` 3/3, reads images, and found a code hidden in a 256,761-token prompt (152.8 s, GPU 1 peak 22,932 MiB, no spill). Logs: `logs\bench-thinking-20261203-{0202,0221,0243,0252}.txt`, `logs\bench-depth-20261203-{0200,0241}.txt`.
 
+**Answer quality against Swift 1.5 (measured 2026-12-06).** Three rounds of the same 50-task set at `xhigh` (the effort of Swift 1.5's bar), ninfer-all `2026-12-06.2`, the `inkling2-mini-swift` profile (GPU 1, 256K), a fresh start and one short warm-up reply before each round. Driver 621.47, GPU 1 undervolted to 1650 MHz. Swift 1.5's row is [its 2026-11-13 run](#swift-15-iq3_s-against-unsloth-31-ud-iq3_xxs-measured-2026-11-13) on Strata, both GPUs:
+
+| | Solved, math / code | Wall s per task, median | Wall s per 50-task round, median (range) | Thinking tokens, median / mean |
+|---|---|---|---|---|
+| Swift Inkling 2 Mini, `xhigh` | 89/90, 58/60 | 4.5 | 686 (587-816) | 502 / 1,909 |
+| Swift 1.5 IQ3_S, `xhigh` | 90/90, 60/60 | 6.5 | 948 (815-1,062) | 347 / - |
+
+- **The set barely separates them.** Swift Inkling missed 3 of 150: HumanEval/32 twice (`NameError: name 'poly' is not defined`: the answer drops the `poly` helper the prompt defines; the base model and Swift Inkling also missed this task on 2026-12-03) and one math task (`intermediate_algebra/2022`) that used all 32,768 tokens thinking in round 2 (it solved it in the other two rounds, with 19,305 and 10,144 thinking tokens). Swift 1.5 solved all 150. Three misses in 150 is too few to rank them on quality; the publishers' scores on harder tests are in the model finder.
+- **Swift Inkling finishes a round 28% sooner** (686 against 948 s) and a median task 31% sooner, though it thinks a median 45% more tokens per task: on one card it decodes faster than Swift 1.5 does on two.
+- The effort reaches the model: on two math tasks the median thinking was 182 tokens at `low` and 292 at `xhigh`. `xhigh` thinks about as much as `max` did on 2026-12-03 (mean 1,909 against 1,882).
+- Logs: `logs\bench-thinking-20261206-{0319,0329,0344}.txt` (effort check: `-0318.txt`).
+
 **The artifact** was converted here on the CPU in 21 s: `F:\AI\ninfer-3090\models\swift-inkling2-iq4xs\`, 16,578,757,632 bytes. Swift's config, tokenizer, chat template and drafter weights are byte-identical to the base model's, so the base model's drafters and vision tower go in. From a clone of ninfer-all at `1df7897c45a6`, in a venv with CPU torch and `gguf`:
 
 ```powershell

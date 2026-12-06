@@ -27,7 +27,7 @@
 
 - [~~A1 — `qwen3.8-27b-single` at 262K on GPU 1~~ — CANCELLED 2026-12-05](#a1)
 - [A2 — Swift Inkling 2 Mini and Inkling Q8 with the `rk8v4` cache: more context in the same memory](#a2)
-- [A3 — Swift Inkling 2 Mini's answer quality on the 50-task set](#a3)
+- [~~A3 — Swift Inkling 2 Mini's answer quality on the 50-task set~~ — SHIPPED 2026-12-06](#a3)
 - [A4 — Qwen3.8-27B on ninfer-all](#a4)
 - [~~A5 — Swift Inkling 2 Mini beside the base model~~ — SHIPPED 2026-12-03](#a5)
 
@@ -120,34 +120,9 @@ the four client configs, GPU 1 and GPU 0 · **After:** A1 (for `bench-needle.py`
 
 **Strike when:** Paul's call is recorded and, if adopted, live.
 
-### A3 — Swift Inkling 2 Mini's answer quality on the 50-task set · Sonnet 5.5 / medium {#a3}
+### ~~A3 — Swift Inkling 2 Mini's answer quality on the 50-task set~~ · Sonnet 5.5 / medium — SHIPPED 2026-12-06 {#a3}
 
-**Status:** not started. **Note (from A5):** the effort check passes on ninfer-all 2026-12-03.1, and one round at `high`
-and `max` ran on 2026-12-03 for the base and Swift Inkling ([README.md](../README.md#swift-inkling-2-mini-measured-2026-12-03));
-the base solved 49 and 50 of 50, so the set will saturate. **Note (2026-12-05):** the base model is deleted, so
-what remains is three rounds of Swift Inkling at `xhigh` (the effort Swift 1.5's bar used). Swift 1.5 IQ3_S set the bar on
-2026-11-13: 90/90 math and 60/60 code over three rounds at xhigh, 948 s per 50-task round, median 347 thinking
-tokens ([README.md](../README.md#swift-15-iq3_s-against-unsloth-31-ud-iq3_xxs-measured-2026-11-13)).
-
-**Touches:** `bench-thinking.ps1` (only if the effort check below fails), README.md, GPU 1 · **After:** none (A2
-changes only context; run A3 on the profile `start-ninfer.ps1` serves at the time and name it) ·
-**Seam:** `bench-thinking.ps1` against :8412
-
-- [ ] Effort reaches the model: `bench-thinking.ps1 -Model inkling-2-mini-swift -BaseUrl http://127.0.0.1:8412 -Arms
-      off -Set math -Limit 2` once at `-Effort low` and once at `xhigh`. Pass: `reasoning_content` is non-empty
-      and the xhigh median thinking tokens are higher. The script sends effort only as
-      `chat_template_kwargs.reasoning_effort` (line 104); if this fails, also send a top-level
-      `reasoning_effort = $Effort` in the same body (ninfer-all reads that one), commit, and rerun the check.
-- [ ] Three rounds of `bench-thinking.ps1 -Model inkling-2-mini-swift -BaseUrl http://127.0.0.1:8412 -Arms off
-      -Effort xhigh` (20 HumanEval, 30 MATH, 32,768-token cap), the server restarted before each round, then one
-      short warm-up reply.
-- [ ] README.md gets a row in Swift's table shape: solved math / code, wall s per task and per round, thinking
-      tokens, with the GPU, profile, undervolt and date.
-- [ ] Saturation: if Inkling also solves all 90 math and 60 code over the three rounds, README.md says the set cannot separate the two
-      and that only time and thinking tokens compare. Proposing a harder set is a new plan, not this slice.
-- [ ] PR opened (only if `bench-thinking.ps1` changed; otherwise commit README.md to `main`).
-
-**Strike when:** the row is in README.md.
+Row in README.md (2026-12-06). Body: [context-and-quality-benches_SHIPPED.md](./context-and-quality-benches_SHIPPED.md#a3).
 
 ### A4 — Qwen3.8-27B on ninfer-all · Opus 5.5 / medium {#a4}
 
