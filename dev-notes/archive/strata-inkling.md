@@ -121,7 +121,7 @@ Findings (2026-11-24, engine 0.1.66, both cards undervolted as in AGENTS.md):
 - [x] Long context: a code hidden in a ~500k-token prompt (beyond ninfer's one-card 256K) is found; record read
       time, free RAM during it and whether the host KV pinned (start log).
 - [x] One thinking sample at `high` on the same short coding prompt on both engines: tokens, time, answer correct.
-      (The 50-task quality run is A3 of [context-and-quality-benches.md](../../plans/context-and-quality-benches.md).)
+      (The 50-task quality run is A3 of [context-and-quality-benches.md](./context-and-quality-benches.md).)
 - [ ] README states the result and a recommendation for Paul; he picks keep or drop.
 
 Findings (2026-11-24; numbers, method and logs in README.md § Inkling 2 Mini on Strata):

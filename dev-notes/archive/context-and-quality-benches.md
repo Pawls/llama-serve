@@ -2,12 +2,12 @@
 
 > **Why:** on 2026-11-23 Inkling 2 Mini went from 128K to 256K on one card and 768K on two, because ninfer-all
 > 2026-11-23.9 halved its KV cache (MXFP8) and the two-GPU split moved experts off the cache card
-> ([README.md](../README.md#ninfer-all-2026-11-239-mxfp8-kv-cache-measured-2026-11-23)). This plan checks where
+> ([README.md](../../README.md#ninfer-all-2026-11-239-mxfp8-kv-cache-measured-2026-11-23)). This plan checks where
 > the same idea gains context elsewhere, and answers a question nothing here has measured yet: is Inkling 2 Mini as
 > good as the models it would replace? Each slice is one bench session that ends in a keep-or-drop call.
 >
 > **Done means:** every slice has its numbers in README.md (dated, with the hardware and the undervolt stated, per
-> [AGENTS.md](../AGENTS.md#working-in-this-repo)), each adopted change is live in its launch file and in every
+> [AGENTS.md](../../AGENTS.md#working-in-this-repo)), each adopted change is live in its launch file and in every
 > client's context setting, and each dropped one says why.
 >
 > **Review focus:** a context that loads but spills under WDDM (A1, A2: peak `nvidia-smi` box) · client configs
@@ -17,16 +17,16 @@
 >
 > **Flow:** lean
 >
-> **Next:** A2, Swift Inkling 2 Mini and Inkling Q8 with the `rk8v4` cache
+> **Status:** all slices shipped or cancelled; archived 2026-12-06.
 >
 > **Inkling narrowed (2026-12-05, Paul):** only `inkling2-mini-swift` (GPU 1, 256K) and `inkling2-mini-q8` (both
 > GPUs, 512K) remain; the base model's UD-IQ4_XS profiles `inkling2-mini` and `inkling2-mini-2gpu` and their files
-> are deleted ([the Qwen4 plan](../dev-notes/archive/qwen4-35b-a3b_SHIPPED.md#q1)). A2 and A3 run on those two.
+> are deleted ([the Qwen4 plan](./qwen4-35b-a3b_SHIPPED.md#q1)). A2 and A3 run on those two.
 >
 > **Branch:** per slice, `bench/<slice id>-<topic>` off `main` (e.g. `bench/a1-qwen-single-262k`), one PR each
 
 - [~~A1 — `qwen3.8-27b-single` at 262K on GPU 1~~ — CANCELLED 2026-12-05](#a1)
-- [A2 — Swift Inkling 2 Mini and Inkling Q8 with the `rk8v4` cache: more context in the same memory](#a2)
+- [~~A2 — Swift Inkling 2 Mini and Inkling Q8 with the `rk8v4` cache~~ — SHIPPED 2026-12-06](#a2)
 - [~~A3 — Swift Inkling 2 Mini's answer quality on the 50-task set~~ — SHIPPED 2026-12-06](#a3)
 - [~~A4 — Qwen3.8-27B on ninfer-all~~ — SHIPPED 2026-12-06](#a4)
 - [~~A5 — Swift Inkling 2 Mini beside the base model~~ — SHIPPED 2026-12-03](#a5)
@@ -41,7 +41,7 @@
   `~\.pi\agent\models.json` (`contextWindow`; the file holds an API key, never print it), VS Code's
   `%APPDATA%\Code\User\chatLanguageModels.json` (`maxInputTokens` = context − 32,768, as the other entries do),
   and Hermes's `%LOCALAPPDATA%\hermes\config.yaml` (`context_length`). The tray's labels in
-  [tray/LlamaTray.cs](../tray/LlamaTray.cs) name the ninfer contexts; after editing, run `install-tray.ps1`
+  [tray/LlamaTray.cs](../../tray/LlamaTray.cs) name the ninfer contexts; after editing, run `install-tray.ps1`
   (it restarts Paul's tray, so say so).
 - **`bench-depth.ps1` takes arrays only through `pwsh -c "& ./bench-depth.ps1 ... -Depth 2000,51000"`**:
   through `pwsh -File` an array collapses into one number.
@@ -86,47 +86,9 @@ sys.exit(0 if found else 1)
 The preset was removed on 2026-12-05 (Paul: a text-only lane goes when a lane with images does its job), so there
 is nothing to extend. Its bench plan was never started.
 
-### A2 — Swift Inkling 2 Mini and Inkling Q8 with the `rk8v4` cache: more context in the same memory · Sonnet 5.5 / medium {#a2}
+### ~~A2 — Swift Inkling 2 Mini and Inkling Q8 with the `rk8v4` cache~~ · Sonnet 5.5 / medium — SHIPPED 2026-12-06 {#a2}
 
-**Status:** measured 2026-12-06 on ninfer-all `2026-12-06.2`, **adopted for both profiles** (README.md § The `rk8v4`
-cache on ninfer-all): Swift 360,448 on one card (566 MiB free), Q8 688,128 on two (1.10 GiB free); both needles
-found, tool calls 3/3, speed level with MXFP8. ninfer-all's own table
-([docs/inkling2.md § KV cache](https://github.com/iamwavecut/ninfer-all/blob/master/docs/inkling2.md)) measures
-`rk8v4` at 12.75 KiB a token and mean NLL +0.013% over 67,977 WikiText tokens, against MXFP8's 16.5 KiB and
-+0.024%: smaller and no worse there. MXFP8 stays the default because the release was trained with it, and WikiText
-NLL says nothing about retrieval at depth, so the needle and the tool calls decide.
-
-- **Note (from the 2026-11-23 session):** 1M on two GPUs with `rk8v4` and split 1,7 started with 282 MiB free,
-  too tight. The current profiles start with 536 MiB free (one card, 256K) and 1.02 GiB free (two cards, 768K).
-  Arithmetic, not measured: the memory 256K takes at MXFP8 holds ~330K at `rk8v4`, and 768K's holds ~990K.
-- **Note (2026-12-05):** the two-card profile left is Q8 (`inkling2-mini-q8`, split 1,3, 512K at MXFP8); its
-  memory holds ~660K at `rk8v4` (arithmetic, not measured). The one-card profile is Swift (same file layout and
-  context as the deleted base profile, so the one-card sizes below stand).
-
-**Touches:** [ninfer-profiles.json](../ninfer-profiles.json) (context, labels), README.md,
-the four client configs, GPU 1 and GPU 0 · **After:** A1 (for `bench-needle.py`) · **Seam:** ninfer-serve's
-`/v1/chat/completions` on :8412
-
-- [x] One card: start by hand with `--kv-dtype rk8v4` at `--max-context` 344064, then 327680 if that fails
-      (same flags as `start-ninfer.ps1`'s `inkling2-mini-swift` profile otherwise). Take the largest that starts
-      with at least 500 MiB free in the start log.
-- [x] Two cards, the Q8 profile's flags (`--devices 1,0 --tensor-parallel --tensor-split 1,3`): 655360, then
-      622592. Take the largest that starts with at least 1.0 GiB free.
-- [x] For each passing size: `bench-needle.py` at the largest entry count under its context minus 4,000 tokens.
-      Pass: found, and GPU 1 peaks at or under 23,500 MiB.
-- [x] Quality on each passing size: `test-tool-calls.ps1 -BaseUrl http://127.0.0.1:8412 -Model <id>` 3/3, and
-      `bench-depth.ps1 -BaseUrl http://127.0.0.1:8412 -Model <id> -Depth 2000,51000` within 5% of the README's
-      MXFP8 rows (a slower cache format costs context its speed).
-- [x] Decision for Paul, as a hitl `choose` task with the numbers: adopt `rk8v4` for one profile, both, or
-      neither. The cost is a cache format the model was not trained with. (**Both**, 2026-12-06.)
-- [x] Adopted: `start-ninfer.ps1` passes `--kv-dtype rk8v4` for those profiles with the new contexts; tray labels
-      and the four client configs updated; each profile restarted through `start-ninfer.ps1` and its tool calls
-      rechecked. Dropped: README.md records the numbers and the reason. (2026-12-06 through `start-ninfer.ps1`:
-      Swift 360,448 rk8v4 `free 566.0 MiB`, Q8 688,128 `free 1.10 GiB`, tool calls 3/3 each; the MXFP8 `.pfx`
-      caches did not restore, as expected.)
-- [ ] PR opened and its review answered.
-
-**Strike when:** Paul's call is recorded and, if adopted, live.
+Both profiles on `rk8v4` (PR #48). Body: [context-and-quality-benches_SHIPPED.md](./context-and-quality-benches_SHIPPED.md#a2).
 
 ### ~~A3 — Swift Inkling 2 Mini's answer quality on the 50-task set~~ · Sonnet 5.5 / medium — SHIPPED 2026-12-06 {#a3}
 

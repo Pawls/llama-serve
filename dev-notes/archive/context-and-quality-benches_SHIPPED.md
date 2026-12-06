@@ -53,7 +53,7 @@ which thinks less, and approved the 14 GB download, the ninfer-all 2026-12-03.1 
 **Ruling (2026-12-05):** the base model's tool-call check on 2026-12-03.1 is moot: that profile was deleted that day.
 
 **Touches:** `start-ninfer.ps1`, `model-sources.ps1`, `sync-opencode.ps1`, `model-catalog.json`,
-[tray/LlamaTray.cs](../tray/LlamaTray.cs), README.md, AGENTS.md, the client configs, GPU 1 · **After:** none ·
+[tray/LlamaTray.cs](../../tray/LlamaTray.cs), README.md, AGENTS.md, the client configs, GPU 1 · **After:** none ·
 **Seam:** `Get-NinferProfiles` for the parser; ninfer-serve's `/v1/chat/completions` on :8412 for the model
 
 - [x] `Swift-Inkling-2-Mini-IQ4_XS.gguf` converted on the CPU with the base model's drafters and vision tower.
@@ -73,11 +73,11 @@ which thinks less, and approved the 14 GB download, the ninfer-all 2026-12-03.1 
 **Status:** shipped 2026-12-06 (README.md only, committed to `main`). 89/90 math and 58/60 code over three rounds at `xhigh` on ninfer-all 2026-12-06.2, 686 s per round against Swift 1.5's 948 s; the set saturates (README.md § Swift Inkling 2 Mini, "Answer quality against Swift 1.5").
 
 **Status:** not started. **Note (from A5):** the effort check passes on ninfer-all 2026-12-03.1, and one round at `high`
-and `max` ran on 2026-12-03 for the base and Swift Inkling ([README.md](../README.md#swift-inkling-2-mini-measured-2026-12-03));
+and `max` ran on 2026-12-03 for the base and Swift Inkling ([README.md](../../README.md#swift-inkling-2-mini-measured-2026-12-03));
 the base solved 49 and 50 of 50, so the set will saturate. **Note (2026-12-05):** the base model is deleted, so
 what remains is three rounds of Swift Inkling at `xhigh` (the effort Swift 1.5's bar used). Swift 1.5 IQ3_S set the bar on
 2026-11-13: 90/90 math and 60/60 code over three rounds at xhigh, 948 s per 50-task round, median 347 thinking
-tokens ([README.md](../README.md#swift-15-iq3_s-against-unsloth-31-ud-iq3_xxs-measured-2026-11-13)).
+tokens ([README.md](../../README.md#swift-15-iq3_s-against-unsloth-31-ud-iq3_xxs-measured-2026-11-13)).
 
 **Touches:** `bench-thinking.ps1` (only if the effort check below fails), README.md, GPU 1 · **After:** none (A2
 changes only context; run A3 on the profile `start-ninfer.ps1` serves at the time and name it) ·
@@ -98,3 +98,45 @@ changes only context; run A3 on the profile `start-ninfer.ps1` serves at the tim
 - [x] PR opened (only if `bench-thinking.ps1` changed; otherwise commit README.md to `main`).
 
 **Strike when:** the row is in README.md.
+
+### A2 — Swift Inkling 2 Mini and Inkling Q8 with the `rk8v4` cache: more context in the same memory · Sonnet 5.5 / medium — SHIPPED 2026-12-06 {#a2}
+
+**Status:** shipped 2026-12-06 (PR #48); measured 2026-12-06 on ninfer-all `2026-12-06.2`, **adopted for both profiles** (README.md § The `rk8v4`
+cache on ninfer-all): Swift 360,448 on one card (566 MiB free), Q8 688,128 on two (1.10 GiB free); both needles
+found, tool calls 3/3, speed level with MXFP8. ninfer-all's own table
+([docs/inkling2.md § KV cache](https://github.com/iamwavecut/ninfer-all/blob/master/docs/inkling2.md)) measures
+`rk8v4` at 12.75 KiB a token and mean NLL +0.013% over 67,977 WikiText tokens, against MXFP8's 16.5 KiB and
++0.024%: smaller and no worse there. MXFP8 stays the default because the release was trained with it, and WikiText
+NLL says nothing about retrieval at depth, so the needle and the tool calls decide.
+
+- **Note (from the 2026-11-23 session):** 1M on two GPUs with `rk8v4` and split 1,7 started with 282 MiB free,
+  too tight. The current profiles start with 536 MiB free (one card, 256K) and 1.02 GiB free (two cards, 768K).
+  Arithmetic, not measured: the memory 256K takes at MXFP8 holds ~330K at `rk8v4`, and 768K's holds ~990K.
+- **Note (2026-12-05):** the two-card profile left is Q8 (`inkling2-mini-q8`, split 1,3, 512K at MXFP8); its
+  memory holds ~660K at `rk8v4` (arithmetic, not measured). The one-card profile is Swift (same file layout and
+  context as the deleted base profile, so the one-card sizes below stand).
+
+**Touches:** [ninfer-profiles.json](../../ninfer-profiles.json) (context, labels), README.md,
+the four client configs, GPU 1 and GPU 0 · **After:** A1 (for `bench-needle.py`) · **Seam:** ninfer-serve's
+`/v1/chat/completions` on :8412
+
+- [x] One card: start by hand with `--kv-dtype rk8v4` at `--max-context` 344064, then 327680 if that fails
+      (same flags as `start-ninfer.ps1`'s `inkling2-mini-swift` profile otherwise). Take the largest that starts
+      with at least 500 MiB free in the start log.
+- [x] Two cards, the Q8 profile's flags (`--devices 1,0 --tensor-parallel --tensor-split 1,3`): 655360, then
+      622592. Take the largest that starts with at least 1.0 GiB free.
+- [x] For each passing size: `bench-needle.py` at the largest entry count under its context minus 4,000 tokens.
+      Pass: found, and GPU 1 peaks at or under 23,500 MiB.
+- [x] Quality on each passing size: `test-tool-calls.ps1 -BaseUrl http://127.0.0.1:8412 -Model <id>` 3/3, and
+      `bench-depth.ps1 -BaseUrl http://127.0.0.1:8412 -Model <id> -Depth 2000,51000` within 5% of the README's
+      MXFP8 rows (a slower cache format costs context its speed).
+- [x] Decision for Paul, as a hitl `choose` task with the numbers: adopt `rk8v4` for one profile, both, or
+      neither. The cost is a cache format the model was not trained with. (**Both**, 2026-12-06.)
+- [x] Adopted: `start-ninfer.ps1` passes `--kv-dtype rk8v4` for those profiles with the new contexts; tray labels
+      and the four client configs updated; each profile restarted through `start-ninfer.ps1` and its tool calls
+      rechecked. Dropped: README.md records the numbers and the reason. (2026-12-06 through `start-ninfer.ps1`:
+      Swift 360,448 rk8v4 `free 566.0 MiB`, Q8 688,128 `free 1.10 GiB`, tool calls 3/3 each; the MXFP8 `.pfx`
+      caches did not restore, as expected.)
+- [x] PR opened and its review answered.
+
+**Struck when:** Paul's call is recorded and, if adopted, live.
