@@ -9,6 +9,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
+using System.Management;
 using System.Net.Http;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -573,6 +574,27 @@ static class ServerProcesses
     static readonly string ShapeEngineDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Strata\components\shapes\");
 
+    // The -Model size of the running Strata server: run-<size>.bat starts serve\server.py with --config
+    // ...\strata-<size>.json. Null when no server runs or WMI fails.
+    public static string StrataServerScript()
+    {
+        try
+        {
+            using (var searcher = new ManagementObjectSearcher("SELECT CommandLine FROM Win32_Process WHERE Name = 'python.exe'"))
+            {
+                foreach (ManagementBaseObject process in searcher.Get())
+                {
+                    string line = process["CommandLine"] as string;
+                    if (line == null || line.IndexOf(@"\serve\server.py", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    Match config = Regex.Match(line, @"\\strata-([^""\\]+)\.json", RegexOptions.IgnoreCase);
+                    if (config.Success) return config.Groups[1].Value;
+                }
+            }
+        }
+        catch (ManagementException) { }
+        return null;
+    }
+
     public static bool StrataEngineRunning()
     {
         return AnyRunning("strata", @"F:\AI\strata\terminal\engine\")
@@ -718,7 +740,8 @@ sealed partial class TrayApp : ApplicationContext
     StrataState strataState = StrataState.Stopped;
     bool strataLoading;                 // a load the tray sent is in flight
     bool strataLaunching;               // a menu Start is stopping ninfer before it launches Strata
-    StrataSize strataStarted;           // the size the tray last started; two sizes can share a model id
+    StrataSize strataSize;              // the size whose server runs, or null when unknown; two sizes can share a model id
+    bool strataSizeLooked;              // the running server's command line was read for its size this run
     DateTime? strataStartRequestedAt;   // set while the tray waits for a Strata it started
     bool strataUnloading;               // an unload the tray sent is in flight
     bool strataStopping;                // stop-strata.ps1 is running
@@ -1089,6 +1112,7 @@ sealed partial class TrayApp : ApplicationContext
             bool ninferAnswering = await ninferQuery;
             if (quitting) return;
             strataState = ClassifyStrata(strataLoaded);
+            TrackStrataSize();
             strataEngineLoading = !strataStopping && strataState != StrataState.Loaded && ServerProcesses.StrataEngineRunning();
             bool ninferStartPending = ninferStartRequestedAt.HasValue;   // a failed start has its own notice
             // Checked again: a menu Stop or Start can finish while the queries above wait.
@@ -1435,7 +1459,7 @@ sealed partial class TrayApp : ApplicationContext
         bool reserve = !reserveGpu0;
         if (!await SetRouterFlagAsync(TraySettings.ReserveGpu0Key, reserve, "GPU 0")) return;
         reserveGpu0 = reserve;
-        StrataSize runningSize = StrataSizes.FirstOrDefault(IsRunningSize);
+        StrataSize runningSize = RunningStrataSize();
         bool stopStrata = reserve && strataState != StrataState.Stopped && !strataStopping
             && (runningSize == null || runningSize.BothGpus);
         if (stopStrata) await StopStrataAsync(StrataStopFailure);
@@ -1520,7 +1544,26 @@ sealed partial class TrayApp : ApplicationContext
     bool IsRunningSize(StrataSize size)
     {
         return strata.Model != null && strata.Model == size.ModelId
-            && (strataStarted == null || strataStarted.ModelId != size.ModelId || strataStarted == size);
+            && (strataSize == null || strataSize.ModelId != size.ModelId || strataSize == size);
+    }
+
+    // The size that runs, also while it starts or has no model loaded; null when Strata is stopped or unknown.
+    StrataSize RunningStrataSize() { return strataSize ?? StrataSizes.FirstOrDefault(IsRunningSize); }
+
+    // The tray's own start names the size; after a tray relaunch or a start by hand the server's command line does,
+    // read once per run. Forgotten when Strata stops, so a later start by hand of another size is read afresh.
+    void TrackStrataSize()
+    {
+        if (strataState == StrataState.Stopped)
+        {
+            strataSize = null;
+            strataSizeLooked = false;
+            return;
+        }
+        if (strataSize != null || strataSizeLooked || strataState == StrataState.Starting) return;
+        strataSizeLooked = true;
+        string script = ServerProcesses.StrataServerScript();
+        strataSize = StrataSizes.FirstOrDefault(s => s.Script == script);
     }
 
     // The ~4 GB-free size takes its RAM at every load, not only at server start.
@@ -1541,7 +1584,7 @@ sealed partial class TrayApp : ApplicationContext
             if (ninferState != NinferState.Stopped) await StopNinferAsync();
             // start-strata.ps1 unloads the router's model before Strata takes the GPUs.
             strataProcess.Start("-Model " + size.Script);
-            strataStarted = size;
+            strataSize = size;
             strataStartRequestedAt = DateTime.Now;
             strataState = StrataState.Starting;
         }

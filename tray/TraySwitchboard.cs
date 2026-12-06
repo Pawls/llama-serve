@@ -170,9 +170,29 @@ sealed partial class TrayApp : ISwitchHost
         {
             string engine = null, id = null;
             if (ninferState == NinferState.Ready) { engine = "ninfer"; id = ninfer.Model; }
-            else if (strataState == StrataState.Loaded) { engine = "strata"; id = strata.Model; }
+            else if (strataState == StrataState.Loaded) return Task.FromResult(StrataTarget(RunningStrataSize()));
             else if (activeModel != null) { engine = "router"; id = activeModel.Id; }
             return Task.FromResult(switchTargets.FirstOrDefault(t => t.Engine == engine && t.UpstreamId == id));
+        });
+    }
+
+    SwitchTarget StrataTarget(StrataSize size)
+    {
+        return size == null ? null : switchTargets.FirstOrDefault(t => t.Engine == "strata" && t.EntryId == size.Script);
+    }
+
+    // A Strata id two sizes share (Qwen4's two builds) names whichever of them runs, then a GPU 1 size while GPU 0
+    // is reserved, then the first. The "strata/<id>" name of the later size stays exact, as does the Load button.
+    Task<SwitchTarget> ISwitchHost.PreferAsync(SwitchTarget named)
+    {
+        return OnUi(() =>
+        {
+            if (named.Engine != "strata" || named.ModelId != named.UpstreamId) return Task.FromResult(named);
+            List<StrataSize> sharing = StrataSizes.Where(s => s.ModelId == named.UpstreamId).ToList();
+            StrataSize running = RunningStrataSize();
+            StrataSize pick = sharing.Contains(running) ? running
+                : reserveGpu0 ? sharing.FirstOrDefault(s => !s.BothGpus) : null;
+            return Task.FromResult(StrataTarget(pick) ?? named);
         });
     }
 
@@ -197,12 +217,11 @@ sealed partial class TrayApp : ISwitchHost
         };
     }
 
-    // The size serving now, when the tray started it; null after a start by hand, where /health's model id may
-    // fit more than one size.
+    // The size serving now; null while no model is loaded or the size is unknown.
     string StrataRunningSize()
     {
-        if (strataStarted == null || strata.Model == null || strata.Model != strataStarted.ModelId) return null;
-        return strataStarted.Script;
+        if (strataSize == null || strata.Model == null || strata.Model != strataSize.ModelId) return null;
+        return strataSize.Script;
     }
 
     // Unloads what holds the GPUs without stopping the servers: ninfer stops, Strata and the router lose their model.

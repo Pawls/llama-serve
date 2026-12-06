@@ -41,6 +41,7 @@ interface ISwitchHost
     IList<SwitchTarget> Targets { get; }
     Task<string> EnsureAsync(SwitchTarget target);   // null once the target answers; otherwise why not
     Task<SwitchTarget> CurrentAsync();               // the engine that is up now, or null
+    Task<SwitchTarget> PreferAsync(SwitchTarget named);   // where a request naming this target goes: two Strata sizes can share an id
     Task<string> FreeAsync();                        // null once the GPUs are free; otherwise why not
     Task<Dictionary<string, object>> StatusAsync();
 }
@@ -227,6 +228,7 @@ sealed class Switchboard
                     "No model named '" + info.Model + "'. Known: " + string.Join(", ", host.Targets.Select(t => t.ModelId)) + ".");
                 return;
             }
+            target = await host.PreferAsync(target);
         }
         else
         {
