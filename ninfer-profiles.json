@@ -1,10 +1,10 @@
 {
-  "_about": "Every model start-ninfer.ps1 can start, keyed by its -Model value; the first is its default. Read by start-ninfer.ps1, model-sources.ps1 (catalog, opencode) and the tray (ninfer menu, front door); remove-model.ps1 deletes rows. build: all = ninfer-all's ninfer-serve ($InklingBuild), run from its folder; v018 = ninfer-3090 v0.18.0's run.bat profile of that name ($Build; file is then only for sizing; Qwen3.8-27B's rollback, 188416 tokens). file is under F:\\AI\\ninfer-3090. gpus: empty = GPU 1 alone, else the flags that spread the routed experts over both GPUs (Reserve GPU 0 blocks those). vision defaults to true; effort is --default-reasoning-effort (none when absent); args are the profile's other ninfer-serve flags. The KV cache stays whole on GPU 1 (README § Inkling 2 Mini). Inkling's --host-cache-mib: README § Inkling's context cache; Qwen's flags: README § Qwen3.8-27B on ninfer-all.",
+  "_about": "Every model start-ninfer.ps1 can start, keyed by its -Model value; the first is its default. Read by start-ninfer.ps1, model-sources.ps1 (catalog, opencode) and the tray (ninfer menu, front door); remove-model.ps1 deletes rows. build: all = ninfer-all's ninfer-serve ($InklingBuild), run from its folder; v018 = ninfer-3090 v0.18.0's run.bat profile of that name ($Build; file is then only for sizing; Qwen3.8-27B's rollback, 188416 tokens). file is under F:\\AI\\ninfer-3090. gpus: empty = GPU 1 alone, else the flags that spread the routed experts over both GPUs (Reserve GPU 0 blocks those). vision defaults to true; effort is --default-reasoning-effort (none when absent); args are the profile's other ninfer-serve flags. The KV cache stays whole on GPU 1 (README § Inkling 2 Mini). Inkling's --host-cache-mib: README § Inkling's context cache; Qwen's flags: README § Qwen3.8-27B on ninfer-all (--min-p and --presence-penalty are v0.18.0 run.bat's loop guard; effort xhigh matches the router's Qwen3.8 presets).",
   "profiles": {
     "qwen38-27b": {
       "modelId": "qwen3.8-27b", "label": "Qwen3.8-27B on GPU 1", "detail": "~4-bit, 256K, text", "build": "all",
-      "file": "models\\qwen3_8_27b.ninfer", "context": 262144, "gpus": "", "vision": false,
-      "args": "--config configs\\qwen3.8-27b-dflash2.ini --kv-capacity 262144 --draft-tokens 7"
+      "file": "models\\qwen3_8_27b.ninfer", "context": 262144, "gpus": "", "vision": false, "effort": "xhigh",
+      "args": "--config configs\\qwen3.8-27b-dflash2.ini --kv-capacity 262144 --draft-tokens 7 --min-p 0.03 --presence-penalty 0.5"
     },
     "inkling2-mini-swift": {
       "modelId": "inkling-2-mini-swift", "label": "Swift Inkling 2 Mini on GPU 1", "detail": "IQ4_XS, 256K, images, thinks less", "build": "all",

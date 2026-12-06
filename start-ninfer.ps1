@@ -2,7 +2,8 @@
 #   .\start-ninfer.ps1                  the first profile in ninfer-profiles.json (Qwen3.8-27B on GPU 1)
 #   .\start-ninfer.ps1 -Model <profile> a profile of ninfer-profiles.json, e.g. inkling2-mini-swift, inkling2-mini-q8
 #   .\start-ninfer.ps1 -Model <name>    another v0.18.0 run.bat model; its .ninfer file must be in F:\AI\ninfer-3090\models
-#   .\start-ninfer.ps1 -WhatIf          print the command line and start nothing
+#   .\start-ninfer.ps1 -WhatIf          print the command line (for cmd /c) and start nothing; GPU 0's reservation is
+#                                       not checked
 # ninfer-profiles.json holds each profile's model id, file, context, GPUs, images, effort and other flags. Every
 # ninfer-all profile has JSON mode, and images unless its row says "vision": false.
 # The router must be stopped, not just unloaded: any client request would load a two-GPU preset beside ninfer.
@@ -35,7 +36,7 @@ if ($Spec -and $Spec.build -eq 'all') {
     foreach ($path in $Server, $Artifact) { if (-not (Test-Path $path)) { throw "$path not found." } }
     if ($Spec.gpus) {
         . (Join-Path $PSScriptRoot 'tray-settings.ps1')
-        if (Get-TraySetting 'ReserveGpu0') { throw 'GPU 0 is reserved for ComfyUI (tray: Reserve GPU 0). This profile uses both GPUs; untick it first.' }
+        if (-not $WhatIf -and (Get-TraySetting 'ReserveGpu0')) { throw 'GPU 0 is reserved for ComfyUI (tray: Reserve GPU 0). This profile uses both GPUs; untick it first.' }
         $VisibleGpus = '0,1'   # ninfer's device 1 is then GPU 1 under PCI_BUS_ID order
     }
     # --prefix-cache-file saves the host context cache when the server stops through POST /shutdown, which
@@ -54,8 +55,8 @@ if ($Spec -and $Spec.build -eq 'all') {
     # --default-reasoning-effort: what a request that names no effort gets, so a client's "default" is known
     # (README § opencode).
     $Effort = if ($Spec.effort) { "--default-reasoning-effort $($Spec.effort)" }
-    # From the build folder: a profile's --config path is relative to it. The profile's args come first, as measured,
-    # so the flags after them win over a --config file's values.
+    # From the build folder: a profile's --config path is relative to it. Command-line flags override a --config
+    # file's values wherever they stand (its header says so); the args come first, as measured.
     $Command = "cd /d `"$ServerDir`" && `"$Server`" `"$Artifact`" $($Spec.args) --model-id $($Spec.modelId)" +
         " --host 127.0.0.1 --port 8412 --max-context $($Spec.context) $Vision --structured-output $($Spec.gpus)" +
         " $Effort --prefix-cache-file `"$CacheFile`" --admin-token $Token"
