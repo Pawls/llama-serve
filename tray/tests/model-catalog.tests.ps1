@@ -302,10 +302,10 @@ Check 'gemma4-31b: 262144 with images, both GPUs' ((Pick $real 'gemma4-31b') | F
 Check 'qwen3-coder-30b: 262144, text, both GPUs' ((Pick $real 'qwen3-coder-30b') | ForEach-Object { @($_.context, $_.vision, $_.gpus) }) @(262144, $false, 'both')
 Check 'muse-glimmer-30b: always reasons, dflash, GPU 1' ((Pick $real 'muse-glimmer-30b') | ForEach-Object { @($_.thinking, $_.drafter, $_.gpus) }) @('always', 'dflash', 'gpu1')
 Check 'Strata swift-iq3_s: 262144 with images' ((Pick $real 'swift-iq3_s') | ForEach-Object { @($_.modelId, $_.context, $_.vision) }) @('swift-1.5-iq3_s', 262144, $true)
-Check 'ninfer inkling2-mini-q8: 524288 on both GPUs' ((Pick $real 'inkling2-mini-q8') | ForEach-Object { @($_.context, $_.gpus) }) @(524288, 'both')
-Check 'ninfer inkling2-mini-swift: 262144 with images, GPU 1' ((Pick $real 'inkling2-mini-swift') | ForEach-Object { @($_.modelId, $_.context, $_.vision, $_.gpus) }) @('inkling-2-mini-swift', 262144, $true, 'gpu1')
+Check 'ninfer inkling2-mini-q8: 688128 on both GPUs' ((Pick $real 'inkling2-mini-q8') | ForEach-Object { @($_.context, $_.gpus) }) @(688128, 'both')
+Check 'ninfer inkling2-mini-swift: 360448 with images, GPU 1' ((Pick $real 'inkling2-mini-swift') | ForEach-Object { @($_.modelId, $_.context, $_.vision, $_.gpus) }) @('inkling-2-mini-swift', 360448, $true, 'gpu1')
 Check 'ninfer qwen38-27b: 262144, text, GPU 1' ((Pick $real 'qwen38-27b') | ForEach-Object { @($_.modelId, $_.context, $_.vision, $_.gpus) }) @('qwen3.8-27b', 262144, $false, 'gpu1')
-# The command lines measured in README § Qwen3.8-27B on ninfer-all and § Inkling 2 Mini.
+# The command lines measured in README § Qwen3.8-27B on ninfer-all, § Inkling 2 Mini and § The `rk8v4` cache.
 function NinferCommand([string]$Name) { & (Join-Path $Root 'start-ninfer.ps1') -Model $Name -WhatIf }
 $allServer = 'F:\AI\ninfer-3090\' + (Get-ScriptVariable (Join-Path $Root 'start-ninfer.ps1') 'InklingBuild') + '\ninfer-serve.exe'
 $qwenCommand = NinferCommand 'qwen38-27b'
@@ -316,11 +316,12 @@ Check 'qwen38-27b starts ninfer-all with its DFlash2 config, 262144, 7 drafts, r
     $qwenCommand.Contains('--structured-output'), $qwenCommand.Contains('--vision'), $qwenCommand.Contains('--host-cache-mib')) @(
     $true, $true, $true, $true, $true, $false, $false)
 $swiftCommand = NinferCommand 'inkling2-mini-swift'
-Check 'inkling2-mini-swift keeps images, effort max and the 20 GiB host cache' @(
-    $swiftCommand.Contains(' --max-context 262144 --vision --structured-output '),
-    $swiftCommand.Contains(' --default-reasoning-effort max '), $swiftCommand.Contains(' --host-cache-mib 20480 ')) @($true, $true, $true)
-Check 'inkling2-mini-q8 keeps its split and effort high' @(
-    $(NinferCommand 'inkling2-mini-q8') | ForEach-Object { $_.Contains('--devices 1,0 --tensor-parallel --tensor-split 1,3'); $_.Contains(' --default-reasoning-effort high ') }) @($true, $true)
+Check 'inkling2-mini-swift: rk8v4 at 360448, images, effort max and the 20 GiB host cache' @(
+    $swiftCommand.Contains(' --max-context 360448 --vision --structured-output '), $swiftCommand.Contains(' --kv-dtype rk8v4 '),
+    $swiftCommand.Contains(' --default-reasoning-effort max '), $swiftCommand.Contains(' --host-cache-mib 20480 ')) @($true, $true, $true, $true)
+Check 'inkling2-mini-q8: rk8v4 at 688128, its split and effort high' @(
+    $(NinferCommand 'inkling2-mini-q8') | ForEach-Object { $_.Contains(' --max-context 688128 '); $_.Contains(' --kv-dtype rk8v4 ')
+        $_.Contains('--devices 1,0 --tensor-parallel --tensor-split 1,3'); $_.Contains(' --default-reasoning-effort high ') }) @($true, $true, $true, $true)
 $ninferFiles = (Get-NinferProfiles (Join-Path $Root 'ninfer-profiles.json')).File
 Check 'ninfer-profiles.json names files' ($ninferFiles.Count -gt 0) $true
 Check 'every .ninfer file ninfer-profiles.json names is on disk' @($ninferFiles | Where-Object { -not (Test-Path (Join-Path 'F:\AI\ninfer-3090' $_)) }) @()
