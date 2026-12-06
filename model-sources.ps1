@@ -49,6 +49,8 @@ function Get-StrataConfigs([string]$StrataDir) {
         $paths = @($paths) + @($cfg.vision.mmproj, $cfg.qwen4_mtp, $cfg.tokenizer)
         # Inkling's --vision names its picture-reader file; Qwen's is bare or "off".
         if ($vision -ge 0 -and "$($args_[$vision + 1])" -match '^[A-Za-z]:\\') { $paths += $args_[$vision + 1] }
+        $native = [array]::IndexOf($args_, '--native')
+        $drafter = if ($native -ge 0) { Join-Path (Split-Path $args_[$native + 1]) 'dflash2.safetensors' }
         [pscustomobject]@{
             Size      = $size
             ModelName = $cfg.model_name
@@ -57,17 +59,29 @@ function Get-StrataConfigs([string]$StrataDir) {
             Vision    = $vision -ge 0 -and $args_[$vision + 1] -ne 'off'
             Gpu1      = $cfg.gpu -is [long] -and $cfg.gpu -eq 1
             Paths     = @($paths | Where-Object { $_ })
-            # The run-*.bat files cd to the clone's root, so a relative save path lands there.
-            Extras    = @($cfg.expert_profile_save | Where-Object { $_ } |
-                ForEach-Object { [IO.Path]::Combine((Split-Path $StrataDir), $_) })
+            # The run-*.bat files cd to the clone's root, so a relative save path lands there. The engine loads Inkling's
+            # DFlash 2 drafter from beside the --native file without a flag (Strata's docs\MODELS.md).
+            Extras    = @(@($cfg.expert_profile_save | Where-Object { $_ } |
+                ForEach-Object { [IO.Path]::Combine((Split-Path $StrataDir), $_) }) + @($drafter))
         }
     }
 }
 
 function Get-NinferDir([string]$ScriptPath) {
-    $m = [regex]::Match((Get-Content $ScriptPath -Raw), "(?m)^\`$NinferDir\s*=\s*'([^']+)'")
-    if (-not $m.Success) { throw "No `$NinferDir line in $ScriptPath." }
-    $m.Groups[1].Value
+    $dir = Get-ScriptVariable $ScriptPath 'NinferDir'
+    if (-not $dir) { throw "No `$NinferDir line in $ScriptPath." }
+    $dir
+}
+
+# The build folders start-ninfer.ps1 runs ($Build, $InklingBuild); a missing line gives none.
+function Get-NinferBuilds([string]$ScriptPath) {
+    @('Build', 'InklingBuild' | ForEach-Object { Get-ScriptVariable $ScriptPath $_ } | Where-Object { $_ })
+}
+
+# A `$Name = '<value>'` line at the start of a line, or $null.
+function Get-ScriptVariable([string]$ScriptPath, [string]$Name) {
+    $m = [regex]::Match((Get-Content $ScriptPath -Raw), "(?m)^\`$$Name\s*=\s*'([^']+)'")
+    if ($m.Success) { $m.Groups[1].Value }
 }
 
 # Name is for opencode: an Inkling artifact's file name gives the model and quant ("Inkling 2 Mini UD-IQ4_XS");

@@ -191,7 +191,7 @@ sealed partial class TrayApp : ISwitchHost
             string blocker = await OnUi(() => Task.FromResult(RemoveBlocker(engine, id)));
             if (blocker != null) return new RemoveResult(409, ErrorBody("busy", blocker));
         }
-        RemoveResult result = await Task.Run(() => RunRemoveScript(engine, id, dryRun));
+        RemoveResult result = await Task.Run(() => RunRemoveScript("-Engine " + engine + " -Id " + id, dryRun));
         if (!dryRun)
         {
             await OnUi(() =>
@@ -202,6 +202,19 @@ sealed partial class TrayApp : ISwitchHost
             });
         }
         return result;
+    }
+
+    // A running ninfer writes its context cache on shutdown, over a cleared one; unused files need no engine check.
+    async Task<RemoveResult> ISwitchHost.DeletePathAsync(string kind, string path, bool dryRun)
+    {
+        if (!dryRun && kind == "cache")
+        {
+            bool ninferUp = await OnUi(() => Task.FromResult(ninferState != NinferState.Stopped || ninferLaunching || ninferStopping))
+                || ServerProcesses.NinferRunning();
+            if (ninferUp) return new RemoveResult(409, ErrorBody("busy", "ninfer is running and writes its cache when it stops. Stop ninfer first."));
+        }
+        string flag = kind == "cache" ? "-CachePath" : "-UnusedPath";
+        return await Task.Run(() => RunRemoveScript(flag + " \"" + path + "\"", dryRun));
     }
 
     // Why this entry cannot be removed now, or null. Any engine starting or stopping counts, and while Strata or
@@ -231,11 +244,12 @@ sealed partial class TrayApp : ISwitchHost
         return new Dictionary<string, object> { { "error", new Dictionary<string, object> { { "message", message }, { "type", type } } } };
     }
 
-    // The engine and id were checked against a plain-id pattern by the Switchboard before they reach this command line.
-    RemoveResult RunRemoveScript(string engine, string id, bool dryRun)
+    // The Switchboard checked ids against a plain-id pattern and paths against a quote-safe one before they reach
+    // this command line.
+    RemoveResult RunRemoveScript(string arguments, bool dryRun)
     {
         System.Diagnostics.ProcessStartInfo info = HiddenScript.StartInfo(root, "remove-model.ps1",
-            "-Engine " + engine + " -Id " + id + (dryRun ? " -WhatIf" : ""), true);
+            arguments + (dryRun ? " -WhatIf" : ""), true);
         info.StandardOutputEncoding = System.Text.Encoding.UTF8;
         using (System.Diagnostics.Process process = System.Diagnostics.Process.Start(info))
         {

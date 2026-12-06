@@ -68,6 +68,18 @@ function Expand-Shards([string[]]$Paths) {
     }
 }
 
+# Hub blobs have snapshot symlinks (hub\models--*\snapshots\<rev>\<name>) that would dangle; a symlink has no size.
+function Get-SnapshotLinks([string[]]$Paths) {
+    foreach ($path in $Paths) {
+        if ($path -notmatch '^(.*\\models--[^\\]+)\\blobs\\[^\\]+$') { continue }
+        $snapshots = Join-Path $Matches[1] 'snapshots'
+        if (-not (Test-Path -LiteralPath $snapshots)) { continue }
+        Get-ChildItem -LiteralPath $snapshots -Recurse -Force | Where-Object {
+            $_.LinkType -eq 'SymbolicLink' -and [IO.Path]::GetFullPath($_.Target, $_.DirectoryName) -eq $path
+        } | ForEach-Object FullName
+    }
+}
+
 function Get-FileFacts([string[]]$Paths) {
     foreach ($path in Expand-Shards ($Paths | ForEach-Object { [IO.Path]::GetFullPath($_) })) {
         $item = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue

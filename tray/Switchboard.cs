@@ -45,6 +45,9 @@ interface ISwitchHost
     Task<Dictionary<string, object>> StatusAsync();
     // Deletes a catalog entry (remove-model.ps1), or with dryRun only plans it. Refuses 409 while it is in use.
     Task<RemoveResult> RemoveAsync(string engine, string id, bool dryRun);
+    // Deletes a path the catalog lists as unused (kind "unused") or clears a ninfer context cache (kind "cache"),
+    // or with dryRun only plans it.
+    Task<RemoveResult> DeletePathAsync(string kind, string path, bool dryRun);
 }
 
 // A removal's answer: the HTTP status and the JSON object to send.
@@ -232,6 +235,11 @@ sealed class Switchboard
             await RemoveAsync(request, response);
             return;
         }
+        if (request.HttpMethod == "POST" && (path == "/switchboard/delete-unused" || path == "/switchboard/clear-cache"))
+        {
+            await DeletePathAsync(request, response, path == "/switchboard/clear-cache" ? "cache" : "unused");
+            return;
+        }
 
         byte[] body = await ReadBodyAsync(request, response);
         if (body == null) return;
@@ -293,8 +301,6 @@ sealed class Switchboard
         new System.Text.RegularExpressions.Regex(@"^[A-Za-z0-9][A-Za-z0-9._-]*$");
 
     // The model finder's Delete button. The engine and id reach a script's command line, so only plain ids pass.
-    // A preview (dryRun) changes nothing and is always answered; a removal waits for no reply and refuses while a
-    // reply or a switch runs.
     async Task RemoveAsync(HttpListenerRequest request, HttpListenerResponse response)
     {
         byte[] body = await ReadBodyAsync(request, response);
@@ -302,16 +308,48 @@ sealed class Switchboard
         Dictionary<string, object> root = ReadRequest(body).Root;
         string engine = StringField(root, "engine");
         string id = StringField(root, "id");
-        bool dryRun = root != null && root.ContainsKey("dryRun") && root["dryRun"] is bool && (bool)root["dryRun"];
         if (!new[] { "router", "strata", "ninfer" }.Contains(engine) || id == null || !EntryIdPattern.IsMatch(id))
         {
             await WriteErrorAsync(response, 400, "invalid_request_error",
                 "Send {\"engine\": \"router\" | \"strata\" | \"ninfer\", \"id\": <catalog id>, \"dryRun\": true | false}.");
             return;
         }
+        await RunDeletionAsync(response, DryRun(root), dry => host.RemoveAsync(engine, id, dry));
+    }
+
+    // A full local path that is safe inside double quotes on a command line: a drive letter, no quote, no control
+    // character and no trailing backslash (which would escape the closing quote). The script checks the rest.
+    static readonly System.Text.RegularExpressions.Regex LocalPathPattern =
+        new System.Text.RegularExpressions.Regex(@"^[A-Za-z]:\\[^""\x00-\x1f]*[^""\\\x00-\x1f]$");
+
+    // The model finder's Delete on an unused file and Clear on a context cache: same rules as RemoveAsync.
+    async Task DeletePathAsync(HttpListenerRequest request, HttpListenerResponse response, string kind)
+    {
+        byte[] body = await ReadBodyAsync(request, response);
+        if (body == null) return;
+        Dictionary<string, object> root = ReadRequest(body).Root;
+        string target = StringField(root, "path");
+        if (target == null || !LocalPathPattern.IsMatch(target))
+        {
+            await WriteErrorAsync(response, 400, "invalid_request_error",
+                "Send {\"path\": <a full local path from the catalog>, \"dryRun\": true | false}.");
+            return;
+        }
+        await RunDeletionAsync(response, DryRun(root), dry => host.DeletePathAsync(kind, target, dry));
+    }
+
+    static bool DryRun(Dictionary<string, object> root)
+    {
+        return root != null && root.ContainsKey("dryRun") && root["dryRun"] is bool && (bool)root["dryRun"];
+    }
+
+    // A preview (dryRun) changes nothing and is always answered; a deletion waits for no reply and refuses while a
+    // reply or a switch runs.
+    async Task RunDeletionAsync(HttpListenerResponse response, bool dryRun, Func<bool, Task<RemoveResult>> call)
+    {
         if (dryRun)
         {
-            RemoveResult plan = await host.RemoveAsync(engine, id, true);
+            RemoveResult plan = await call(true);
             await WriteJsonAsync(response, plan.Status, plan.Body);
             return;
         }
@@ -327,7 +365,7 @@ sealed class Switchboard
         }
         try
         {
-            RemoveResult result = await host.RemoveAsync(engine, id, false);
+            RemoveResult result = await call(false);
             await WriteJsonAsync(response, result.Status, result.Body);
         }
         finally { switchLock.Release(); }

@@ -6,6 +6,11 @@
 # the model is loaded; this script does not check that.
 #   .\remove-model.ps1 -Engine router -Id <preset> -WhatIf    print the plan, change nothing
 #   .\remove-model.ps1 -Engine strata -Id <size>              remove it (ninfer: -Id <profile>)
+#   .\remove-model.ps1 -UnusedPath <path> [-WhatIf]           delete a folder or file the catalog lists as unused
+#   .\remove-model.ps1 -CachePath <ninfer cache .pfx> [-WhatIf]   clear a ninfer context cache
+# -UnusedPath deletes only a path a fresh catalog scan lists under "unused" (every link of each file, a file's .done
+# marker, then the emptied folders); -CachePath only a .pfx directly in the ninfer folder's cache. The front door
+# refuses a cache clear while ninfer runs, which writes its cache on shutdown.
 # Prints one JSON object: engine, id, modelId, dryRun, delete [{path, bytes, links}], keep [{path, usedBy}], edits,
 # bytesFreed, notes, deleted. On failure it exits 1 and adds error {message, type}. Files are deleted one by one and
 # the first failure stops it before any config edit; nothing is rolled back. Every path is a parameter (the tests'
@@ -13,6 +18,8 @@
 param(
     [string]$Engine,
     [string]$Id,
+    [string]$UnusedPath,
+    [string]$CachePath,
     [switch]$WhatIf,
     [string]$Presets = (Join-Path $PSScriptRoot 'presets.ini'),
     [string]$StrataDir = (& { . (Join-Path $PSScriptRoot 'strata-dir.ps1'); $StrataDir }),
@@ -21,9 +28,14 @@ param(
     [string]$Metadata = (Join-Path $PSScriptRoot 'model-catalog.json'),
     [string]$PiModels = (Join-Path $HOME '.pi\agent\models.json'),
     [string]$VsCodeModels = (Join-Path $env:APPDATA 'Code\User\chatLanguageModels.json'),
-    [string]$OpencodeConfig = (Join-Path $HOME '.config\opencode\opencode.jsonc')
+    [string]$OpencodeConfig = (Join-Path $HOME '.config\opencode\opencode.jsonc'),
+    # The catalog's scan roots; unset keeps model-catalog.ps1's defaults.
+    [string]$ModelsDir,
+    [string]$StrataDataDir
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'model-sources.ps1')
+. (Join-Path $PSScriptRoot 'model-files.ps1')
 # The tray reads stdout as UTF-8; a path may not be ASCII.
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 
@@ -227,18 +239,6 @@ function Remove-IniSection([string]$Text, [string]$Section) {
     ($lines -join "`n") + $(if ($final) { "`n" } else { '' })
 }
 
-# Hub blobs have snapshot symlinks (hub\models--*\snapshots\<rev>\<name>) that would dangle; a symlink has no size.
-function Get-SnapshotLinks([string[]]$Paths) {
-    foreach ($path in $Paths) {
-        if ($path -notmatch '^(.*\\models--[^\\]+)\\blobs\\[^\\]+$') { continue }
-        $snapshots = Join-Path $Matches[1] 'snapshots'
-        if (-not (Test-Path -LiteralPath $snapshots)) { continue }
-        Get-ChildItem -LiteralPath $snapshots -Recurse -Force | Where-Object {
-            $_.LinkType -eq 'SymbolicLink' -and [IO.Path]::GetFullPath($_.Target, $_.DirectoryName) -eq $path
-        } | ForEach-Object FullName
-    }
-}
-
 function Read-Text([string]$Path) { [IO.File]::ReadAllText($Path) }
 
 function Write-Text([string]$Path, [string]$Text) {
@@ -260,18 +260,85 @@ function Remove-EmptyFolders([string[]]$Paths) {
     }
 }
 
+# The catalog's own view of every entry's files, so preview and removal agree with the page.
+function Get-Catalog {
+    $catalogFile = Join-Path ([IO.Path]::GetTempPath()) "remove-model-$PID.json"
+    $roots = @{}
+    if ($ModelsDir) { $roots.ModelsDir = $ModelsDir }
+    if ($StrataDataDir) { $roots.StrataDataDir = $StrataDataDir }
+    try {
+        $null = & (Join-Path $PSScriptRoot 'model-catalog.ps1') -Out $catalogFile -Presets $Presets -StrataDir $StrataDir `
+            -NinferScript $NinferScript -NinferProfiles $NinferProfiles -Metadata $Metadata @roots 3>$null 6>$null
+        Get-Content -LiteralPath $catalogFile -Raw | ConvertFrom-Json
+    }
+    catch { Stop-Removal 'catalog_failed' "Could not build the catalog: $($_.Exception.Message)" }
+    finally { Remove-Item -LiteralPath $catalogFile -Force -ErrorAction SilentlyContinue }
+}
+
+# Deletes every link of each planned file; the first failure stops the script with what went before it reported.
+function Remove-Planned($Delete) {
+    foreach ($file in $Delete) {
+        foreach ($link in $file.links) {
+            try { Remove-Item -LiteralPath $link -Force }
+            catch { Stop-Removal 'delete_failed' "Could not delete ${link}: $($_.Exception.Message)" }
+            $result.deleted.Add($link)
+        }
+    }
+}
+
+function New-Planned($Fact) {
+    [ordered]@{ path = $Fact.Path; bytes = [long]$Fact.Bytes; links = @($Fact.Links) + @(Get-SnapshotLinks $Fact.Links) }
+}
+
+if ($CachePath) {
+    $cacheDir = [IO.Path]::GetFullPath((Join-Path (Get-NinferDir $NinferScript) 'cache'))
+    $full = [IO.Path]::GetFullPath($CachePath)
+    $item = Get-Item -LiteralPath $full -Force -ErrorAction SilentlyContinue
+    if (-not $item -or $item.PSIsContainer -or $item.Extension -ne '.pfx' -or
+        -not [string]::Equals((Split-Path $full), $cacheDir, [StringComparison]::OrdinalIgnoreCase)) {
+        Stop-Removal 'bad_cache_path' "$full is not a context cache (.pfx) in $cacheDir."
+    }
+    $result.path = $full
+    $result.delete = @([ordered]@{ path = $full; bytes = $item.Length; links = @($full) })
+    $result.bytesFreed = $item.Length
+    $result.notes = @('Loses nothing permanent: the next long conversation reads its prompt again.')
+    if ($WhatIf) { Write-Result 0 }
+    Remove-Planned $result.delete
+    Write-Result 0
+}
+
+if ($UnusedPath) {
+    $full = [IO.Path]::GetFullPath($UnusedPath).TrimEnd('\')
+    $row = (Get-Catalog).unused | Where-Object { [string]::Equals($_.path, $full, [StringComparison]::OrdinalIgnoreCase) } |
+        Select-Object -First 1
+    if (-not $row) { Stop-Removal 'not_unused' "$full is not listed as unused: a model uses it, it is outside the scanned folders, or it is gone." }
+    $result.path = $row.path
+    $delete = [Collections.Generic.List[object]]::new()
+    foreach ($group in @(Get-FileFacts $row.path) | Group-Object Id) { $delete.Add((New-Planned $group.Group[0])) }
+    $marker = "$($row.path).done"
+    if (-not $row.folder -and (Test-Path -LiteralPath $marker)) {
+        $delete.Add([ordered]@{ path = $marker; bytes = (Get-Item -LiteralPath $marker).Length; links = @($marker) })
+    }
+    $result.delete = @($delete)
+    $result.bytesFreed = [long](($delete | ForEach-Object { $_.bytes } | Measure-Object -Sum).Sum)
+    $result.notes = @($row.note)
+    if ($WhatIf) { Write-Result 0 }
+    Remove-Planned $delete
+    # What is left in a folder is symlinks and empty folders.
+    if ($row.folder -and (Test-Path -LiteralPath $row.path)) {
+        try { Remove-Item -LiteralPath $row.path -Recurse -Force }
+        catch { Stop-Removal 'delete_failed' "Files deleted, but $($row.path) stays: $($_.Exception.Message)" }
+    }
+    try { Remove-EmptyFolders (@($result.deleted) + @($row.path)) }
+    catch { $result.notes = @($row.note, "An emptied folder stays: $($_.Exception.Message)") }
+    Write-Result 0
+}
+
 if ($Engine -notin 'router', 'strata', 'ninfer') { Stop-Removal 'bad_request' "Engine must be router, strata or ninfer, not '$Engine'." }
 if (-not $Id) { Stop-Removal 'bad_request' 'No -Id given.' }
 
-# --- The plan: the catalog's own view of every entry's files, so preview and removal agree with the page.
-$catalogFile = Join-Path ([IO.Path]::GetTempPath()) "remove-model-$PID.json"
-try {
-    $null = & (Join-Path $PSScriptRoot 'model-catalog.ps1') -Out $catalogFile -Presets $Presets -StrataDir $StrataDir `
-        -NinferScript $NinferScript -NinferProfiles $NinferProfiles -Metadata $Metadata 3>$null 6>$null
-    $catalog = Get-Content -LiteralPath $catalogFile -Raw | ConvertFrom-Json
-}
-catch { Stop-Removal 'catalog_failed' "Could not build the catalog: $($_.Exception.Message)" }
-finally { Remove-Item -LiteralPath $catalogFile -Force -ErrorAction SilentlyContinue }
+# --- The plan.
+$catalog = Get-Catalog
 
 $siblings = @($catalog.entries | Where-Object engine -eq $Engine)
 $entry = $siblings | Where-Object id -ceq $Id | Select-Object -First 1
@@ -288,8 +355,7 @@ $notes = [Collections.Generic.List[string]]::new()
 foreach ($file in $entry.files) {
     if ($file.missing) { $notes.Add("Already gone: $($file.path)"); continue }
     if (@($file.sharedWith).Count) { $keep.Add([ordered]@{ path = $file.path; usedBy = @($file.sharedWith) }); continue }
-    $links = @($file.links)
-    $delete.Add([ordered]@{ path = $file.path; bytes = [long]$file.bytes; links = @($links) + @(Get-SnapshotLinks $links) })
+    $delete.Add((New-Planned ([pscustomobject]@{ Path = $file.path; Bytes = $file.bytes; Links = @($file.links) })))
 }
 if ($Engine -eq 'strata') {
     foreach ($name in "strata-$Id.json", "run-$Id.bat", "strata-$Id.log", "strata-$Id.json.bak") {
@@ -340,13 +406,7 @@ $result.notes = @($notes)
 if ($WhatIf) { Write-Result 0 }
 
 # --- The removal.
-foreach ($file in $delete) {
-    foreach ($link in $file.links) {
-        try { Remove-Item -LiteralPath $link -Force }
-        catch { Stop-Removal 'delete_failed' "Could not delete ${link}: $($_.Exception.Message)" }
-        $result.deleted.Add($link)
-    }
-}
+Remove-Planned $delete
 try { Remove-EmptyFolders $result.deleted }
 catch { $notes.Add("An emptied folder stays: $($_.Exception.Message)"); $result.notes = @($notes) }
 try {

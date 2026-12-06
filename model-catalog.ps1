@@ -1,7 +1,9 @@
 # Builds the model finder's catalog (README.md § Using the model finder): one entry per router preset, Strata size and ninfer
 # profile, with context, images, GPUs, thinking and drafter read from the launch files (model-sources.ps1), the
 # description, family, measured speed and code-only flag from model-catalog.json, and its files on disk
-# (model-files.ps1): location, files, bytes (each file once) and freeBytes (files no other entry uses). The tray runs
+# (model-files.ps1): location, files, bytes (each file once) and freeBytes (files no other entry uses). Beside the
+# entries: unused (folders and files under the model roots no entry uses) and caches (each ninfer profile's context
+# cache). The tray runs
 # it when the catalog is older than a source; run it by hand to see what the page will show.
 #   .\model-catalog.ps1                      write logs\model-catalog.json
 #   .\model-catalog.ps1 -Out <file>          write elsewhere
@@ -12,7 +14,10 @@ param(
     [string]$NinferScript = (Join-Path $PSScriptRoot 'start-ninfer.ps1'),
     [string]$NinferProfiles = (Join-Path $PSScriptRoot 'ninfer-profiles.json'),
     [string]$Metadata = (Join-Path $PSScriptRoot 'model-catalog.json'),
-    [string]$StrataDir = (& { . (Join-Path $PSScriptRoot 'strata-dir.ps1'); $StrataDir })
+    [string]$StrataDir = (& { . (Join-Path $PSScriptRoot 'strata-dir.ps1'); $StrataDir }),
+    # Scanned for files no entry uses, with the ninfer folder; a missing root is skipped.
+    [string]$ModelsDir = 'F:\AI\models\llm',
+    [string]$StrataDataDir = 'F:\AI\Strata-data'
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'model-sources.ps1')
@@ -71,9 +76,13 @@ foreach ($s in Get-StrataConfigs $StrataDir) {
     Add-Entry (New-Entry $s.Size 'strata' $s.ModelName $s.Context $s.Vision $s.Gpu1 $null $null) $s.Paths $s.Extras
 }
 $ninferDir = Get-NinferDir $NinferScript
+$caches = [Collections.Generic.List[object]]::new()
 foreach ($n in Get-NinferProfiles $NinferProfiles) {
-    Add-Entry (New-Entry $n.Profile 'ninfer' $n.Id $n.Context $n.Vision $n.Gpu1 $null $null) (Join-Path $ninferDir $n.File) (
-        Join-Path $ninferDir "cache\$($n.Profile).pfx")
+    $cache = Join-Path $ninferDir "cache\$($n.Profile).pfx"
+    Add-Entry (New-Entry $n.Profile 'ninfer' $n.Id $n.Context $n.Vision $n.Gpu1 $null $null) (Join-Path $ninferDir $n.File) $cache
+    if (Test-Path -LiteralPath $cache) {
+        $caches.Add([ordered]@{ profile = $n.Profile; path = [IO.Path]::GetFullPath($cache); bytes = (Get-Item -LiteralPath $cache).Length })
+    }
 }
 
 # A file is one file id however many hardlinks name it; a missing one is keyed by its path.
@@ -87,6 +96,44 @@ $facts = for ($i = 0; $i -lt $entries.Count; $i++) {
     }
     , @($seen.Values)
 }
+# --- Files no entry uses: a candidate folder none of whose files (by file id) an entry uses is one row; a partly used
+# one lists its unused files of 1 MiB or more (configs, readmes and .done markers are not worth a row).
+$unused = [Collections.Generic.List[object]]::new()
+function Get-UniqueBytes($Facts) { [long]($Facts | Group-Object Id | ForEach-Object { $_.Group[0].Bytes } | Measure-Object -Sum).Sum }
+function Add-Unused([string]$Path, [string]$Note) {
+    $item = Get-Item -LiteralPath $Path -Force
+    $facts = @(Get-FileFacts $item.FullName)
+    $free = @($facts | Where-Object { -not $users.Contains($_.Id) })
+    if ($item.PSIsContainer -and $facts.Count -and $free.Count -eq $facts.Count) {
+        $unused.Add([ordered]@{ path = $item.FullName; bytes = Get-UniqueBytes $free; folder = $true; note = $Note })
+        return
+    }
+    foreach ($group in $free | Where-Object Bytes -ge 1MB | Group-Object Id) {
+        $unused.Add([ordered]@{ path = $group.Group[0].Path; bytes = $group.Group[0].Bytes; folder = $false; note = $Note })
+    }
+}
+function Get-Children([string]$Dir, [string]$Filter = '*') {
+    if (Test-Path -LiteralPath $Dir) { Get-ChildItem -LiteralPath $Dir -Filter $Filter -Force }
+}
+# models\llm holds <publisher>\<repo> folders and the hub's models--* folders; xet is a download cache.
+foreach ($publisher in Get-Children $ModelsDir | Where-Object { $_.PSIsContainer -and $_.Name -notin 'hub', 'xet' }) {
+    Get-Children $publisher.FullName | Where-Object PSIsContainer | ForEach-Object { Add-Unused $_.FullName 'LM Studio or another app may use it.' }
+}
+Get-Children (Join-Path $ModelsDir 'hub') 'models--*' | Where-Object PSIsContainer |
+    ForEach-Object { Add-Unused $_.FullName 'LM Studio or another app may use it.' }
+foreach ($sub in 'models', 'packs', 'mtp') {
+    Get-Children (Join-Path $StrataDataDir $sub) | ForEach-Object { Add-Unused $_.FullName 'In no Strata config; Strata setup may download it again.' }
+}
+Get-Children (Join-Path $ninferDir 'models') | ForEach-Object { Add-Unused $_.FullName 'No ninfer profile uses it.' }
+Get-Children (Join-Path $ninferDir 'cache') | ForEach-Object { Add-Unused $_.FullName 'Context cache of a removed profile.' }
+# Build folders hold no model file, so they go by name: every one but the two start-ninfer.ps1 runs.
+$builds = Get-NinferBuilds $NinferScript
+foreach ($dir in Get-Children $ninferDir | Where-Object {
+        $_.PSIsContainer -and ($_.Name -like 'ninfer-*' -or $_.Name -eq '_download') -and $_.Name -notin $builds }) {
+    $bytes = [long](Get-ChildItem -LiteralPath $dir.FullName -File -Recurse -Force | Measure-Object Length -Sum).Sum
+    $unused.Add([ordered]@{ path = $dir.FullName; bytes = $bytes; folder = $true; note = 'Old ninfer build or download.' })
+}
+
 function Get-Sum($Files) { [long]($Files | ForEach-Object { $_.bytes } | Measure-Object -Sum).Sum }
 for ($i = 0; $i -lt $entries.Count; $i++) {
     $entry = $entries[$i]
@@ -108,6 +155,8 @@ $catalog = [ordered]@{
     missing    = $missing
     families   = $meta.families ?? @{}
     benchmarks = $meta.benchmarks ?? @{}
+    unused     = $unused
+    caches     = $caches
 }
 New-Item -ItemType Directory -Force (Split-Path $Out) | Out-Null
 # Written beside the catalog, then moved over it, so a reader never sees a half-written file.
