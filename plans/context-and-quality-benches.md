@@ -84,7 +84,9 @@ is nothing to extend. Its bench plan was never started.
 
 ### A2 — Swift Inkling 2 Mini and Inkling Q8 with the `rk8v4` cache: more context in the same memory · Sonnet 5.5 / medium {#a2}
 
-**Status:** not started. ninfer-all's own table
+**Status:** measured 2026-12-06 on ninfer-all `2026-12-06.2`, **waiting on Paul's call** (README.md § The `rk8v4`
+cache on ninfer-all): Swift 360,448 on one card (566 MiB free), Q8 688,128 on two (1.10 GiB free); both needles
+found, tool calls 3/3, speed level with MXFP8. ninfer-all's own table
 ([docs/inkling2.md § KV cache](https://github.com/iamwavecut/ninfer-all/blob/master/docs/inkling2.md)) measures
 `rk8v4` at 12.75 KiB a token and mean NLL +0.013% over 67,977 WikiText tokens, against MXFP8's 16.5 KiB and
 +0.024%: smaller and no worse there. MXFP8 stays the default because the release was trained with it, and WikiText
@@ -101,14 +103,14 @@ NLL says nothing about retrieval at depth, so the needle and the tool calls deci
 the four client configs, GPU 1 and GPU 0 · **After:** A1 (for `bench-needle.py`) · **Seam:** ninfer-serve's
 `/v1/chat/completions` on :8412
 
-- [ ] One card: start by hand with `--kv-dtype rk8v4` at `--max-context` 344064, then 327680 if that fails
+- [x] One card: start by hand with `--kv-dtype rk8v4` at `--max-context` 344064, then 327680 if that fails
       (same flags as `start-ninfer.ps1`'s `inkling2-mini-swift` profile otherwise). Take the largest that starts
       with at least 500 MiB free in the start log.
-- [ ] Two cards, the Q8 profile's flags (`--devices 1,0 --tensor-parallel --tensor-split 1,3`): 655360, then
+- [x] Two cards, the Q8 profile's flags (`--devices 1,0 --tensor-parallel --tensor-split 1,3`): 655360, then
       622592. Take the largest that starts with at least 1.0 GiB free.
-- [ ] For each passing size: `bench-needle.py` at the largest entry count under its context minus 4,000 tokens.
+- [x] For each passing size: `bench-needle.py` at the largest entry count under its context minus 4,000 tokens.
       Pass: found, and GPU 1 peaks at or under 23,500 MiB.
-- [ ] Quality on each passing size: `test-tool-calls.ps1 -BaseUrl http://127.0.0.1:8412 -Model <id>` 3/3, and
+- [x] Quality on each passing size: `test-tool-calls.ps1 -BaseUrl http://127.0.0.1:8412 -Model <id>` 3/3, and
       `bench-depth.ps1 -BaseUrl http://127.0.0.1:8412 -Model <id> -Depth 2000,51000` within 5% of the README's
       MXFP8 rows (a slower cache format costs context its speed).
 - [ ] Decision for Paul, as a hitl `choose` task with the numbers: adopt `rk8v4` for one profile, both, or

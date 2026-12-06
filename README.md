@@ -879,6 +879,20 @@ Cache cost ~29 KB a token on GPU 1; no offload line and no LOW in the start log,
 died at 401,920 tokens on a split with the drafter loaded, so the ceiling above 368,640 is untried. Decode speed on the
 split at depth is not measured yet (S5).
 
+### The `rk8v4` cache on ninfer-all: more context in the same memory (measured 2026-12-06)
+
+ninfer-all's `--kv-dtype rk8v4` (8-bit keys, 4-bit values) stores Inkling's cache at 12.75 KiB a token against MXFP8's 16.5 KiB; its own table measures WikiText mean NLL +0.013% for `rk8v4` and +0.024% for MXFP8 ([docs/inkling2.md](https://github.com/iamwavecut/ninfer-all/blob/master/docs/inkling2.md)). MXFP8 is the default because the release was trained with it. Both profiles were started by hand on build `2026-12-06.2` with their `start-ninfer.ps1` flags plus `--kv-dtype rk8v4` and a larger `--max-context` (no prefix cache file), driver 621.47, both GPUs undervolted:
+
+| Profile | Context with MXFP8 (today) | Largest with `rk8v4` | Free at start | Needle (37% in) | GPU 1 peak | Tool calls |
+|---|---|---|---|---|---|---|
+| `inkling2-mini-swift`, GPU 1 | 262,144, `free 650 MiB` | **360,448** (352K, +38%) | 566 MiB | found at 346,894 tokens, 258 s | 23,010 MiB | 3/3 |
+| `inkling2-mini-q8`, both GPUs, split 1,3 | 524,288, `free 1.85 GiB` | **688,128** (672K, +31%) | 1.10 GiB | found at 666,849 tokens, 989 s | 22,472 MiB | 3/3 |
+
+- **Sizes tried.** One card: 393,216 fails to start (the workspace needs more than the 726 MiB left), 376,832 starts with 310 MiB free, 360,448 with 566 MiB, 344,064 with 838 MiB, 327,680 with 530 MiB (smaller contexts do not always leave more free). Two cards: 720,896 starts with 586 MiB free, 704,512 with 874 MiB, 688,128 with 1.10 GiB, 655,360 with 1.62 GiB, 622,592 with 2.15 GiB. The plan's floors were 500 MiB on one card and 1.0 GiB on two.
+- **Speed is unchanged**, one round each (`bench-depth.ps1 -Depth 2000,52000 -Runs 3`, net tok/s, code / essay at 2k and 51k): Swift 135.6 / 116.0 and 107.0 / 94.5 against MXFP8's 136.9 / 108.6 and 108.8 / 92.9 (the three-round medians of the same day's build check, § ninfer-all 2026-12-06.2); Q8 76.4 / 67.3 and 59.6 / 53.3 against 75.9 / 66.8 and 57.1 / 53.7.
+- **Not measured:** answer quality beyond the needle and the tool calls. The cost is a cache format the model was not trained with.
+- **Not adopted yet: Paul's call** (one profile, both or neither). Adopting means `--kv-dtype rk8v4` and the new context in the profile's row of `ninfer-profiles.json` / `start-ninfer.ps1`, the four client configs and the tray label, and a check after a start through `start-ninfer.ps1`.
+
 ### Inkling's context cache: host budget and cache file (2026-11-23)
 
 Inkling keeps one sequence; when a request ends its state is copied to a pinned host-RAM image, and the next request resumes from it (`cache N (100%, turn closure)` in the log). The default host budget is 8 GiB, and a 379k-token image is ~6 GiB. In one 768K session (opencode, thinking high) requests #86, #88 and #143 each re-read their whole prompt (3 min at 195k, 7 min 50 s at 379k) with `cache 0`, while the prompts had only grown by 1-3k tokens; `/metrics` then showed `ninfer:context_occupancy{pool="host_kv_bytes"}` at 7.76 GiB of 8. That the full budget caused the misses is likely, not proven.
