@@ -2,7 +2,7 @@
 
 ### A4 — Qwen3.8-27B on ninfer-all {#a4}
 
-**Status:** measured 2026-12-06 on ninfer-all `2026-12-06.2`; **waiting on Paul's call** (README.md § Qwen3.8-27B on
+**Status:** shipped 2026-12-06 (PR #47), adopted by Paul; measured on ninfer-all `2026-12-06.2` (README.md § Qwen3.8-27B on
 ninfer-all 2026-12-06.2). Answers: the installed artifact loads as it is (no download); ninfer-all's recipe is
 `configs\qwen3.8-27b-dflash2.ini` (rk4v4, DFlash2; `rk8v4` holds less); `--tensor-parallel` and `--devices` stages
 do split Qwen3.5-core models (dense included), but one card already holds 262,144, the model's trained context, so
@@ -42,7 +42,7 @@ GPU 0 · **After:** A1 (for `bench-needle.py`) · **Seam:** ninfer-serve's `/v1/
       GPU 1 22,934 MiB, tool calls 3/3, JSON 3/3, every `reasoning_effort` from none to max accepted, its `.pfx`
       written at stop; Swift `free 650.0 MiB` and Q8 `free 1.85 GiB` as before, both caches restored, tool calls
       3/3 each.)
-- [ ] PR opened and its review answered.
+- [x] PR opened and its review answered (PR #47, merged 2026-12-06).
 
 **Strike when:** the call is recorded and, if adopted, live.
 
