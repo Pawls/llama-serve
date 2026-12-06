@@ -249,30 +249,30 @@ Invoke-RestMethod http://127.0.0.1:8410/models/unload -Method Post -ContentType 
 
 ## The models
 
-Every model below was loaded and checked on 2026-09-14: correct answer, image test where it has vision, clean load log, and VRAM under the limit. Speeds are net tok/s at 2k context, code / prose. Eight rows (`qwen3.8-27b`, `-dflash2`, `-nopreserve`, `qwen3.8-fable-q5`, `qwen3-coder-30b`, `ornith-35b`, `gemma4-26b-a4b`, `muse-glimmer-30b`) are `bench-depth.ps1` on 2026-12-06: an 800-token code and a 1,000-token essay reply, thinking off, 3 measured runs, one round, b10951, driver 621.47, both GPUs undervolted (`logs\bench-depth-20261206-0606.txt`). Until then they showed one short coding reply each, which read Ornith and Muse Glimmer 38-39% too high (176 and 90 t/s). The other drafter rows are from the 2026-09-14 benchmark below, the Swift rows re-checked 2026-09-28.
+Every model below was loaded and checked on 2026-09-14: correct answer, image test where it has vision, clean load log, and VRAM under the limit. Speeds are net tok/s at 2k context, code / prose, from [bench-depth.ps1](./bench-depth.ps1) on 2026-12-06: an 800-token code and a 1,000-token essay reply, thinking off, 3 measured runs, one round per preset (an estimate), b10951, driver 621.47, both GPUs undervolted, every preset in the same two back-to-back runs (`logs\bench-depth-20261206-0606.txt` and `-0630.txt`). `muse-glimmer-30b` always reasons and ignores thinking off, so its two numbers are the speed of its reasoning on each prompt. The figures in parentheses are from earlier runs, dated. Until 2026-12-06 the rows without a drafter suffix showed one short coding reply each (Ornith 176 and Muse Glimmer 90 t/s, 38-39% above this run), and the drafter rows a 2026-09-14 benchmark.
 
 | Pi name | What it is | Context | Images | Thinking by default | Speed | GPUs |
 |---|---|---|---|---|---|---|
 | `qwen3.8-27b` | Default. Best all-rounder, the most-validated config | 262k | yes | on | ~60 code / ~50 prose | both |
-| `qwen3.8-27b-dflash2` | Same model, DFlash2 speed-up drafter; faster than the default, most at long context | 262k | yes | on | ~71 code / ~47 prose (~42 at 128k) | both |
-| `swift-qwen3.8-27b-dflash2` | Swift 1.5: Qwen3.8 retrained to think less (1.0 used about a quarter fewer thinking tokens, same answers in our tests) | 262k | yes | on | ~76 code / ~48 prose (~52 / ~32 at 128k) | both |
-| `swift-qwen3.8-27b` | Swift 1.5 with the built-in MTP drafter; only faster for short prose chats | 262k | yes | on | ~67 code / ~53 prose (~38 / ~31 at 128k) | both |
+| `qwen3.8-27b-dflash2` | Same model, DFlash2 speed-up drafter; faster than the default on code, most at long context, slightly slower on prose | 262k | yes | on | ~71 code / ~47 prose (~42 at 128k, 2026-09-14) | both |
+| `swift-qwen3.8-27b-dflash2` | Swift 1.5: Qwen3.8 retrained to think less (1.0 used about a quarter fewer thinking tokens, same answers in our tests) | 262k | yes | on | ~79 code / ~51 prose (~52 / ~32 at 128k, 2026-09-28) | both |
+| `swift-qwen3.8-27b` | Swift 1.5 with the built-in MTP drafter; only faster for short prose chats | 262k | yes | on | ~66 code / ~53 prose (~38 / ~31 at 128k, 2026-09-28) | both |
 | `qwen3.8-27b-nopreserve` | Same as default, but earlier turns' thinking is dropped (BoxelBuilder) | 262k | yes | on | ~62 code / ~50 prose | both |
 | `qwen3.8-fable-q5` | Qwen3.8 fine-tune tuned for coding (uncensored) | 262k | yes | on | ~58 code / ~47 prose | both |
 | `qwen3-coder-30b` | Coding-only, never thinks | 262k | no | n/a | ~133 code / ~134 prose | both |
-| `qwen3-coder-30b-dflash` | Same, with a DFlash drafter: much faster on code, much slower on prose | 262k | no | n/a | ~190 code / ~56 prose | both |
+| `qwen3-coder-30b-dflash` | Same, with a DFlash drafter: much faster on code, much slower on prose | 262k | no | n/a | ~166 code / ~57 prose | both |
 | `ornith-35b` | Fast MoE with a built-in speed-up drafter | 262k | yes | off | ~127 code / ~106 prose | both |
-| `gemma4-31b` | Google Gemma 4, dense | 262k | yes | off | ~36 t/s | both |
-| `gemma4-31b-mtp` | Same, with an MTP drafter; faster on everything | 262k | yes | off | ~55 code / ~42 prose | both |
+| `gemma4-31b` | Google Gemma 4, dense | 262k | yes | off | ~35 code / ~35 prose | both |
+| `gemma4-31b-mtp` | Same, with an MTP drafter; faster on everything | 262k | yes | off | ~51 code / ~41 prose | both |
 | `gemma4-26b-a4b` | Google Gemma 4 MoE; the fast Gemma | 262k | yes | off | ~100 code / ~100 prose | both |
-| `gemma4-26b-a4b-dflash` | Same, with a DFlash drafter: much faster on code, slower on prose | 262k | yes | off | ~190 code / ~65 prose | both |
+| `gemma4-26b-a4b-dflash` | Same, with a DFlash drafter: much faster on code, slower on prose | 262k | yes | off | ~163 code / ~66 prose | both |
 | `muse-glimmer-30b` | Strong reasoner with a DFlash drafter | 262k | yes | always reasons | ~65 code / ~44 prose | GPU1 only |
 
 The text-only one-card lanes `qwen3.8-27b-single` and `gemma4-26b-a4b-single` were removed on 2026-12-05 (Paul's call: a lane goes only when a member of its own family bests it; the Qwen one freed 17.6 GB, the Gemma one shared its file with `gemma4-26b-a4b`). On GPU 1 alone use `muse-glimmer-30b`, ninfer's Inkling 2 Mini profiles, or ninfer's Qwen3.8-27B.
 
 **Keeping GPU 0 for ComfyUI:** tick **Reserve GPU 0 for ComfyUI** in the tray. The router restarts and lists only the GPU1-only presets (those whose `device` and `spec-draft-device` lines all say `CUDA1` in `presets.ini`; now only `muse-glimmer-30b`). With `muse-glimmer-30b` loaded and its image projector, GPU 0's memory did not change (4,289 to 4,276 MiB, 2026-10-31). Ticking it also stops a two-GPU Strata size, and those cannot start (from the tray, the front door or `start-strata.ps1`) while it is ticked; a size whose config says `"gpu": 1` (the single-card Qwen4) keeps running and can start. Untick it to get the full list back. Clients that name a hidden preset get an error until then.
 
-Names ending in `-dflash`, `-dflash2` or `-mtp` are the same model plus a small "drafter" that guesses tokens ahead for the big model to check. The output is the same model's; only speed changes. Speeds for these come from the 2026-09-14 benchmark (5 runs each, coding and essay prompts). A drafter that guesses code well can guess prose badly, so the `-dflash` coder and 26B lanes are for coding sessions.
+Names ending in `-dflash`, `-dflash2` or `-mtp` are the same model plus a small "drafter" that guesses tokens ahead for the big model to check. The output is the same model's; only speed changes. A drafter that guesses code well can guess prose badly, so the `-dflash` coder and 26B lanes are for coding sessions.
 
 "Thinking by default" is the preset's setting. **Pi overrides it** on the Qwen3.8 models: Pi sends its own thinking level, and Pi's choice wins. Press `Shift+Tab` to change it (off for fast answers); that also sets the effort (low / medium / xhigh). On the other presets Pi sends nothing and the preset decides (see the pins above). In Hermes, `hermes --provider llama-router` with `/reasoning low|medium|xhigh` sends a top-level `reasoning_effort`, which the router passes to the template like the kwarg (checked 2026-10-19 with `/apply-template`; the Hermes request itself was read from its code, not captured). The template rejects any other value with an HTTP 500; the local `pawl-patches` Hermes plugin lowers other levels to the nearest one the provider declares (`high` becomes `medium`). `qwen3-coder-30b` has no thinking mode, and Muse-Glimmer always reasons.
 
