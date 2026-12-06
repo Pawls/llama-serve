@@ -21,7 +21,7 @@ Write-Host '== catalog builder'
 if ($LASTEXITCODE -ne 0) { $failed += 'catalog builder' }
 
 Write-Host '== model removal'
-& pwsh -NoProfile -File (Join-Path $Root 'tray	estsemove-model.tests.ps1')
+& pwsh -NoProfile -File (Join-Path $Root 'tray/tests/remove-model.tests.ps1')
 if ($LASTEXITCODE -ne 0) { $failed += 'model removal' }
 
 Write-Host '== listener'
