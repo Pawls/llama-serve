@@ -9,6 +9,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
+using System.Management;
 using System.Net.Http;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -156,7 +157,7 @@ sealed class StrataSize
     public readonly string Script;       // start-strata.ps1's -Model value
     public readonly string Label;
     public readonly string RamWarning;   // shown when it starts with the memory saver off; null: none
-    string modelId;
+    Dictionary<string, object> config;
 
     public StrataSize(string script, string label, string ramWarning)
     {
@@ -167,22 +168,24 @@ sealed class StrataSize
 
     // /health's "model" while this size runs: "model_name" in the size's own config, read once. Null when the
     // config is missing or has none; the size then never shows as running.
-    public string ModelId
+    public string ModelId { get { return ConfigValue("model_name") as string; } }
+
+    // "gpu": 1 in the config is GPU 1 alone, which Reserve GPU 0 leaves free to run.
+    public bool BothGpus { get { return !1.Equals(ConfigValue("gpu")); } }
+
+    object ConfigValue(string key)
     {
-        get
+        if (config == null)
         {
-            if (modelId == null)
+            try
             {
-                try
-                {
-                    string text = File.ReadAllText(Path.Combine(StrataDir, "strata-" + Script + ".json"));
-                    var config = (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(text);
-                    modelId = config.ContainsKey("model_name") ? config["model_name"] as string : null;
-                }
-                catch (Exception) { }   // unreadable config: the size is simply not marked as running
+                string text = File.ReadAllText(Path.Combine(StrataDir, "strata-" + Script + ".json"));
+                config = (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(text);
             }
-            return modelId;
+            catch (Exception) { return null; }   // unreadable config: the size is simply not marked as running
         }
+        object value;
+        return config.TryGetValue(key, out value) ? value : null;
     }
 }
 
@@ -215,7 +218,7 @@ sealed class NinferClient
     readonly HttpClient http = new HttpClient { BaseAddress = new Uri(BaseUrl), Timeout = Timeout.InfiniteTimeSpan };
     readonly JavaScriptSerializer json = new JavaScriptSerializer();
 
-    // /v1/models' first id, e.g. "inkling-2-mini"; kept while the process lives (a busy server can miss a
+    // /v1/models' first id, e.g. "inkling-2-mini-swift"; kept while the process lives (a busy server can miss a
     // /health timeout) and cleared by ForgetModel once it is gone.
     public string Model { get; private set; }
 
@@ -567,13 +570,35 @@ static class ServerProcesses
     public static bool NinferRunning() { return AnyRunning("ninfer-serve", @"F:\AI\ninfer-3090\"); }
 
     // Strata's engine, which exists only while a model is loading or loaded (it exits on unload).
-    // Inkling has its own engine, which setup installs as a component under %LOCALAPPDATA%, not in the clone.
-    static readonly string InklingEngineDir = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Strata\components\shapes\inkling2\");
+    // Qwen4 has its own engine, which setup installs as a component under %LOCALAPPDATA%, not in the clone.
+    static readonly string ShapeEngineDir = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Strata\components\shapes\");
+
+    // The -Model size of the running Strata server: run-<size>.bat starts serve\server.py with --config
+    // ...\strata-<size>.json. Null when no server runs or WMI fails.
+    public static string StrataServerScript()
+    {
+        try
+        {
+            using (var searcher = new ManagementObjectSearcher("SELECT CommandLine FROM Win32_Process WHERE Name = 'python.exe'"))
+            {
+                foreach (ManagementBaseObject process in searcher.Get())
+                {
+                    string line = process["CommandLine"] as string;
+                    if (line == null || line.IndexOf(@"\serve\server.py", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    Match config = Regex.Match(line, @"\\strata-([^""\\]+)\.json", RegexOptions.IgnoreCase);
+                    if (config.Success) return config.Groups[1].Value;
+                }
+            }
+        }
+        catch (ManagementException) { }
+        return null;
+    }
 
     public static bool StrataEngineRunning()
     {
-        return AnyRunning("strata", @"F:\AI\strata\terminal\engine\") || AnyRunning("strata-inkling", InklingEngineDir);
+        return AnyRunning("strata", @"F:\AI\strata\terminal\engine\")
+            || new[] { "strata", "strata-q4-lite" }.Any(name => AnyRunning(name, ShapeEngineDir));
     }
 
     static bool AnyRunning(string processName, string exeDir)
@@ -696,27 +721,27 @@ sealed partial class TrayApp : ApplicationContext
     static readonly StrataSize[] StrataSizes =
     {
         new StrataSize("swift-iq3_s", "Swift 1.5 IQ3_S", null),
+        new StrataSize("qwen4-35b-a3b-custom-ud-q8-k-xl", "Qwen4 35B-A3B UD-Q8_K_XL (1M context, images)", null),
+        new StrataSize("qwen4-35b-a3b-ud-q4_k_xl", "Qwen4 35B-A3B UD-Q4_K_XL on GPU 1 (1M context, images)", null),
         new StrataSize("iq3_xxs", "Flash-Next IQ3_XXS (fastest)", null),
         new StrataSize("unsloth-ud-q4_k_xl",
             "Flash-Next UD-Q4_K_XL (4-bit, more accurate, slower)",
             "UD-Q4_K_XL leaves only ~4 GB of RAM free. Turn on the memory saver if other apps are open."),
-        new StrataSize("inkling-2-mini-sq-20", "Inkling 2 Mini SQ-20 (lossless, 360K, images)", null),
     };
 
     // The first is also start-ninfer.ps1's default.
     static readonly NinferModel[] NinferModels =
     {
         new NinferModel("qwen38-27b", "Qwen3.8-27B on GPU 1", "qwen3.8-27b"),
-        new NinferModel("inkling2-mini", "Inkling 2 Mini on GPU 1", "inkling-2-mini", "UD-IQ4_XS, 256K, images"),
         new NinferModel("inkling2-mini-swift", "Swift Inkling 2 Mini on GPU 1", "inkling-2-mini-swift", "IQ4_XS, 256K, images, thinks less"),
-        new NinferModel("inkling2-mini-2gpu", "Inkling 2 Mini on both GPUs", "inkling-2-mini-2gpu", "UD-IQ4_XS, 768K, images", true),
         new NinferModel("inkling2-mini-q8", "Inkling 2 Mini Q8 on both GPUs", "inkling-2-mini-q8", "UD-Q8_K_XL, 512K, images", true),
     };
 
     StrataState strataState = StrataState.Stopped;
     bool strataLoading;                 // a load the tray sent is in flight
     bool strataLaunching;               // a menu Start is stopping ninfer before it launches Strata
-    StrataSize strataStarted;           // the size the tray last started; two sizes can share a model id
+    StrataSize strataSize;              // the size whose server runs, or null when unknown; two sizes can share a model id
+    bool strataSizeLooked;              // the running server's command line was read for its size this run
     DateTime? strataStartRequestedAt;   // set while the tray waits for a Strata it started
     bool strataUnloading;               // an unload the tray sent is in flight
     bool strataStopping;                // stop-strata.ps1 is running
@@ -974,17 +999,17 @@ sealed partial class TrayApp : ApplicationContext
     }
 
     // Stopped: "Start Strata" lists the sizes. Running: "Strata model" marks the size that runs, and a click on
-    // another size restarts Strata with it. Strata splits across both GPUs, so nothing starts while GPU 0 is reserved.
+    // another size restarts Strata with it. While GPU 0 is reserved, only the sizes on GPU 1 alone can be picked.
     void UpdateStrataModelsMenu(bool strataStopped, bool reserved)
     {
         strataModelsMenu.Text = strataStopped ? "Start Strata" : "Strata model";
-        strataModelsMenu.Enabled = !strataStopping && !strataLaunching && !StrataIsLoading()
-            && !(strataStopped && reserved);
+        strataModelsMenu.Enabled = !strataStopping && !strataLaunching && !StrataIsLoading();
         foreach (ToolStripMenuItem item in strataModelsMenu.DropDownItems)
         {
             var size = (StrataSize)item.Tag;
-            bool running = !strataStopped && strata.Model == size.ModelId;
+            bool running = !strataStopped && IsRunningSize(size);
             item.Checked = running;
+            item.Enabled = !(reserved && size.BothGpus);
             string suffix = "";
             if (running) suffix = strataState == StrataState.Loaded ? "  (loaded)" : "  (unloaded, click to load)";
             item.Text = size.Label + suffix;
@@ -1087,6 +1112,7 @@ sealed partial class TrayApp : ApplicationContext
             bool ninferAnswering = await ninferQuery;
             if (quitting) return;
             strataState = ClassifyStrata(strataLoaded);
+            TrackStrataSize();
             strataEngineLoading = !strataStopping && strataState != StrataState.Loaded && ServerProcesses.StrataEngineRunning();
             bool ninferStartPending = ninferStartRequestedAt.HasValue;   // a failed start has its own notice
             // Checked again: a menu Stop or Start can finish while the queries above wait.
@@ -1433,7 +1459,9 @@ sealed partial class TrayApp : ApplicationContext
         bool reserve = !reserveGpu0;
         if (!await SetRouterFlagAsync(TraySettings.ReserveGpu0Key, reserve, "GPU 0")) return;
         reserveGpu0 = reserve;
-        bool stopStrata = reserve && strataState != StrataState.Stopped && !strataStopping;
+        StrataSize runningSize = RunningStrataSize();
+        bool stopStrata = reserve && strataState != StrataState.Stopped && !strataStopping
+            && (runningSize == null || runningSize.BothGpus);
         if (stopStrata) await StopStrataAsync(StrataStopFailure);
         NinferModel running = RunningNinferModel();
         bool stopNinfer = reserve && running != null && running.BothGpus && ninferState != NinferState.Stopped && !ninferStopping;
@@ -1441,7 +1469,7 @@ sealed partial class TrayApp : ApplicationContext
         string stopped = stopStrata && stopNinfer ? ", and Strata and ninfer were stopped."
             : stopStrata ? ", and Strata was stopped." : stopNinfer ? ", and ninfer was stopped." : ".";
         Notify(reserve
-            ? "GPU 0 reserved: only single-GPU presets are listed" + stopped + " Strata and two-GPU ninfer cannot start."
+            ? "GPU 0 reserved: only single-GPU presets are listed" + stopped + " Two-GPU Strata and ninfer models cannot start."
             : "GPU 0 released: all presets are listed again.", ToolTipIcon.Info);
     }
 
@@ -1502,7 +1530,7 @@ sealed partial class TrayApp : ApplicationContext
         {
             await StrataStartAsync(size);
         }
-        else if (strata.Model == size.ModelId)
+        else if (IsRunningSize(size))
         {
             if (strataState == StrataState.Unloaded) await StrataLoadAsync(size);
         }
@@ -1510,6 +1538,32 @@ sealed partial class TrayApp : ApplicationContext
         {
             await StrataStartAsync(size);
         }
+    }
+
+    // Two sizes can share a model id (Qwen4's two builds); then only the one the tray started is the running one.
+    bool IsRunningSize(StrataSize size)
+    {
+        return strata.Model != null && strata.Model == size.ModelId
+            && (strataSize == null || strataSize.ModelId != size.ModelId || strataSize == size);
+    }
+
+    // The size that runs, also while it starts or has no model loaded; null when Strata is stopped or unknown.
+    StrataSize RunningStrataSize() { return strataSize ?? StrataSizes.FirstOrDefault(IsRunningSize); }
+
+    // The tray's own start names the size; after a tray relaunch or a start by hand the server's command line does,
+    // read once per run. Forgotten when Strata stops, so a later start by hand of another size is read afresh.
+    void TrackStrataSize()
+    {
+        if (strataState == StrataState.Stopped)
+        {
+            strataSize = null;
+            strataSizeLooked = false;
+            return;
+        }
+        if (strataSize != null || strataSizeLooked || strataState == StrataState.Starting) return;
+        strataSizeLooked = true;
+        string script = ServerProcesses.StrataServerScript();
+        strataSize = StrataSizes.FirstOrDefault(s => s.Script == script);
     }
 
     // The ~4 GB-free size takes its RAM at every load, not only at server start.
@@ -1530,7 +1584,7 @@ sealed partial class TrayApp : ApplicationContext
             if (ninferState != NinferState.Stopped) await StopNinferAsync();
             // start-strata.ps1 unloads the router's model before Strata takes the GPUs.
             strataProcess.Start("-Model " + size.Script);
-            strataStarted = size;
+            strataSize = size;
             strataStartRequestedAt = DateTime.Now;
             strataState = StrataState.Starting;
         }

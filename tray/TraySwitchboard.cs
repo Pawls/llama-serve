@@ -157,7 +157,7 @@ sealed partial class TrayApp : ISwitchHost
                 return activeModel != null && activeModel.Id == target.UpstreamId && activeModel.Status == "loaded"
                     && strataState != StrataState.Loaded && ninferState == NinferState.Stopped;
             case "strata":
-                return strataState == StrataState.Loaded && strata.Model == target.UpstreamId;
+                return strataState == StrataState.Loaded && IsRunningSize(StrataSizes.First(s => s.Script == target.EntryId));
             default:
                 return ninferState == NinferState.Ready && ninfer.Model == target.UpstreamId;
         }
@@ -170,9 +170,29 @@ sealed partial class TrayApp : ISwitchHost
         {
             string engine = null, id = null;
             if (ninferState == NinferState.Ready) { engine = "ninfer"; id = ninfer.Model; }
-            else if (strataState == StrataState.Loaded) { engine = "strata"; id = strata.Model; }
+            else if (strataState == StrataState.Loaded) return Task.FromResult(StrataTarget(RunningStrataSize()));
             else if (activeModel != null) { engine = "router"; id = activeModel.Id; }
             return Task.FromResult(switchTargets.FirstOrDefault(t => t.Engine == engine && t.UpstreamId == id));
+        });
+    }
+
+    SwitchTarget StrataTarget(StrataSize size)
+    {
+        return size == null ? null : switchTargets.FirstOrDefault(t => t.Engine == "strata" && t.EntryId == size.Script);
+    }
+
+    // A Strata id two sizes share (Qwen4's two builds) names whichever of them runs, then a GPU 1 size while GPU 0
+    // is reserved, then the first. The "strata/<id>" name of the later size stays exact, as does the Load button.
+    Task<SwitchTarget> ISwitchHost.PreferAsync(SwitchTarget named)
+    {
+        return OnUi(() =>
+        {
+            if (named.Engine != "strata" || named.ModelId != named.UpstreamId) return Task.FromResult(named);
+            List<StrataSize> sharing = StrataSizes.Where(s => s.ModelId == named.UpstreamId).ToList();
+            StrataSize running = RunningStrataSize();
+            StrataSize pick = sharing.Contains(running) ? running
+                : reserveGpu0 ? sharing.FirstOrDefault(s => !s.BothGpus) : null;
+            return Task.FromResult(StrataTarget(pick) ?? named);
         });
     }
 
@@ -197,12 +217,11 @@ sealed partial class TrayApp : ISwitchHost
         };
     }
 
-    // The size serving now, when the tray started it; null after a start by hand, where /health's model id may
-    // fit more than one size.
+    // The size serving now; null while no model is loaded or the size is unknown.
     string StrataRunningSize()
     {
-        if (strataStarted == null || strata.Model == null || strata.Model != strataStarted.ModelId) return null;
-        return strataStarted.Script;
+        if (strataSize == null || strata.Model == null || strata.Model != strataSize.ModelId) return null;
+        return strataSize.Script;
     }
 
     // Unloads what holds the GPUs without stopping the servers: ninfer stops, Strata and the router lose their model.
@@ -236,7 +255,7 @@ sealed partial class TrayApp : ISwitchHost
             switch (target.Engine)
             {
                 case "router": error = await EnsureRouterAsync(target.UpstreamId); break;
-                case "strata": error = await EnsureStrataAsync(StrataSizes.First(s => s.ModelId == target.UpstreamId)); break;
+                case "strata": error = await EnsureStrataAsync(StrataSizes.First(s => s.Script == target.EntryId)); break;
                 default: error = await EnsureNinferAsync(NinferModels.First(m => m.ModelId == target.UpstreamId)); break;
             }
             WriteSwitchLog(error == null
@@ -308,7 +327,7 @@ sealed partial class TrayApp : ISwitchHost
     // Strata serves `size`: starts it, replaces another size, or loads the model if it is unloaded.
     async Task<string> EnsureStrataAsync(StrataSize size)
     {
-        if (reserveGpu0) return "GPU 0 is reserved for ComfyUI in the tray, and Strata needs both cards.";
+        if (reserveGpu0 && size.BothGpus) return "GPU 0 is reserved for ComfyUI in the tray, and " + size.Label + " needs both cards.";
         string waited = await WaitWhileStrataLoadsAsync();
         if (waited != null) return waited;
         DateTime launched = DateTime.Now;
@@ -316,7 +335,7 @@ sealed partial class TrayApp : ISwitchHost
         {
             await StrataStartAsync(size);
         }
-        else if (strata.Model != size.ModelId)
+        else if (!IsRunningSize(size))
         {
             if (await StopStrataAsync(StrataStopFailure) != 0) return StrataStopFailure;
             await StrataStartAsync(size);
@@ -327,8 +346,8 @@ sealed partial class TrayApp : ISwitchHost
         while (DateTime.Now - launched < SwitchStrataWait)
         {
             if (quitting) return "The tray is quitting.";
-            if (strataState == StrataState.Loaded && strata.Model == size.ModelId) return null;
-            if (strataState == StrataState.Unloaded && strata.Model == size.ModelId && !strataLoading && !strataUnloading)
+            if (strataState == StrataState.Loaded && IsRunningSize(size)) return null;
+            if (strataState == StrataState.Unloaded && IsRunningSize(size) && !strataLoading && !strataUnloading)
             {
                 if (!loadSent)
                 {
