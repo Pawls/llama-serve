@@ -180,6 +180,11 @@ ctx-size = 8192
     $goneSnap = Join-Path $disk 'llm\hub\models--pub--gone\snapshots\r\g.gguf'
     New-Item -ItemType Directory -Force (Split-Path $goneSnap) | Out-Null
     [IO.File]::CreateSymbolicLink($goneSnap, '..\..\blobs\g') | Out-Null
+    # An unused hub blob hardlinked into an unused repo folder: two rows, one file.
+    $twinBlob = Put 'llm\hub\models--pub--twin\blobs\t' 70
+    $twinFile = Join-Path $disk 'llm\pub\twin\t.gguf'
+    New-Item -ItemType Directory -Force (Split-Path $twinFile) | Out-Null
+    New-Item -ItemType HardLink -Path $twinFile -Target $twinBlob | Out-Null
     Put 'llm\xet\cas\chunk' $MiB2 | Out-Null
     Put 'llm\notes.md' 10 | Out-Null
     # Strata-data: a used mtp folder, an unused one, an unused model folder, an unused mmproj with its 0-byte marker.
@@ -223,7 +228,9 @@ ctx-size = 8192
     # One "path|bytes|folder|note" string per row, in path order.
     $expected = @(
         "$disk\llm\hub\models--pub--gone|50|True|$llmNote"
+        "$disk\llm\hub\models--pub--twin|70|True|$llmNote"
         "$disk\llm\pub\old|1000|True|$llmNote"
+        "$disk\llm\pub\twin|70|True|$llmNote"
         "$disk\llm\pub\used\stale.gguf|$MiB2|False|$llmNote"
         "$disk\n\_download|6|True|$buildNote"
         "$disk\n\cache\gone.pfx|$MiB2|False|$cacheNote"
@@ -237,6 +244,7 @@ ctx-size = 8192
     ) | Sort-Object
     Check 'unused: whole folders and the big unused files of used folders, each with bytes and a note; nothing in use, no build in use, no xet, no loose file, no file under 1 MiB' (
         @($un.unused | ForEach-Object { "$($_.path)|$($_.bytes)|$($_.folder)|$($_.note)" } | Sort-Object)) @($expected)
+    Check 'unused: the total counts a file listed in two rows once' $un.unusedBytes (50 + 70 + 1000 + 6 + 9 + 5 + 30 + 10 + 5 * $MiB2)
     Check 'unused: a used model''s caches are not unused but listed under caches, with their profile' (
         @($un.caches | ForEach-Object { , @($_.profile, $_.path, $_.bytes) })) @(, @('inkling2-mini', "$disk\n\cache\inkling2-mini.pfx", 70))
     $sz = $un
