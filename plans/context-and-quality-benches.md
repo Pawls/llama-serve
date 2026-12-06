@@ -88,7 +88,7 @@ is nothing to extend. Its bench plan was never started.
 
 ### A2 — Swift Inkling 2 Mini and Inkling Q8 with the `rk8v4` cache: more context in the same memory · Sonnet 5.5 / medium {#a2}
 
-**Status:** measured 2026-12-06 on ninfer-all `2026-12-06.2`, **waiting on Paul's call** (README.md § The `rk8v4`
+**Status:** measured 2026-12-06 on ninfer-all `2026-12-06.2`, **adopted for both profiles** (README.md § The `rk8v4`
 cache on ninfer-all): Swift 360,448 on one card (566 MiB free), Q8 688,128 on two (1.10 GiB free); both needles
 found, tool calls 3/3, speed level with MXFP8. ninfer-all's own table
 ([docs/inkling2.md § KV cache](https://github.com/iamwavecut/ninfer-all/blob/master/docs/inkling2.md)) measures
@@ -117,11 +117,13 @@ the four client configs, GPU 1 and GPU 0 · **After:** A1 (for `bench-needle.py`
 - [x] Quality on each passing size: `test-tool-calls.ps1 -BaseUrl http://127.0.0.1:8412 -Model <id>` 3/3, and
       `bench-depth.ps1 -BaseUrl http://127.0.0.1:8412 -Model <id> -Depth 2000,51000` within 5% of the README's
       MXFP8 rows (a slower cache format costs context its speed).
-- [ ] Decision for Paul, as a hitl `choose` task with the numbers: adopt `rk8v4` for one profile, both, or
-      neither. The cost is a cache format the model was not trained with.
-- [ ] Adopted: `start-ninfer.ps1` passes `--kv-dtype rk8v4` for those profiles with the new contexts; tray labels
+- [x] Decision for Paul, as a hitl `choose` task with the numbers: adopt `rk8v4` for one profile, both, or
+      neither. The cost is a cache format the model was not trained with. (**Both**, 2026-12-06.)
+- [x] Adopted: `start-ninfer.ps1` passes `--kv-dtype rk8v4` for those profiles with the new contexts; tray labels
       and the four client configs updated; each profile restarted through `start-ninfer.ps1` and its tool calls
-      rechecked. Dropped: README.md records the numbers and the reason.
+      rechecked. Dropped: README.md records the numbers and the reason. (2026-12-06 through `start-ninfer.ps1`:
+      Swift 360,448 rk8v4 `free 566.0 MiB`, Q8 688,128 `free 1.10 GiB`, tool calls 3/3 each; the MXFP8 `.pfx`
+      caches did not restore, as expected.)
 - [ ] PR opened and its review answered.
 
 **Strike when:** Paul's call is recorded and, if adopted, live.
