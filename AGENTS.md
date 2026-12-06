@@ -500,6 +500,7 @@ There is no unit-test suite. Verification is running the real thing:
 | Any router model load, any `presets.ini` or build change | `Select-String -Path logs\server.log -Pattern 'retrying without pipeline'`. **A hit means the model loaded degraded** and passes health checks while doing it, so every number from that boot is invalid. Then `nvidia-smi` for the spill check above. |
 | Editing `presets.ini` or upgrading llama.cpp | `.\test-tool-calls.ps1 -Model <name>` (all presets if no `-Model`). Exit 1 means a run failed. Fixes: a corrected `chat-template-file`, or a newer build. For Strata: `-BaseUrl http://127.0.0.1:8411`. |
 | Comparing drafter lanes or Strata sizes | `.\bench-depth.ps1 -Model a,b` (2k / 52k / 128k context). |
+| A new context size | `python bench-needle.py <base url> <entries> <model id>`: a code hidden in a long prompt, found or missed. Aim a few thousand tokens under the context; tokens per entry grow with the count. Watch `nvidia-smi` for the peak meanwhile. |
 | Thinking-length or logit-bias questions | `.\bench-thinking.ps1` with arms in `bench\logit-bias-arms.json`, tasks in `bench\tasks-*.jsonl`. |
 | Editing the tray or the switching logic | Run `install-tray.ps1`, then exercise it. Script-reachable parts first (status endpoints, the scripts the tray calls). The GPU handover between router and Strata was verified 2026-10-04 with 3 switches each way. |
 

@@ -22,7 +22,7 @@
     "qwen4-35b-a3b-ud-q4_k_xl": { "family": "qwen4-35b-a3b", "description": "Qwen4 35B-A3B on Strata, UD-Q4_K_XL on GPU 1 alone: 1M context, for when GPU 0 is busy or reserved.", "thinking": "on", "speed": { "code": 192, "prose": 159 } },
     "inkling2-mini-swift": { "family": "swift-inkling-2-mini", "description": "Swift Inkling 2 Mini IQ4_XS on ninfer, GPU 1 alone: Inkling 2 Mini retrained to think less.", "thinking": "on", "speed": { "code": 140, "prose": 107 } },
     "inkling2-mini-q8": { "family": "inkling-2-mini", "description": "Inkling 2 Mini UD-Q8_K_XL on ninfer, both GPUs: closer to full precision.", "thinking": "on", "speed": { "code": 80, "prose": 59 } },
-    "qwen38-27b": { "family": "qwen3.8-27b", "description": "Qwen3.8-27B on ninfer, GPU 1: the fastest single stream (a ~4-bit conversion; quality not compared).", "thinking": "on", "speed": { "code": 204 } }
+    "qwen38-27b": { "family": "qwen3.8-27b", "description": "Qwen3.8-27B on ninfer, GPU 1: the fastest single stream (a ~4-bit conversion; quality not compared).", "thinking": "on", "speed": { "code": 191, "prose": 98 } }
   },
   "_families": "Published benchmark scores, per family: source is the publisher's page they were read from (checked 2026-11-27), measuredOn the model that page measured (full precision, never the quant this PC runs). A score's setting is the harness or variant the page names. Only the publisher's own numbers for its own model: no score from another publisher's comparison column. A family with no row (qwen3-coder-30b-a3b: its card shows scores only as an image; qwen3.8-fable: third-party runs of other tests) shows dashes.",
   "families": {
