@@ -158,8 +158,9 @@ Other moving parts:
   **A new preset, Strata size or ninfer profile needs a row in
   `model-catalog.json`**; `.\test-model-finder.ps1` fails until it has one. Its `families` table holds each
   model's published benchmark scores (the publisher's own page, full precision, read 2026-11-27) and `benchmarks` what
-  each tests; a benchmark three families report becomes a sortable column by itself. Plan:
-  [dev-notes/archive/model-finder.md](./dev-notes/archive/model-finder.md).
+  each tests; a benchmark three families report becomes a sortable column by itself. Plans (shipped, archived):
+  [dev-notes/archive/model-finder.md](./dev-notes/archive/model-finder.md) and, for disk use, columns, search, delete
+  and the unused list, [dev-notes/archive/model-finder-manage.md](./dev-notes/archive/model-finder-manage.md).
 - **Memory saver.** [memory-saver.ps1](./memory-saver.ps1) closes and reopens background apps to free RAM for Strata.
   Since `--resident-experts` (2026-11-01) Swift and IQ3_XXS leave 21-28 GB free with the usual apps closed by hand, so
   it matters mainly for UD-Q4_K_XL (~4 GB free that way, ~3 GB with SonarLint running). Ticks live in `memory-saver.choices.json` (untracked); what it
@@ -524,10 +525,6 @@ republish it to the artifact URL named in the plan.
 [plans/context-and-quality-benches.md](./plans/context-and-quality-benches.md): Swift Inkling 2 Mini and Inkling Q8 on
 the `rk8v4` cache (A2), and Qwen3.8-27B on ninfer-all (A4), plus Swift Inkling's answer quality on the 50-task set
 against Swift 1.5 (A3). Bench sessions Paul starts; one PR per slice.
-
-[plans/model-finder-manage.md](./plans/model-finder-manage.md): the model finder shows each model's disk use and
-location, gets movable columns, two-way sort and fuzzy search, deletes a model completely from the page, and lists
-files no model uses. Its rule for pruning lanes (Paul's): a lane goes only when a member of its own family bests it.
 
 ## Git
 

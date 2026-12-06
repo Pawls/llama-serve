@@ -1,100 +1,8 @@
-# Model finder: manage models (storage, columns, search, delete) and prune text-only lanes
+# Model finder: manage models — shipped slices
 
-> F: is 95% full (98 GB free of 1.9 TB). Paul wants to manage disk use himself from the model finder: see what each
-> model costs on disk and where it lives, sort and rearrange columns freely, search by part of a name, and delete a
-> model completely without asking an agent. Separately, three text-only GPU 1 lanes go now.
-> Sign-off: `.\test-model-finder.ps1` and `.\test-switchboard.ps1` pass; the finder shows sizes that match
-> Explorer's for three spot-checked entries; a fixture removal deletes exactly the listed files and edits.
-> **Review focus:** hardlinked files (a file in `models\llm\hub` linked into a repo folder) counted once and deleted
-> through every link (S2, S4); a file shared by two entries never deleted by removing one (S4); a removal while
-> that model is loaded or a switch is in flight is refused (S4); a delete-unused path outside the scanned roots or
-> now in use is refused (S5); column state saved before a new benchmark column existed (S3).
-> **Flow:** lean
-> **Next:** S4's last box (`install-tray.ps1` and the real-front-door removal by Playwright) once `feat/qwen4-35b-a3b`
-> has merged (S1 waits only on its tray reinstall after the merge); S5 is done, so nothing else is open
-> **Branch:** S1 `chore/prune-text-lanes` (its own PR); S2-S5 `feat/finder-manage` (one PR), both off `main`
+The shipped bodies of [model-finder-manage.md](model-finder-manage.md).
 
-- [S1 — Remove three text-only GPU 1 lanes](#s1)
-- ~~[S2 — Files, sizes and location in the catalog and page](#s2)~~
-- ~~[S3 — Column chooser, two-way sort, fuzzy search](#s3)~~
-- [S4 — Delete a model from the page](#s4)
-- ~~[S5 — Files no model uses](#s5)~~
-
-## Traps
-
-- Model GGUFs in `F:\AI\models\llm\<publisher>\<repo>` are often hardlinks of files in `models\llm\hub`
-  (`link-hub-models.ps1`). Deleting one link frees nothing; size and freed-space numbers count a file once by its
-  file id, and deletion removes every link.
-- A hub blob also has a symlink in `hub\models--*\snapshots\<rev>\<name>` pointing at it (S1 found one for the
-  Q4_K_XL file). Deleting the blob leaves that symlink dangling: delete it too, and never count a symlink's size.
-- Strata configs live outside the repo (`F:\AI\strata\terminal`, untracked user files); never edit Strata source.
-- Two Strata sizes share the model id `qwen4-35b-a3b-ud-q4_k_xl` on purpose: a client entry is removed only when no
-  remaining entry has that model id.
-- `install-tray.ps1` restarts Paul's tray: say so when a slice runs it.
-- Never start an engine or load a model to test; the front door is tested with fake engines (`test-switchboard.ps1`).
-
-## Decisions
-
-- Removal rule (user): delete a lane only when a member of **its own family** bests it; Qwen4-35B-A3B does not
-  replace Qwen3.8-27B (a dense Qwen4 27B is awaited for that).
-- Removed now (user): `inkling2-mini-text` (`inkling2-mini` has images on the same file; 32K more context is not
-  worth a lane), `qwen3.8-27b-single` (no images, no use for BoxelBuilder), `gemma4-26b-a4b-single` (user's pick;
-  frees no disk, the two-GPU `gemma4-26b-a4b` uses the same file).
-- **Kept: ninfer `qwen38-27b`** (Paul confirmed 2026-12-05, on the agent's recommendation under the family rule). Once
-  `qwen3.8-27b-single` goes it is the only Qwen3.8-27B that runs on GPU 1 alone, and it is the fastest single
-  stream here (204 t/s code against 57 for the router's two-GPU lanes). No family member with images runs on one
-  card, so nothing in its family bests it. It costs ~21 GB (18 GB `.ninfer` + 3.1 GB v0.18.0 build); revisit when
-  the dense Qwen4 27B lands.
-- Delete in the finder = **full removal** (user): files no other entry uses (every hardlink), the launch definition,
-  the tray menu item, the `model-catalog.json` row, and the Pi, VS Code and opencode entries. Permanent delete, not
-  the Recycle Bin (the bin frees nothing). The repo is left with uncommitted edits.
-- The finder lists files no llama-serve model uses (user), with a warning that LM Studio or ComfyUI may use them.
-- Writes go through the front door on :8409 with its token (agent's call: the Load button set that precedent, and
-  the front door knows engine state, so it can refuse a removal of what is loaded or switching). The finder server
-  on :8407 stays read-only.
-- The ninfer `$Inkling` table moves from `start-ninfer.ps1` into `ninfer-profiles.json` (agent's call: removal then
-  edits data, not a script, and the tray builds its ninfer menu from the same file instead of a C# table).
-- The router keeps a removed preset until its next start; the removal does not restart it (agent's call: a restart
-  can evict what Paul runs). The page says so.
-
-Implementation calls (agent's, from the builder check):
-
-- **Preview:** the dialog shows the server's plan: `POST /switchboard/remove {engine, id, dryRun: true}` runs
-  `remove-model.ps1 -WhatIf` and returns the same JSON a real removal prints (`delete: [{path, bytes, links}]`,
-  `keep: [{path, usedBy}]`, `edits: [file]`, `bytesFreed`, `notes`). The tray runs the script through
-  `HiddenScript.StartInfo` like `BuildModelCatalog`, one JSON object on stdout, 120 s timeout.
-- **`ninfer-profiles.json`:** `{ "<profile>": { "modelId", "label", "detail", "build": "inkling" | "v018", "file",
-  "context", "gpus" ("" = GPU 1), "vision" (default true), "effort" (optional) } }`. `build` maps to
-  `$InklingBuild` / `$Build` in `start-ninfer.ps1`; `qwen38-27b` is `"build": "v018"` and still starts through
-  run.bat, its `file` used only for sizing. First row is the default.
-- **Strata rows in the tray:** a `StrataSizes` row shows only when its `strata-<size>.json` and `run-<size>.bat`
-  exist, checked whenever the menu is built.
-- **"Loaded" for the front door:** refuse when the router has that preset loaded or loading, when Strata runs that
-  size (`IsRunningSize`), when ninfer runs that profile (`RunningNinferModel`), or while any switch runs.
-- **`presets.ini` edit:** a section runs from its `[id]` line to the line before the next section's leading comment
-  block; its own leading block is the run of `;` lines directly above `[id]` with no blank line between. The file's
-  newline style is kept. Pi's `models.json` and VS Code's `chatLanguageModels.json` are JSONC with `//` comments
-  (Pi's explain its pins), so a JSON round trip would drop them: remove the entry's text block instead (the
-  `"<id>": { ... }` member or the `{ "id": "<id>", ... }` array element with its separating comma and any `//` lines
-  directly above it), then check the result still parses. `opencode.jsonc` is generated: remove ids from its
-  `providers.*.models` with a hashtable round trip as `sync-opencode.ps1` writes it (S1's one-off did this), or rerun
-  `sync-opencode.ps1` from the main checkout.
-- **Partial failure:** files are deleted one by one; on the first error it stops, reports what it deleted and the
-  error, and makes no config edit. No rollback.
-- **`location`:** the router `model` file's folder, Strata `--native`'s folder, ninfer's `file`.
-- **Sizes:** no hashing; one handle open per file. If the real build passes 30 s, raise `CatalogBuildTimeout` to
-  90 s and record the time.
-- **Unused notes:** ninfer `ninfer-*` folders other than the two builds in use and `_download`: "old ninfer build or
-  download"; `ninfer-3090\cache\*.pfx` of no profile: "context cache of a removed profile"; under `Strata-data`:
-  "in no Strata config; Strata setup may download it again"; under `models\llm`: "LM Studio or another app may use
-  it".
-- **Columns state:** key `model-finder.columns` with `v: 1`; a saved `sortChosen` sort from `model-finder.filters`
-  becomes `{sort, dir: 'desc'}`. Drag a header onto another to insert before it. Search filters only (no ranking),
-  in both lists.
-- **Page e2e (S4):** a throwaway `[zz-delete-test]` preset pointing at a 1 MB dummy GGUF in the scratchpad, removed
-  through the real front door from the page by Playwright; the router is not restarted.
-
-### S1 — Remove three text-only GPU 1 lanes · Sonnet 5.5 / medium {#s1}
+### ~~S1 — Remove three text-only GPU 1 lanes~~ {#s1}
 
 **Status:** done on `chore/prune-text-lanes` except the tray reinstall, which waits for the merge (the tray runs
 from the main checkout). 36.3 GB freed (17.6 GB Q4_K_XL, 18.7 GB `inkling2-mini-text.pfx`).
@@ -120,13 +28,13 @@ from the main checkout). 36.3 GB freed (17.6 GB Q4_K_XL, 18.7 GB `inkling2-mini-
       compiles. `.\test-model-finder.ps1`: every check passes except "every real entry has a model-catalog.json
       row", which fails on `main` too (the installed Qwen4 Strata configs have their rows only on the unmerged
       `feat/qwen4-35b-a3b`).
-- [ ] After the merge: `install-tray.ps1` in the main checkout (restarts the tray); the ninfer submenu lacks the
-      text item. Blocked: #41 merged 2026-12-05, but the main checkout `F:\AI\llama-serve` is on
-      `feat/qwen4-35b-a3b` (another session's arc, no PR yet), which does not have #41. Run it once that branch has
-      main merged in or the checkout is back on `main`.
+- [x] After the merge: `install-tray.ps1` in the main checkout (restarts the tray); the ninfer submenu lacks the
+      text item. Done 2026-12-05 once #42 merged: the main checkout is detached at `origin/main` (the
+      `llama-serve-prune` worktree holds the `main` branch), the tray rebuilt and restarted from it; `main`'s
+      `NinferModels` has no text row. The menu itself was not driven.
 - Cancel if: Paul reverses a pick before the PR.
 
-### ~~S2 — Files, sizes and location in the catalog and page · Opus 5.5 / medium~~ {#s2}
+### ~~S2 — Files, sizes and location in the catalog and page~~ {#s2}
 
 **Status:** done on `feat/finder-manage` 2026-12-05 (not merged; S3-S5 follow on the same branch).
 **Touches:** `model-sources.ps1`, new `model-files.ps1`, `model-catalog.ps1`, `tray/TrayModelFinder.cs`
@@ -183,7 +91,7 @@ Playwright on the worktree's `web/` with a real catalog: no page errors, and siz
 - **Note (for S5):** `F:\AI\strata\terminal\data\expert-profile.bin` is shared by three Strata sizes and lies outside
   the scanned roots; `F:\AI\Strata-data\mtp\rt` is shared by three sizes too.
 
-### ~~S3 — Column chooser, two-way sort, fuzzy search · Opus 5.5 / medium~~ {#s3}
+### ~~S3 — Column chooser, two-way sort, fuzzy search~~ {#s3}
 
 **Status:** done on `feat/finder-manage` 2026-12-05 (not merged; S4-S5 follow on the same branch).
 **Touches:** `web/model-finder.js`, `web/model-finder.html`, `web/model-finder.test.mjs`, README § Using the model finder.
@@ -225,7 +133,7 @@ Frees onto Context (lands just before it) all survive a reload; Escape closes th
 - **Ruling:** headers are rebuilt only when the columns or the sort change, so the 5 s status poll neither takes
   focus off a header nor drops a drag in progress. Images sorts like a number (models that read images first).
 
-### S4 — Delete a model from the page · Opus 5.5 / high {#s4}
+### ~~S4 — Delete a model from the page~~ {#s4}
 
 **Status:** in progress on `feat/finder-manage` (boxes 1-4 done 2026-12-05; the last waits on the Qwen4 arc's merge).
 **Touches:** new `ninfer-profiles.json`, `start-ninfer.ps1`, `model-sources.ps1` (reads it), `sync-opencode.ps1`,
@@ -252,7 +160,7 @@ new `remove-model.ps1`, `tray/Switchboard.cs` + `tray/TraySwitchboard.cs` (`POST
 - [x] Page: a **Delete** button per row (disabled while loaded); its dialog lists files to delete with sizes and
       links, files kept and the entry that keeps each, the config edits and the router-restart note; the confirm
       button reads "Delete 17.6 GB". After success the catalog reloads.
-- [ ] `install-tray.ps1` (restarts the tray); a removal of a fixture preset through the real front door from the
+- [x] `install-tray.ps1` (restarts the tray); a removal of a fixture preset through the real front door from the
       page, driven by Playwright, against a throwaway preset section added for the test and a dummy file.
 
 - **Note (2026-12-05, stopped mid-slice at the context line):** done: `ninfer-profiles.json` (start-ninfer.ps1 prints
@@ -296,10 +204,25 @@ new `remove-model.ps1`, `tray/Switchboard.cs` + `tray/TraySwitchboard.cs` (`POST
   before the first delete, so a bad edit stops the removal with nothing gone; the preview lists the same edits.
 - **Ruling:** `-WhatIf` is a plain switch, not `SupportsShouldProcess`, so a preview cannot leak into the scripts the
   removal calls (`model-catalog.ps1`, `sync-opencode.ps1`).
+- **Note (2026-12-05, third session):** merged `main` (#42) in; `ninfer-profiles.json` keeps `qwen38-27b`,
+  `inkling2-mini-swift` and `inkling2-mini-q8` (split 1,3). The real front door, on this branch's tray, removed a
+  throwaway `[zz-delete-test]` preset (with a `;` comment block) and its `model-catalog.json` row, pointing at a 1 MiB
+  dummy GGUF in the scratchpad, from the page by Playwright: 14/14 checks (token asked, a preview of one file and three
+  edits with the router note, "Delete 1 MB", nothing deleted by the preview, the notice, the row gone after the
+  rescan, the file and its emptied folder gone, no page errors). Afterwards `presets.ini` and `model-catalog.json` were
+  byte-identical to the commit and Pi's `models.json` and VS Code's `chatLanguageModels.json` unchanged. The router
+  was not restarted. `.\test-switchboard.ps1` 133/133, `.\test-model-finder.ps1` all pass (the Qwen4 rows are on
+  `main` now), `node --test web/model-finder.test.mjs` 60/60.
+- **Ruling:** that check ran on this branch's tray, swapped in for Paul's for a few minutes and swapped back: built
+  with `csc` into the worktree's `tray\bin`, not `install-tray.ps1`, which would point the logon task and the Start
+  menu shortcut at the worktree. The worktree had a copy of `tray-settings.json` for the run (front door on).
+- **Finding:** `sync-opencode.ps1` writes the front-door token path of the checkout it runs from, so the removal run
+  by the worktree's tray pointed opencode at `F:\AI\llama-serve-manage\logs\switchboard-token`; restored by hand.
+  From the main checkout, where the tray runs, the path is right.
 - **Ruling:** the page's Delete is not blocked by Reserve GPU 0 or a missing tray menu item (removing needs no GPU),
   only by the front door's reach and the entry being loaded or loading; after a delete it reloads `catalog.json?rescan=1`.
 
-### ~~S5 — Files no model uses · Opus 5.5 / medium~~ {#s5}
+### ~~S5 — Files no model uses~~ {#s5}
 
 **Status:** done on `feat/finder-manage` 2026-12-05 (not merged; waits with S4's last box).
 **Touches:** `model-catalog.ps1`, `model-files.ps1`, `remove-model.ps1` (`-UnusedPath`),
