@@ -232,7 +232,7 @@ ctx-size = 8192
 
 '@
     $pi = Join-Path $disk 'pi\models.json'
-    Save $pi (Crlf ($piHead + $piKeepA + ",`n" + $piVictim + $piLast + $piStrata + $piQShared + ",`n" + $piQAlone +
+    Save $pi (Crlf ($piHead + $piVictim + $piKeepA + ",`n" + $piLast + $piStrata + $piQShared + ",`n" + $piQAlone +
         $piNinfer + $piInk + $piSwift + $piTail))
 
     # VS Code: tabs, no final newline, no comments; the Anthropic group is not ours.
@@ -316,7 +316,7 @@ ctx-size = 8192
         if (-not $json) { Write-Host "        stdout was not one JSON object: $($out -join "`n")" }
         [pscustomobject]@{ Code = $code; Json = $json }
     }
-    function Deleted($Run) { @($Run.Json.deleted | Sort-Object) }
+    function Deleted($Run) { , @($Run.Json.deleted | Sort-Object) }
 
     Write-Host 'Preview'
     Check 'fixture: opencode lists the router presets before any removal' (RouterIds) @('keep-a', 'victim', 'last')
@@ -335,7 +335,7 @@ ctx-size = 8192
 
     Write-Host 'Unknown entry'
     $u = Invoke-Remove router no-such-preset
-    Check 'unknown id: exit 1, not_found, nothing changed' @($u.Code, $u.Json.error.type, ((Snapshot) -join '|') -eq ($before -join '|')) @(
+    Check 'unknown id: exit 1, not_found, nothing changed' @($u.Code, $u.Json.error.type, (((Snapshot) -join '|') -eq ($before -join '|'))) @(
         1, 'not_found', $true)
 
     Write-Host 'Router'
@@ -349,7 +349,7 @@ ctx-size = 8192
         $mHead + $mKeepA + ",`n" + $mSwift + $mLast + $mTail)
     $piAfterVictim = Crlf ($piHead + $piKeepA + ",`n" + $piLast + $piStrata + $piQShared + ",`n" + $piQAlone + $piNinfer + $piInk +
         $piSwift + $piTail)
-    Check 'router: Pi loses the llama.cpp override; the group comment and unsloth''s id stay' (Text $pi) $piAfterVictim
+    Check 'router: Pi loses the override under the group comment, which stays for the next pin; unsloth''s id stays' (Text $pi) $piAfterVictim
     $vAfterVictim = $vRouter + $vStrata + $vQAlone + $vNinfer + $vSwift + $vTail
     Check 'router: VS Code loses the router element and the comma before it; Anthropic''s id stays' (Text $vscode) $vAfterVictim
     Check 'router: opencode regenerated without it' (RouterIds) @('keep-a', 'last')
@@ -385,7 +385,7 @@ ctx-size = 8192
         ",`n" + $piLast + $piStrata + $piQShared + "`n" + $piNinfer + $piTail))
     $before = Snapshot
     $n = Invoke-Remove ninfer ink-2gpu
-    Check 'ninfer: the last profile is refused, nothing changed' @($n.Code, $n.Json.error.type, ((Snapshot) -join '|') -eq ($before -join '|')) @(
+    Check 'ninfer: the last profile is refused, nothing changed' @($n.Code, $n.Json.error.type, (((Snapshot) -join '|') -eq ($before -join '|'))) @(
         1, 'last_profile', $true)
 
     Write-Host 'Failure part way'
