@@ -28,7 +28,7 @@
 - [~~A1 — `qwen3.8-27b-single` at 262K on GPU 1~~ — CANCELLED 2026-12-05](#a1)
 - [A2 — Swift Inkling 2 Mini and Inkling Q8 with the `rk8v4` cache: more context in the same memory](#a2)
 - [~~A3 — Swift Inkling 2 Mini's answer quality on the 50-task set~~ — SHIPPED 2026-12-06](#a3)
-- [A4 — Qwen3.8-27B on ninfer-all](#a4)
+- [~~A4 — Qwen3.8-27B on ninfer-all~~ — SHIPPED 2026-12-06](#a4)
 - [~~A5 — Swift Inkling 2 Mini beside the base model~~ — SHIPPED 2026-12-03](#a5)
 
 ## Traps
@@ -88,7 +88,7 @@ is nothing to extend. Its bench plan was never started.
 
 ### A2 — Swift Inkling 2 Mini and Inkling Q8 with the `rk8v4` cache: more context in the same memory · Sonnet 5.5 / medium {#a2}
 
-**Status:** measured 2026-12-06 on ninfer-all `2026-12-06.2`, **waiting on Paul's call** (README.md § The `rk8v4`
+**Status:** measured 2026-12-06 on ninfer-all `2026-12-06.2`, **adopted for both profiles** (README.md § The `rk8v4`
 cache on ninfer-all): Swift 360,448 on one card (566 MiB free), Q8 688,128 on two (1.10 GiB free); both needles
 found, tool calls 3/3, speed level with MXFP8. ninfer-all's own table
 ([docs/inkling2.md § KV cache](https://github.com/iamwavecut/ninfer-all/blob/master/docs/inkling2.md)) measures
@@ -117,11 +117,13 @@ the four client configs, GPU 1 and GPU 0 · **After:** A1 (for `bench-needle.py`
 - [x] Quality on each passing size: `test-tool-calls.ps1 -BaseUrl http://127.0.0.1:8412 -Model <id>` 3/3, and
       `bench-depth.ps1 -BaseUrl http://127.0.0.1:8412 -Model <id> -Depth 2000,51000` within 5% of the README's
       MXFP8 rows (a slower cache format costs context its speed).
-- [ ] Decision for Paul, as a hitl `choose` task with the numbers: adopt `rk8v4` for one profile, both, or
-      neither. The cost is a cache format the model was not trained with.
-- [ ] Adopted: `start-ninfer.ps1` passes `--kv-dtype rk8v4` for those profiles with the new contexts; tray labels
+- [x] Decision for Paul, as a hitl `choose` task with the numbers: adopt `rk8v4` for one profile, both, or
+      neither. The cost is a cache format the model was not trained with. (**Both**, 2026-12-06.)
+- [x] Adopted: `start-ninfer.ps1` passes `--kv-dtype rk8v4` for those profiles with the new contexts; tray labels
       and the four client configs updated; each profile restarted through `start-ninfer.ps1` and its tool calls
-      rechecked. Dropped: README.md records the numbers and the reason.
+      rechecked. Dropped: README.md records the numbers and the reason. (2026-12-06 through `start-ninfer.ps1`:
+      Swift 360,448 rk8v4 `free 566.0 MiB`, Q8 688,128 `free 1.10 GiB`, tool calls 3/3 each; the MXFP8 `.pfx`
+      caches did not restore, as expected.)
 - [ ] PR opened and its review answered.
 
 **Strike when:** Paul's call is recorded and, if adopted, live.
@@ -130,51 +132,9 @@ the four client configs, GPU 1 and GPU 0 · **After:** A1 (for `bench-needle.py`
 
 Row in README.md (2026-12-06). Body: [context-and-quality-benches_SHIPPED.md](./context-and-quality-benches_SHIPPED.md#a3).
 
-### A4 — Qwen3.8-27B on ninfer-all · Opus 5.5 / medium {#a4}
+### ~~A4 — Qwen3.8-27B on ninfer-all~~ · Opus 5.5 / medium — SHIPPED 2026-12-06 {#a4}
 
-**Status:** measured 2026-12-06 on ninfer-all `2026-12-06.2`; **waiting on Paul's call** (README.md § Qwen3.8-27B on
-ninfer-all 2026-12-06.2). Answers: the installed artifact loads as it is (no download); ninfer-all's recipe is
-`configs\qwen3.8-27b-dflash2.ini` (rk4v4, DFlash2; `rk8v4` holds less); `--tensor-parallel` and `--devices` stages
-do split Qwen3.5-core models (dense included), but one card already holds 262,144, the model's trained context, so
-two cards were not tried. With `--draft-tokens 7` it matches v0.18.0's code speed at 262K (v0.18.0: 188K); prose is
-2-6% slower.
-
-- **Note (from the Qwen4 plan, archived 2026-12-05):** ninfer-all `2026-12-05.1` also runs Qwen4-35B-A3B; its
-  n-gram tables are Strata's shard 2 files byte for byte, so only the `.ninfer` model would need downloading (ask
-  Paul first). That build was deleted with the other unused ones on 2026-12-05; its archive is in
-  `F:\AI\ninfer-3090\_download\2026-12-05.1`, and A4 needs a build at least that new anyway. **Since 2026-12-06
-  ninfer-all `2026-12-06.2` is installed** (`$InklingBuild`), so A4 runs on it with nothing to unpack. Also left from that
-  plan: `F:\AI\Strata-data\models\qwen4-35b-a3b\Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf` (25 GB) was only the
-  conversion's input, but setup lists it, so deleting it may make an update fetch it again (unchecked).
-
-**Touches:** `start-ninfer.ps1` (the default `qwen38-27b` profile), README.md, the four client configs, GPU 1 and
-GPU 0 · **After:** A1 (for `bench-needle.py`) · **Seam:** ninfer-serve's `/v1/chat/completions` on :8412
-
-- [x] Read ninfer-all's docs for Qwen3.8-27B: artifact version, `--kv-dtype` choices, whether two GPUs apply.
-      Record the answers under this slice's Status.
-- [x] If it needs a new artifact download: ask Paul first (hitl `choose`, with size and disk free on F:). If he
-      declines, strike the slice as dropped. (Not needed: the installed artifact loads.)
-- [x] One card on ninfer-all: the largest `--max-context` up to 262144 with the cache format that ninfer-all's
-      table rates best, starting with at least 500 MiB free. Then `bench-depth.ps1 -BaseUrl
-      http://127.0.0.1:8412 -Depth 2000,52000,128000` against v0.18.0's README numbers (204 / 171 / 146 code on
-      2026-10-18).
-- [x] Two cards, only if the docs say a dense model splits: 262144 with an 8-bit cache, same checks. (Skipped:
-      one card holds 262,144.)
-- [x] For the arm kept: `bench-needle.py` near full context found, `test-tool-calls.ps1 -BaseUrl
-      http://127.0.0.1:8412` 3/3, JSON mode parses.
-- [x] Keep v0.18.0 unless ninfer-all gives more context at no more than 5% lower decode; Paul decides (hitl
-      `choose`). Adopted: `start-ninfer.ps1`, client configs and AGENTS.md's ninfer bullet updated, v0.18.0 kept
-      for rollback. Dropped: README.md says why. (**Adopted 2026-12-06**, Paul: +39% context for the prose cost.
-      `ninfer-profiles.json` gained `args`, and `"build": "all"` replaced `"inkling"`.)
-- [x] Started through `start-ninfer.ps1 -Model qwen38-27b`: capacity line 262,144 with ~620 MiB free, tool calls
-      3/3, JSON mode; then each Inkling profile once (their command line moved to the build folder and `args`),
-      tool calls 3/3. Paul's go-ahead first: it stops the router. (2026-12-06: Qwen 262,144 rk4v4 `free 622.0 MiB`,
-      GPU 1 22,934 MiB, tool calls 3/3, JSON 3/3, every `reasoning_effort` from none to max accepted, its `.pfx`
-      written at stop; Swift `free 650.0 MiB` and Q8 `free 1.85 GiB` as before, both caches restored, tool calls
-      3/3 each.)
-- [ ] PR opened and its review answered.
-
-**Strike when:** the call is recorded and, if adopted, live.
+Profile `qwen38-27b` on ninfer-all at 262K (PR #47). Body: [context-and-quality-benches_SHIPPED.md](./context-and-quality-benches_SHIPPED.md#a4).
 
 ### ~~A5 — Swift Inkling 2 Mini beside the base model~~ · Opus 5.5 / medium — SHIPPED 2026-12-03 {#a5}
 
