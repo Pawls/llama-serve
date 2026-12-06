@@ -717,6 +717,27 @@ v0.18.0 (2026-11-12) is the first release with both of our reports fixed: the ou
 - Not tested: images, streaming, a client, and long sessions. The concurrent same-prefix crash (upstream #414) is still open, and the `qwen38-27b` profile still runs one lane.
 - **Which to run:** v0.18.0.
 
+### Qwen3.8-27B on ninfer-all 2026-12-06.2 (measured 2026-12-06)
+
+ninfer-all (the engine Inkling runs on, [below](#inkling-2-mini-measured-2026-11-21)) also serves Qwen3.8-27B, and **loads the installed `models\qwen3_8_27b.ninfer` as it is** (18,982,458,624 bytes, from 2026-10-16; its downloader now pins a 20,437,521,664-byte revision, not fetched). Started by hand from its `configs\qwen3.8-27b-dflash2.ini` (rk4v4, DFlash2, `--gdn-state-fp16`) on GPU 1, build `2026-12-06.2`:
+
+- **Context: the full 262,144 tokens fit on one card**, start log `free 624.0 MiB` (`free 622.0 MiB` with `--structured-output`), against v0.18.0's 188K (`run.bat`'s DFlash2 ceiling). The config's own 192,512 leaves 1.77 GiB.
+- **Checks at 262K:** the needle (`bench-needle.py`, a code hidden at 37% of a 258,165-token prompt) found in 290 s with GPU 1 peaking at 22,934 MiB, no spill; tool calls 3/3 (twice); JSON mode 3/3 with `--structured-output` (without it the server refuses `response_format` with HTTP 400).
+- **The config drafts 5 tokens; v0.18.0's `run.bat` drafts 7.** At 5 code is slower; `--draft-tokens 7` (same memory) closes the gap.
+- Two GPUs were not tried: one card already holds the model's full trained context (`n_ctx_train 262144`).
+
+Speed, driver 621.47, GPU 1 undervolted to 1650 MHz, `bench-depth.ps1 -Depth 2000,52000,128000 -Runs 3`, thinking off, default temperature, a fresh start before every round; medians of three round medians, net tok/s. v0.18.0 and ninfer-all with 5 drafts ran interleaved; the three rounds with 7 drafts ran right after them:
+
+| | Context | GPU 1 peak | Code 2k / 52k / 128k | Essay 2k / 52k / 128k |
+|---|---|---|---|---|
+| v0.18.0 `run.bat qwen38-27b` (DFlash2 K=7) | 188K | 22,134 MiB | 191 / 169 / 143 | 98 / 85 / 74 |
+| ninfer-all, K=5 (its config) | 262K | 22,934 MiB | 170 / 146 / 130 | 97 / 87 / 75 |
+| **ninfer-all, K=7** | 262K | 22,934 MiB | **192 / 167 / 144** | 93 / 83 / 72 |
+
+The table is rounded. From the unrounded medians (v0.18.0 code 191.4 / 168.9 / 143.3, essay 98.2 / 84.7 / 74.4; K=7 code 191.7 / 167.1 / 143.9, essay 92.6 / 83.1 / 72.4), with 7 drafts ninfer-all gives 39% more context (262,144 against v0.18.0's 188,416) at the same code speed (+0.2%, -1.1%, +0.4%) and slower prose (-5.7%, -1.9%, -2.7%). Round-to-round spread was up to 12% on code at 2k in every arm. Logs: `logs\bench-depth-20261206-{0406,0428,0449}.txt` (v0.18.0), `-{0414,0435,0457}.txt` (K=5), `-{0504,0511,0517}.txt` (K=7).
+
+**Not adopted yet: Paul's call.** The plan's bar was no more than 5% lower decode; code meets it, prose at 2k misses it (-5.7%). Adopting means a ninfer-all profile for Qwen in `ninfer-profiles.json` (it runs through v0.18.0's `run.bat` today), 262144 in the four client configs and the tray label, and v0.18.0 kept for rollback.
+
 ## Inkling 2 Mini (measured 2026-11-21)
 
 Thinking Machines' Inkling 2 Mini is a looped MoE: 26.4B parameters, 3.4B active per token, and its middle 12 layers run three times with the same weights, so a token passes through 48 layers. It reasons (effort `none` to `max`; `none` still reasons briefly) and reads images. It runs through **ninfer-all**, on GPU 1 or on both GPUs, not through the router: ninfer-all decodes it about twice as fast as llama.cpp, reads prompts about 2.7 times as fast, and holds 256K of context on one card where llama.cpp stops at 64K.
@@ -725,16 +746,16 @@ Thinking Machines' Inkling 2 Mini is a looped MoE: 26.4B parameters, 3.4B active
 
 | Profile (`-Model`) | Model id | Weights | GPUs | Context | Code, net tok/s 2k / 51k |
 |---|---|---|---|---|---|
-| `inkling2-mini-swift` | `inkling-2-mini-swift` | Swift IQ4_XS, thinks less ([below](#swift-inkling-2-mini-measured-2026-12-03)) | GPU 1 | 256K | 140 / 117 (2026-12-03, estimate) |
-| `inkling2-mini-q8` | `inkling-2-mini-q8` | UD-Q8_K_XL | both | 512K | 75 / 65 |
+| `inkling2-mini-swift` | `inkling-2-mini-swift` | Swift IQ4_XS, thinks less ([below](#swift-inkling-2-mini-measured-2026-12-03)) | GPU 1 | 256K | 137 / 109 |
+| `inkling2-mini-q8` | `inkling-2-mini-q8` | UD-Q8_K_XL | both | 512K | 76 / 67 |
 
-The Q8 profile's context and speed are those of ninfer-all 2026-11-23.9 ([below](#ninfer-all-2026-11-239-mxfp8-kv-cache-measured-2026-11-23)); 2026-11-25.3 has the same context and, measured, the same speed ([below](#ninfer-all-2026-11-253-measured-2026-11-25)). Both ids are in Pi (provider `ninfer`), VS Code chat (group **ninfer**) and opencode with these context sizes; pick the one that is running. Hermes's config has no ninfer provider (checked 2026-12-05). Use `inkling2-mini-swift` unless the work needs more than 256K or the closest weights to the original: it is the fastest and leaves GPU 0 free.
+Both speeds are ninfer-all 2026-12-06.2's ([below](#ninfer-all-2026-12-062-measured-2026-12-06)): Swift the median of three rounds, Q8 one round (an estimate). Both ids are in Pi (provider `ninfer`), VS Code chat (group **ninfer**) and opencode with these context sizes; pick the one that is running. Hermes's config has no ninfer provider (checked 2026-12-05). Use `inkling2-mini-swift` unless the work needs more than 256K or the closest weights to the original: it is the fastest and leaves GPU 0 free.
 
 **Removed 2026-12-05** (Paul's call, once [Qwen4-35B-A3B](#qwen4-35b-a3b-on-strata-measured-2026-12-04-and-2026-12-05) held 1M on Strata): the base model's UD-IQ4_XS profiles `inkling2-mini` (GPU 1, 256K, 114 / 94-95 tok/s code) and `inkling2-mini-2gpu` (both GPUs, 768K, 100 / 80), their weights and caches, [Inkling on Strata](#inkling-2-mini-on-strata-measured-2026-11-24), the router's GGUF, and every ninfer-all build but the one in use. The text-only `inkling2-mini-text` (288K, [below](#inkling-2-mini-text-only-on-gpu-1-measured-2026-11-30)) went earlier that day. The measurements below that use those profiles stay as records.
 
 What runs:
 
-- **Engine:** [iamwavecut/ninfer-all](https://github.com/iamwavecut/ninfer-all) release `2026-12-03.1` (commit `1df7897`) since 2026-12-03, the Windows CUDA 12.9 package (archive SHA-256 matched), unpacked into `F:\AI\ninfer-3090\ninfer-windows-x64-cuda12.9-sm70-75-80-86-89-1df7897c45a6` ([below](#swift-inkling-2-mini-measured-2026-12-03)). The releases before it, measured below (`2026-12-01.4`, `2026-11-25.3`, `2026-11-23.9`, `2026-11-21.4`), and the unused `2026-12-05.1`, were deleted on 2026-12-05 with no rollback copy (Paul's call); the archives of `2026-12-03.1` and `2026-12-05.1` stay in `F:\AI\ninfer-3090\_download\`. ninfer-all continues the ninfer-3090 line and also serves Qwen3.8-27B, but `start-ninfer.ps1` keeps Qwen on v0.18.0 (not re-measured on ninfer-all). The release notes of both say their CI does not run inference on a GPU; both run here. For 2026-11-21.4, both archive parts also matched.
+- **Engine:** [iamwavecut/ninfer-all](https://github.com/iamwavecut/ninfer-all) release `2026-12-06.2` (commit `bd95713`) since 2026-12-06, the Windows CUDA 12.9 package (archive SHA-256 matched), unpacked into `F:\AI\ninfer-3090\ninfer-windows-x64-cuda12.9-sm70-75-80-86-89-bd9571385781` ([below](#ninfer-all-2026-12-062-measured-2026-12-06)); `2026-12-03.1` (`1df7897`, 2026-12-03 to 2026-12-06) stays beside it for rollback (`$InklingRollbackBuild`; the model finder lists it as deletable under that name). The releases before that, measured below (`2026-12-01.4`, `2026-11-25.3`, `2026-11-23.9`, `2026-11-21.4`), and the unused `2026-12-05.1`, were deleted on 2026-12-05 with no rollback copy (Paul's call); the archives of `2026-12-03.1`, `2026-12-05.1` and `2026-12-06.2` stay in `F:\AI\ninfer-3090\_download\`. ninfer-all continues the ninfer-3090 line and also serves Qwen3.8-27B, but `start-ninfer.ps1` keeps Qwen on v0.18.0 (not re-measured on ninfer-all). The release notes of both say their CI does not run inference on a GPU; both run here. For 2026-11-21.4, both archive parts also matched.
 - **Weights (deleted 2026-12-05):** `F:\AI\ninfer-3090\models\inkling2-iq4xs-20261124\Inkling-2-Mini-UD-IQ4_XS-ninfer-v3.ninfer` (16.05 GiB, SHA-256 `2edfaa11…`; the 2026-11-21 file in `models\inkling2-iq4xs\` was 15.4 GiB, `a4a1bbfb…`), from [WaveCut/Inkling-2-Mini-UD-IQ4_XS-NInfer-v3](https://huggingface.co/WaveCut/Inkling-2-Mini-UD-IQ4_XS-NInfer-v3): Unsloth's UD-IQ4_XS GGUF blocks unchanged, plus the vision tower and the DSpark drafter.
 - **Flags** (`start-ninfer.ps1`): `--max-context 262144 --vision --structured-output`. With them, the start log says `free 536.0 MiB` and GPU 1 holds 23.0 GiB, also with a 259k-token prompt (2026-11-23.9; on 2026-11-25.3 the start log says `free 538.0 MiB` and the bench peaked at 23,040 MiB). The KV cache is MXFP8 (16.5 KiB per token; on 2026-11-21.4 it was F16 only, 32 KiB, and this profile held 128K). DSpark drafting is on by default for one request at a time. `--structured-output` makes `response_format` JSON work; without it the request gets HTTP 400.
 - **Checks:** tool calls 5/5, plus 3/3 and 2/2 on later starts (`test-tool-calls.ps1 -BaseUrl http://127.0.0.1:8412 -Model inkling-2-mini`); JSON mode parses; a red test image is named red; a code hidden in 7k-, 44k- and 122k-token prompts was found each time (the 122k prompt took 218 s).
@@ -989,6 +1010,21 @@ python -m tools.convert --model <hf> --recipe inkling2_gguf `
 `<hf>` holds the model repo's `config.json`, `generation_config.json`, tokenizer files and `chat_template.jinja`; the GGUF is from `ukisai/Swift-Inkling-2-Mini-GGUF`. Gabt123's two ready-made Swift `.ninfer` files (24.2 GB and 18.9 GiB) should not fit 262K on one card (estimate).
 
 **ninfer-all `2026-12-03.1`** is 19 commits after `2026-12-01.4`. For Inkling they add LoopCD-Logits (off by default) and a decode change; the base model's speed is unchanged (124 / 103 code against 124.8 / 98.5). The base profile's tool calls and the two-GPU profiles have not been run on it yet. `2026-12-01.4` stayed on disk for rollback until 2026-12-05.
+
+### ninfer-all 2026-12-06.2 (measured 2026-12-06)
+
+Installed 2026-12-06 in place of `2026-12-03.1` (88 commits, `1df7897` to `bd95713`; CUDA 12.9 package, archive SHA-256 matched). What's New lists nothing for Inkling since 2026-12-01: the new models are Qwen4, Hy4-Flash and looped DeepSeek and Qwen4. What touches Inkling on Windows, from the commits: EcoQoS turned off and overlapped artifact reads (`18f8341`), a warning when WDDM spills VRAM, `reasoning_effort=off` accepted and stops and penalties kept out of tool-call arguments (`573e529`), each request in a shared prompt pass sampling its own first token (`b191ebd`), faster DFlash2 drafter layers and MoE routing, and prompt media bounded by the context instead of 32,768 merged tokens. Both profiles start with the same context as before; the old `.pfx` cache files did not restore, as on every update.
+
+Driver 621.47, both GPUs undervolted (1680 / 1650 MHz at 850 mV). `bench-depth.ps1 -Depth 2000,52000 -Runs 3`, thinking off, default temperature, net tok/s. **Swift, old build against new**, three rounds each, interleaved (old, new, old, ...), each after a fresh start; medians of the round medians, with the range:
+
+| `inkling2-mini-swift` | Start log free | Code 2k | Code 51k | Essay 2k | Essay 51k |
+|---|---|---|---|---|---|
+| `2026-12-03.1` | 650 MiB | 131.7 (129.3-138.0) | 110.4 (108.5-111.4) | 107.8 (107.4-108.5) | 92.8 (92.4-93.7) |
+| `2026-12-06.2` | 650 MiB | 136.9 (131.3-154.7) | 108.6 (108.4-110.3) | 108.8 (108.6-109.4) | 92.9 (92.6-93.1) |
+
+So the builds are level; the 2k code cell swings with the drafter's acceptance (0.53-0.60). GPU 1 peaked at 22,926 MiB on both. The 140 / 117 of 2026-12-03 was two runs, one round, and is not reproduced by either build here. Swift passes tool calls 3/3 on the new build. Logs: old build `logs\bench-depth-20261206-{0251,0258,0304}.txt`, new build `-{0254,0301,0308}.txt`; `-0236.txt` is a first check of the new build before the A/B (code 134.0 / 109.8), not counted.
+
+**Q8 on the new build** (the first start of this profile since `2026-11-25.3`), one round: tool calls 3/3, start log `free 1.85 GiB` (1.77 on `2026-11-25.3`), GPU 1 / GPU 0 peak 21,712 / 15,723 MiB with the desktop, code 75.9 / 66.8 and essay 57.1 / 53.7 at 2k / 51k (`2026-11-25.3`: 80 and 59 at 2k; `2026-11-23.9`: 75 / 65 and 59 / 52). Log: `logs\bench-depth-20261206-0312.txt`.
 
 ### Inkling 2 Mini, text only on GPU 1 (measured 2026-11-30)
 

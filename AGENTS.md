@@ -149,7 +149,7 @@ Other moving parts:
   VS Code and opencode entries, leaving this repo with uncommitted edits (README.md § Using the model finder).
   The catalog also lists `unused` (folders and files under `F:\AI\models\llm`, `F:\AI\Strata-data` (not `mtp`) and
   `F:\AI\ninfer-3090` no entry uses, by file id, a shard of a set in use counting as used; ninfer builds by name,
-  against `$Build` and `$InklingBuild`) and
+  against `$Build` and `$InklingBuild`, with `$InklingRollbackBuild` listed under its own note) and
   `caches` (each profile's `.pfx`); the page deletes them through `POST /switchboard/delete-unused` and
   `/switchboard/clear-cache` (`remove-model.ps1 -UnusedPath` / `-CachePath`; a clear is refused while ninfer runs).
   A file an engine loads without a config naming it is in use only if `model-sources.ps1` says so (`$StrataCompanions`:
@@ -272,9 +272,10 @@ Other moving parts:
   (tested; `127.0.0.1` and `localhost` pass); per its release notes other Host names need `NINFER_ALLOWED_HOST`. Upstream
   status, known bugs and which build has which fix are in the README section.
 - **Inkling 2 Mini runs through ninfer-all** (iamwavecut/ninfer-all, which carries the ninfer-3090 line on) since
-  2026-11-21; release `2026-12-03.1` since 2026-12-03 (`$InklingBuild` in `start-ninfer.ps1`; the Q8 profile not yet
-  started on it; every other ninfer-all build was deleted on 2026-12-05, no rollback copy, though the `2026-12-03.1`
-  and `2026-12-05.1` archives stay in `F:\AI\ninfer-3090\_download\`). Two profiles since 2026-12-05 (Paul's call):
+  2026-11-21; release `2026-12-06.2` since 2026-12-06 (`$InklingBuild` in `start-ninfer.ps1`; both profiles started,
+  tool-checked and benched on it, level with `2026-12-03.1`, README.md § ninfer-all 2026-12-06.2). `2026-12-03.1`
+  stays unpacked for rollback (`$InklingRollbackBuild`); every older ninfer-all build was deleted on 2026-12-05, and the `2026-12-03.1`,
+  `2026-12-05.1` and `2026-12-06.2` archives stay in `F:\AI\ninfer-3090\_download\`. Two profiles since 2026-12-05 (Paul's call):
   **`inkling2-mini-swift`** (since 2026-12-03, listed first) is ukisai's fine-tune that thinks about a third less, GPU 1,
   256K, images and `--structured-output` (`models\swift-inkling2-iq4xs\`, 16 GB, carries the base model's DSpark and DFlash2 drafters),
   default effort `max` (the `effort` key of its profile in `ninfer-profiles.json`); converted here from its GGUF
@@ -293,7 +294,8 @@ Other moving parts:
   (maya-inkling-mini, a vLLM 2x3090 image, Unsloth's runtime) are in
   [README.md](./README.md#inkling-2-mini-measured-2026-11-21). The tray's ninfer submenu has one item per
   profile in [ninfer-profiles.json](./ninfer-profiles.json) and names the running model from `/v1/models`.
-  Qwen3.8-27B stays on v0.18.0; ninfer-all also serves it, untested here.
+  Qwen3.8-27B stays on v0.18.0; ninfer-all also serves it, at 262K on GPU 1 with the installed artifact (measured
+  2026-12-06, README.md § Qwen3.8-27B on ninfer-all 2026-12-06.2), not adopted yet.
   **Inkling's host cache is 20 GiB with a cache file since 2026-11-23** (`--host-cache-mib 20480`, `--prefix-cache-file
   F:\AI\ninfer-3090\cache\<profile>.pfx`; 24576 fails to pin); it is saved only on a graceful stop, so `stop-ninfer.ps1` posts `/shutdown`
   with the token in `logs\ninfer-admin-token` before it kills. Never kill ninfer-serve by hand when its cache matters
@@ -500,6 +502,7 @@ There is no unit-test suite. Verification is running the real thing:
 | Any router model load, any `presets.ini` or build change | `Select-String -Path logs\server.log -Pattern 'retrying without pipeline'`. **A hit means the model loaded degraded** and passes health checks while doing it, so every number from that boot is invalid. Then `nvidia-smi` for the spill check above. |
 | Editing `presets.ini` or upgrading llama.cpp | `.\test-tool-calls.ps1 -Model <name>` (all presets if no `-Model`). Exit 1 means a run failed. Fixes: a corrected `chat-template-file`, or a newer build. For Strata: `-BaseUrl http://127.0.0.1:8411`. |
 | Comparing drafter lanes or Strata sizes | `.\bench-depth.ps1 -Model a,b` (2k / 52k / 128k context). |
+| A new context size | `python bench-needle.py <base url> <entries> <model id>`: a code hidden in a long prompt, found or missed. Aim a few thousand tokens under the context; tokens per entry grow with the count. Watch `nvidia-smi` for the peak meanwhile. |
 | Thinking-length or logit-bias questions | `.\bench-thinking.ps1` with arms in `bench\logit-bias-arms.json`, tasks in `bench\tasks-*.jsonl`. |
 | Editing the tray or the switching logic | Run `install-tray.ps1`, then exercise it. Script-reachable parts first (status endpoints, the scripts the tray calls). The GPU handover between router and Strata was verified 2026-10-04 with 3 switches each way. |
 
