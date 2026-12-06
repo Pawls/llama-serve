@@ -40,15 +40,20 @@ if ($Spec -and $Spec.build -eq 'inkling') {
     # profile.
     $CacheFile = Join-Path $NinferDir "cache\$Model.pfx"
     $TokenFile = Join-Path $LogDir 'ninfer-admin-token'
-    New-Item -ItemType Directory -Force (Split-Path $CacheFile), $LogDir | Out-Null
-    if (-not (Test-Path $TokenFile)) { [guid]::NewGuid().ToString('N') | Set-Content -NoNewline $TokenFile }
+    # A dry run creates nothing and shows no secret.
+    $Token = '<admin token>'
+    if (-not $WhatIf) {
+        New-Item -ItemType Directory -Force (Split-Path $CacheFile), $LogDir | Out-Null
+        if (-not (Test-Path $TokenFile)) { [guid]::NewGuid().ToString('N') | Set-Content -NoNewline $TokenFile }
+        $Token = Get-Content -Raw $TokenFile
+    }
     $Vision = if ($Spec.vision -eq $false) { '' } else { '--vision' }
     # --default-reasoning-effort: what a request that names no effort gets, so a client's "default" is known: high
     # (the template's own default) unless the profile sets effort (README § opencode).
     $Effort = $Spec.effort ?? 'high'
     $Command = "`"$Server`" `"$Artifact`" --model-id $($Spec.modelId)" +
         " --host 127.0.0.1 --port 8412 --max-context $($Spec.context) $Vision --structured-output $($Spec.gpus)" +
-        " --default-reasoning-effort $Effort --host-cache-mib 20480 --prefix-cache-file `"$CacheFile`" --admin-token $(Get-Content -Raw $TokenFile)"
+        " --default-reasoning-effort $Effort --host-cache-mib 20480 --prefix-cache-file `"$CacheFile`" --admin-token $Token"
 } else {
     $RunScript = Join-Path $NinferDir "$Build\run.bat"
     if (-not (Test-Path $RunScript)) { throw "$RunScript not found." }

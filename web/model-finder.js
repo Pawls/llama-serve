@@ -138,6 +138,16 @@ export function mergeColumnState(saved, available) {
   return { v: 1, order, hidden, sort, dir };
 }
 
+// `order` with `key` moved to just before `before`, or to the end when `before` is null. A key moved before itself
+// stays where it is (the first column dropped on the Model header).
+export function moveKey(order, key, before) {
+  if (key === before) return [...order];
+  const moved = order.filter(k => k !== key);
+  const at = before === null ? moved.length : moved.indexOf(before);
+  moved.splice(at < 0 ? moved.length : at, 0, key);
+  return moved;
+}
+
 // The sort in force: the picked one, else the benchmark the most families report, else code speed.
 export function resolveSort(columnState, columns) {
   const key = columnState.sort ?? columns.find(c => c.bench)?.key ?? 'speed';
@@ -358,14 +368,8 @@ function startPage() {
     changeColumns(view => { view.sort = key; view.dir = dir; });
   }
 
-  // Moves a column to just before another, or to the end when `before` is null.
   function moveColumn(key, before) {
-    changeColumns(view => {
-      const order = view.order.filter(k => k !== key);
-      const at = before === null ? order.length : order.indexOf(before);
-      order.splice(at < 0 ? order.length : at, 0, key);
-      view.order = order;
-    });
+    changeColumns(view => { view.order = moveKey(view.order, key, before); });
   }
 
   function cell(tag, text, className) {

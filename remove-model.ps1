@@ -24,6 +24,7 @@ param(
     [string]$Presets = (Join-Path $PSScriptRoot 'presets.ini'),
     [string]$StrataDir = (& { . (Join-Path $PSScriptRoot 'strata-dir.ps1'); $StrataDir }),
     [string]$NinferScript = (Join-Path $PSScriptRoot 'start-ninfer.ps1'),
+    [string]$StrataScript = (Join-Path $PSScriptRoot 'start-strata.ps1'),
     [string]$NinferProfiles = (Join-Path $PSScriptRoot 'ninfer-profiles.json'),
     [string]$Metadata = (Join-Path $PSScriptRoot 'model-catalog.json'),
     [string]$PiModels = (Join-Path $HOME '.pi\agent\models.json'),
@@ -34,6 +35,7 @@ param(
     [string]$StrataDataDir
 )
 $ErrorActionPreference = 'Stop'
+$WarningPreference = 'SilentlyContinue'   # a warning would reach stdout, which must hold one JSON object
 . (Join-Path $PSScriptRoot 'model-sources.ps1')
 . (Join-Path $PSScriptRoot 'model-files.ps1')
 # The tray reads stdout as UTF-8; a path may not be ASCII.
@@ -286,6 +288,27 @@ function Remove-Planned($Delete) {
     }
 }
 
+# Upstream's own files in the Strata clone (data\expert-profile.bin, read by three Flash-Next sizes) are never deleted:
+# AGENTS.md keeps the clone untouched. Its untracked files, such as a size's learned profile, go with the size.
+function Get-CloneTracked([string[]]$Paths) {
+    $clone = Split-Path $StrataDir
+    $inClone = @($Paths | Where-Object { $_.StartsWith($clone + '\', [StringComparison]::OrdinalIgnoreCase) })
+    if (-not $inClone -or -not (Test-Path -LiteralPath (Join-Path $clone '.git'))) { return }
+    $relative = $inClone | ForEach-Object { [IO.Path]::GetRelativePath($clone, $_) }
+    $tracked = @(git -C $clone ls-files --full-name -- @relative 2>$null)
+    if ($LASTEXITCODE -ne 0) { return $inClone }   # cannot tell, so keep them all
+    $trackedFull = $tracked | ForEach-Object { [IO.Path]::GetFullPath((Join-Path $clone $_)) }
+    $inClone | Where-Object { $_ -in $trackedFull }
+}
+
+# The default of a script's -<Name> parameter, or null.
+function Get-ParamDefault([string]$Script, [string]$Name) {
+    if (-not (Test-Path -LiteralPath $Script)) { return }
+    $ast = [Management.Automation.Language.Parser]::ParseFile($Script, [ref]$null, [ref]$null)
+    $param = $ast.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq $Name }
+    $param.DefaultValue.Value
+}
+
 function New-Planned($Fact) {
     [ordered]@{ path = $Fact.Path; bytes = [long]$Fact.Bytes; links = @($Fact.Links) + @(Get-SnapshotLinks $Fact.Links) }
 }
@@ -352,9 +375,14 @@ if ($Engine -eq 'ninfer' -and -not $others) {
 $delete = [Collections.Generic.List[object]]::new()
 $keep = [Collections.Generic.List[object]]::new()
 $notes = [Collections.Generic.List[string]]::new()
+$cloneTracked = @(Get-CloneTracked @($entry.files | Where-Object { -not $_.missing } | ForEach-Object { @($_.links) + $_.path }))
 foreach ($file in $entry.files) {
     if ($file.missing) { $notes.Add("Already gone: $($file.path)"); continue }
     if (@($file.sharedWith).Count) { $keep.Add([ordered]@{ path = $file.path; usedBy = @($file.sharedWith) }); continue }
+    if (@(@($file.links) + $file.path | Where-Object { $_ -in $cloneTracked }).Count) {
+        $keep.Add([ordered]@{ path = $file.path; usedBy = @('the Strata clone (git tracks it)') })
+        continue
+    }
     $delete.Add((New-Planned ([pscustomobject]@{ Path = $file.path; Bytes = $file.bytes; Links = @($file.links) })))
 }
 if ($Engine -eq 'strata') {
@@ -366,6 +394,9 @@ if ($Engine -eq 'strata') {
     }
 }
 if ($Engine -eq 'router') { $notes.Add("The router keeps serving '$Id' until its next start.") }
+if ($Engine -eq 'strata' -and (Get-ParamDefault $StrataScript 'Model') -ceq $Id) {
+    $notes.Add("start-strata.ps1 defaults to '$Id'; a start without -Model fails until its default names another size.")
+}
 if ($Engine -eq 'ninfer' -and $siblings[0].id -ceq $Id) { $notes.Add("'$($others[0].id)' becomes start-ninfer.ps1's default.") }
 
 # --- Config edits, computed now so a preview lists them and a bad edit stops the removal before any file goes.

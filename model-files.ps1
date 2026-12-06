@@ -1,7 +1,9 @@
 # Facts about model files on disk: size, file id and every hardlink path.
 # Dot-source it, then: Get-FileFacts <paths>
-# Paths are made full (a router preset's forward slashes become backslashes). A folder expands to the files under it. A missing path comes back with Missing = $true. Symlinks (the
-# hub's snapshot links) are skipped: their target is counted where it lives. NTFS only; no admin rights.
+# Paths are made full (a router preset's forward slashes become backslashes). A folder expands to the files under it. A missing path comes back with Missing = $true. Symlinks
+# inside a folder (the hub's snapshot links) are skipped: their target is counted where it lives. A symlink named
+# directly gives its target's facts, the link among its Links. A file that cannot be opened even for its attributes is
+# keyed by its path, with a warning. NTFS only; no admin rights.
 
 if (-not ('ModelFiles.Native' -as [type])) {
     Add-Type -Namespace ModelFiles -Name Native -MemberDefinition @'
@@ -19,6 +21,15 @@ public static extern IntPtr FindFirstFileNameW(string path, uint flags, ref uint
 public static extern bool FindNextFileNameW(IntPtr find, ref uint length, System.Text.StringBuilder name);
 [DllImport("kernel32.dll")]
 public static extern bool FindClose(IntPtr find);
+[DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string path, uint access, uint share, IntPtr security,
+    uint disposition, uint flags, IntPtr template);
+
+// A handle for the file's attributes alone (FILE_READ_ATTRIBUTES, OPEN_EXISTING), which no other program's sharing
+// mode refuses; invalid when the file cannot be opened at all.
+public static Microsoft.Win32.SafeHandles.SafeFileHandle OpenForAttributes(string path) {
+    return CreateFileW(path, 0x80, 7, IntPtr.Zero, 3, 0, IntPtr.Zero);
+}
 
 // Every path that names the same file, as full paths on the file's volume.
 public static string[] LinkPaths(string path) {
@@ -41,15 +52,19 @@ public static string[] LinkPaths(string path) {
 }
 
 function Get-OneFileFact([string]$Path) {
-    $handle = [System.IO.File]::OpenHandle($Path, 'Open', 'Read', 'ReadWrite, Delete')
-    try {
-        $info = New-Object ModelFiles.Native+ByHandleInfo
-        if (-not [ModelFiles.Native]::GetFileInformationByHandle($handle, [ref]$info)) {
-            throw "GetFileInformationByHandle failed on $Path"
-        }
-    } finally { $handle.Dispose() }
+    $full = [System.IO.Path]::GetFullPath($Path)
+    $handle = [ModelFiles.Native]::OpenForAttributes($full)
+    $info = New-Object ModelFiles.Native+ByHandleInfo
+    try { $ok = -not $handle.IsInvalid -and [ModelFiles.Native]::GetFileInformationByHandle($handle, [ref]$info) }
+    finally { $handle.Dispose() }
+    if (-not $ok) {
+        Write-Warning "Cannot read $full; it is sized by its path alone."
+        $item = Get-Item -LiteralPath $full -Force -ErrorAction SilentlyContinue
+        return [pscustomobject]@{ Path = $full; Bytes = [long]$item.Length; Id = "path:$($full.ToLowerInvariant())"
+            Links = @($full); Missing = $false }
+    }
     [pscustomobject]@{
-        Path    = [System.IO.Path]::GetFullPath($Path)
+        Path    = $full
         Bytes   = ([long]$info.SizeHigh -shl 32) + $info.SizeLow
         Id      = '{0:x8}-{1:x8}{2:x8}' -f $info.VolumeSerial, $info.IndexHigh, $info.IndexLow
         Links   = @([ModelFiles.Native]::LinkPaths($Path))
@@ -83,11 +98,22 @@ function Get-SnapshotLinks([string[]]$Paths) {
 function Get-FileFacts([string[]]$Paths) {
     foreach ($path in Expand-Shards ($Paths | ForEach-Object { [IO.Path]::GetFullPath($_) })) {
         $item = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
-        if (-not $item) {
+        $symlink = $item -and -not $item.PSIsContainer -and $item.LinkType -eq 'SymbolicLink'
+        $target = if ($symlink) { $item.ResolveLinkTarget($true) }
+        if (-not $item -or ($symlink -and -not $target.Exists)) {
             [pscustomobject]@{ Path = $path; Bytes = 0; Id = $null; Links = @(); Missing = $true }
             continue
         }
-        $files = if ($item.PSIsContainer) { Get-ChildItem -LiteralPath $item.FullName -File -Recurse -Force } else { $item }
+        if ($symlink) {
+            $fact = Get-OneFileFact $target.FullName
+            $fact.Links = @($fact.Links) + $item.FullName   # removing the entry removes the link with its target
+            $fact
+            continue
+        }
+        $files = if ($item.PSIsContainer) {
+            Get-ChildItem -LiteralPath $item.FullName -File -Recurse -Force -ErrorAction SilentlyContinue -ErrorVariable denied
+            foreach ($e in $denied) { Write-Warning "Cannot list $($e.TargetObject): $($e.Exception.Message)" }
+        } else { $item }
         $files | Where-Object { $_.LinkType -in $null, 'HardLink' } | ForEach-Object { Get-OneFileFact $_.FullName }
     }
 }

@@ -67,17 +67,21 @@ foreach ($n in $ninferRows | Where-Object Build -eq 'inkling') {
     $ninfer[$n.Id] = New-Model $name $n.Context $n.Vision $ninferEffort
 }
 
-# Front door: every id of the three engines on one port. A run.bat ninfer profile shares its id with a router preset
-# (qwen3.8-27b), so it is listed as ninfer/<id> (README § Using the front door).
+# Front door: every id of the three engines on one port. An id an earlier engine already lists is <engine>/<id>, as the
+# tray's AddSwitchTarget names it: the run.bat ninfer profile shares qwen3.8-27b with a router preset
+# (README § Using the front door), until one of the two is removed.
 $door = [ordered]@{}
-foreach ($set in $router, $strata, $ninfer) {
-    foreach ($id in $set.Keys) {
-        $m = $set[$id]
-        $door[$id] = New-Model ($m.name -replace '\)$', ', front door)') $m.limit.context ($m.capabilities.input -contains 'image') $m.capabilities.reasoning
+function Add-DoorModel([string]$Engine, [string]$Id, $Model) {
+    $door[$(if ($door.Contains($Id)) { "$Engine/$Id" } else { $Id })] = $Model
+}
+foreach ($set in @(@('router', $router), @('strata', $strata), @('ninfer', $ninfer))) {
+    foreach ($id in $set[1].Keys) {
+        $m = $set[1][$id]
+        Add-DoorModel $set[0] $id (New-Model ($m.name -replace '\)$', ', front door)') $m.limit.context ($m.capabilities.input -contains 'image') $m.capabilities.reasoning)
     }
 }
 foreach ($n in $ninferRows | Where-Object Build -ne 'inkling') {
-    $door["ninfer/$($n.Id)"] = New-Model "$($n.Name) (ninfer, GPU 1, front door)" $n.Context $n.Vision $null
+    Add-DoorModel 'ninfer' $n.Id (New-Model "$($n.Name) (ninfer, GPU 1, front door)" $n.Context $n.Vision $null)
 }
 $tokenFile = (Join-Path $PSScriptRoot 'logs\switchboard-token') -replace '\\', '/'
 

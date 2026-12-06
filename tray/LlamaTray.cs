@@ -220,9 +220,11 @@ sealed class NinferModel
         ModelId = modelId;
     }
 
-    // Every profile in file order, the default first; none when the file is missing or unreadable.
-    public static NinferModel[] Load(string root)
+    // Every profile in file order, the default first; none, with the reason in `error`, when the file is missing or
+    // unreadable.
+    public static NinferModel[] Load(string root, out string error)
     {
+        error = null;
         try
         {
             string text = File.ReadAllText(Path.Combine(root, "ninfer-profiles.json"));
@@ -234,7 +236,11 @@ sealed class NinferModel
                 return new NinferModel(p.Key, field("label") ?? p.Key, field("modelId"), field("detail"), !string.IsNullOrEmpty(field("gpus")));
             }).ToArray();
         }
-        catch (Exception) { return new NinferModel[0]; }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            return new NinferModel[0];
+        }
     }
 }
 
@@ -799,7 +805,7 @@ sealed partial class TrayApp : ApplicationContext
         strataProcess = new ScriptProcess(root, "start-strata.ps1", "stop-strata.ps1");
         ninferProcess = new ScriptProcess(root, "start-ninfer.ps1", "stop-ninfer.ps1");
         presetOrder = ReadPresetOrder(Path.Combine(root, "presets.ini"));
-        NinferModels = NinferModel.Load(root);
+        string ninferError = LoadNinferModels();
         reserveGpu0 = TraySettings.GetFlag(root, TraySettings.ReserveGpu0Key);
         shareOnNetwork = TraySettings.GetFlag(root, TraySettings.ShareOnNetworkKey);
         switchboardEnabled = TraySettings.GetFlag(root, TraySettings.SwitchboardKey);
@@ -813,6 +819,7 @@ sealed partial class TrayApp : ApplicationContext
 
         tray = new NotifyIcon { ContextMenuStrip = menu, Icon = stateIcons[state], Text = AppName, Visible = true };
         tray.MouseUp += (sender, e) => { if (e.Button == MouseButtons.Left) ShowContextMenu.Invoke(tray, null); };
+        NotifyNinferProfiles(ninferError);
 
         ThreadPool.RegisterWaitForSingleObject(activate,
             (ignored, timedOut) => uiContext.Post(unused => AnnounceAlreadyRunning(), null), null, -1, false);
@@ -958,12 +965,26 @@ sealed partial class TrayApp : ApplicationContext
         }
     }
 
+    // Reads ninfer-profiles.json into NinferModels; the reason it could not, or null.
+    string LoadNinferModels()
+    {
+        string error;
+        NinferModels = NinferModel.Load(root, out error);
+        return error;
+    }
+
+    // A broken ninfer-profiles.json empties the ninfer menu and the front door's ninfer models, so it says why.
+    void NotifyNinferProfiles(string error)
+    {
+        if (error != null) Notify("ninfer-profiles.json could not be read, so no ninfer model is listed: " + error, ToolTipIcon.Warning);
+    }
+
     // After remove-model.ps1 changed presets.ini, a Strata config or ninfer-profiles.json. The router's own list
     // keeps a removed preset until the router restarts.
     void ReloadModelLists()
     {
         presetOrder = ReadPresetOrder(Path.Combine(root, "presets.ini"));
-        NinferModels = NinferModel.Load(root);
+        NotifyNinferProfiles(LoadNinferModels());
         FillNinferMenu();
         UpdateMenu();
     }

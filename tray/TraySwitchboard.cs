@@ -250,11 +250,11 @@ sealed partial class TrayApp : ISwitchHost
                 return activeModel != null && activeModel.Id == id ? id + " is loaded in the router. Unload it first." : null;
             case "strata":
                 StrataSize size = StrataSizes.FirstOrDefault(s => s.Script == id);
-                return strataState != StrataState.Stopped && size != null && (strata.Model == null || strata.Model == size.ModelId)
+                return RemovalGuard.MayServe(strataState != StrataState.Stopped, size != null, strata.Model, size == null ? null : size.ModelId)
                     ? "Strata is running " + id + ". Stop Strata first." : null;
             default:
                 NinferModel model = NinferModels.FirstOrDefault(m => m.Script == id);
-                return ninferState != NinferState.Stopped && model != null && (ninfer.Model == null || ninfer.Model == model.ModelId)
+                return RemovalGuard.MayServe(ninferState != NinferState.Stopped, model != null, ninfer.Model, model == null ? null : model.ModelId)
                     ? "ninfer is running " + id + ". Stop ninfer first." : null;
         }
     }

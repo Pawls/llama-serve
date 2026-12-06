@@ -64,6 +64,16 @@ sealed class RemoveResult
     }
 }
 
+static class RemovalGuard
+{
+    // Whether a running Strata or ninfer may be serving an entry, so removing it must wait. An entry the tray has no
+    // row for (a size setup made later) counts as served, and so does every entry until the running model id is known.
+    public static bool MayServe(bool engineRunning, bool entryKnown, string runningModelId, string entryModelId)
+    {
+        return engineRunning && (!entryKnown || runningModelId == null || runningModelId == entryModelId);
+    }
+}
+
 sealed class Switchboard
 {
     public const int Port = 8409;

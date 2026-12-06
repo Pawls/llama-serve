@@ -103,13 +103,15 @@ $unused = [Collections.Generic.List[object]]::new()
 $unusedFiles = @{}
 # A GGUF shard set is one install to Strata's setup even when a config runs one shard alone (Qwen4's shard 2), so no
 # shard of a set with a shard in use is offered: setup would download it again.
+# A hub blob is named by its hash, so a file's set comes from whichever of its links carries a shard name.
 $shardSet = '^(.*)-\d{5}-of-(\d{5})\.gguf$'
-$usedShardSets = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-foreach ($f in $facts | ForEach-Object { $_ } | ForEach-Object Links) {
-    if ($f -match $shardSet) { $null = $usedShardSets.Add($Matches[1] + '|' + $Matches[2]) }
+function Get-ShardSets([string[]]$Paths) {
+    foreach ($path in $Paths) { if ($path -match $shardSet) { $Matches[1] + '|' + $Matches[2] } }
 }
+$usedShardSets = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+foreach ($set in Get-ShardSets ($facts | ForEach-Object { $_ } | ForEach-Object Links)) { $null = $usedShardSets.Add($set) }
 function Test-InUse($Fact) {
-    $users.Contains($Fact.Id) -or ($Fact.Path -match $shardSet -and $usedShardSets.Contains($Matches[1] + '|' + $Matches[2]))
+    $users.Contains($Fact.Id) -or @(Get-ShardSets (@($Fact.Links) + $Fact.Path) | Where-Object { $usedShardSets.Contains($_) }).Count -gt 0
 }
 function Add-UnusedRow([string]$Path, [bool]$Folder, [string]$Note, $Facts) {
     $bytes = [long]0
