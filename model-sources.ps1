@@ -3,9 +3,9 @@
 #   Get-RouterPresets <presets.ini>       ordered id -> @{ flag = value } per preset section ([*] left out)
 #   Get-StrataConfigs <StrataDir>         one row per strata-<size>.json that has a run-<size>.bat (what
 #                                         start-strata.ps1 -Model <size> accepts), in file-name order
-#   Get-NinferProfiles <start-ninfer.ps1> one row per $Inkling profile; $NinferQwen is the run.bat Qwen profile
+#   Get-NinferProfiles <ninfer-profiles.json> one row per profile, the default first
 #   Get-RouterPaths <preset>              the model files a router preset names, its weights first
-#   Get-NinferDir <start-ninfer.ps1>      the folder its File paths are relative to
+#   Get-NinferDir <start-ninfer.ps1>      the folder the profiles' File paths are relative to
 # Strata and ninfer rows carry Paths (weights first) and Extras (files counted only when they exist). Nothing here
 # reads the model files: sizes are model-files.ps1's.
 
@@ -64,39 +64,30 @@ function Get-StrataConfigs([string]$StrataDir) {
     }
 }
 
-# ninfer-3090's run.bat Qwen3.8-27B profile; 188416 is its NINFER_SPEC=dflash2 maximum context. Its file is run.bat's
-# ARTIFACT under the NINFER_MODEL_DIR start-ninfer.ps1 sets.
-$NinferQwen = [pscustomobject]@{ Profile = 'qwen38-27b'; Id = 'qwen3.8-27b'; Context = 188416; Gpu1 = $true; Vision = $false
-    File = 'models\qwen3_8_27b.ninfer' }
-
 function Get-NinferDir([string]$ScriptPath) {
     $m = [regex]::Match((Get-Content $ScriptPath -Raw), "(?m)^\`$NinferDir\s*=\s*'([^']+)'")
     if (-not $m.Success) { throw "No `$NinferDir line in $ScriptPath." }
     $m.Groups[1].Value
 }
 
-function Get-NinferProfiles([string]$ScriptPath) {
-    $text = Get-Content $ScriptPath -Raw
-    $names = @{}
-    $files = @{}
-    [regex]::Matches($text, "(?m)^\`$(\w+)\s*=\s*'(models\\[^']+)'") | ForEach-Object { $files[$_.Groups[1].Value] = $_.Groups[2].Value }
-    [regex]::Matches($text, '(?m)^\$(\w+)\s*=\s*''models\\[^\\]+\\((?:Swift-)?Inkling-2-Mini)-([\w-]+?)-ninfer') |
-        ForEach-Object { $names[$_.Groups[1].Value] = ($_.Groups[2].Value -replace '-', ' ') + ' ' + $_.Groups[3].Value }
-    # Each row's keys are read from its body, in any order; start-ninfer.ps1 drops --vision only for Vision = $false.
-    $rows = foreach ($m in [regex]::Matches($text, "(?m)^\s*'(inkling2-[\w-]+)'\s*=\s*@\{([^}]*)\}")) {
-        $body = $m.Groups[2].Value
-        $fileVar = [regex]::Match($body, 'File\s*=\s*\$(\w+)').Groups[1].Value
+# Name is for opencode: an Inkling artifact's file name gives the model and quant ("Inkling 2 Mini UD-IQ4_XS");
+# any other profile takes its menu label without the GPU words.
+function Get-NinferProfiles([string]$Path) {
+    $profiles = (Get-Content $Path -Raw | ConvertFrom-Json -AsHashtable).profiles
+    if (-not $profiles.Count) { throw "No profiles in $Path." }
+    foreach ($key in $profiles.Keys) {
+        $p = $profiles[$key]
+        $artifact = [regex]::Match($p.file, '^models\\[^\\]+\\((?:Swift-)?Inkling-2-Mini)-([\w-]+?)-ninfer')
         [pscustomobject]@{
-            Profile = $m.Groups[1].Value
-            # The model id is the profile name with dashes, as start-ninfer.ps1 passes it.
-            Id      = $m.Groups[1].Value -replace '^inkling2', 'inkling-2'
-            Context = [int]([regex]::Match($body, 'Context\s*=\s*(\d+)').Groups[1].Value)
-            Gpu1    = $body -match "Gpus\s*=\s*''"
-            Vision  = $body -notmatch 'Vision\s*=\s*\$false'
-            Name    = $names[$fileVar] ?? $m.Groups[1].Value
-            File    = $files[$fileVar]
+            Profile = $key
+            Id      = $p.modelId
+            Build   = $p.build
+            Context = [int]$p.context
+            Gpu1    = -not $p.gpus
+            Vision  = $p.vision -ne $false
+            Name    = if ($artifact.Success) { ($artifact.Groups[1].Value -replace '-', ' ') + ' ' + $artifact.Groups[2].Value }
+                      else { $p.label -replace ' on (GPU 1|both GPUs)$', '' }
+            File    = $p.file
         }
     }
-    if (-not $rows) { throw "No Inkling profiles found in $ScriptPath; its `$Inkling table changed shape." }
-    $rows
 }

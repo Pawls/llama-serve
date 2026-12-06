@@ -34,7 +34,7 @@ sealed partial class TrayApp
     IEnumerable<string> ModelCatalogSources()
     {
         var files = new List<string>();
-        foreach (string name in new[] { "presets.ini", "model-catalog.json", "start-ninfer.ps1", "model-catalog.ps1", "model-sources.ps1", "model-files.ps1" })
+        foreach (string name in new[] { "presets.ini", "model-catalog.json", "start-ninfer.ps1", "ninfer-profiles.json", "model-catalog.ps1", "model-sources.ps1", "model-files.ps1" })
             files.Add(Path.Combine(root, name));
         files.AddRange(ModelRoots);
         if (Directory.Exists(StrataSize.StrataDir))

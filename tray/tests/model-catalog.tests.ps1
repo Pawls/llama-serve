@@ -30,12 +30,13 @@ function Pick($Catalog, [string]$Id) {
 }
 
 Write-Host 'Fixtures'
-$fx = Build @{ Presets = (Join-Path $Fixtures 'presets.ini'); NinferScript = (Join-Path $Fixtures 'start-ninfer.ps1')
-    Metadata = (Join-Path $Fixtures 'model-catalog.json'); StrataDir = (Join-Path $Fixtures 'strata') }
+$FxNinfer = @{ NinferScript = (Join-Path $Fixtures 'start-ninfer.ps1'); NinferProfiles = (Join-Path $Fixtures 'ninfer-profiles.json') }
+$fx = Build (@{ Presets = (Join-Path $Fixtures 'presets.ini')
+    Metadata = (Join-Path $Fixtures 'model-catalog.json'); StrataDir = (Join-Path $Fixtures 'strata') } + $FxNinfer)
 
 Check 'entry order: router, Strata, ninfer' ($fx.entries.id) @('vision-mtp', 'short-dflash', 'gpu1-always', 'half-gpu1',
-    'not-in-json', 'budget-zero', 'off-unlimited', 'auto-thinking', 'big-gpu1', 'big', 'blind', 'inkling2-mini',
-    'inkling2-mini-text', 'inkling2-mini-blind', 'inkling2-mini-swift', 'inkling2-mini-q8', 'qwen38-27b')
+    'not-in-json', 'budget-zero', 'off-unlimited', 'auto-thinking', 'big-gpu1', 'big', 'blind', 'qwen38-27b',
+    'inkling2-mini', 'inkling2-mini-text', 'inkling2-mini-swift', 'inkling2-mini-q8', 'inkling2-mini-tune')
 Check 'router: mmproj, mtp, reasoning on' (Pick $fx 'vision-mtp') ([ordered]@{ engine = 'router'; modelId = 'vision-mtp'
     context = 262144; vision = $true; gpus = 'both'; thinking = 'on'; drafter = 'mtp'; codeOnly = $false })
 Check 'router: dflash, reasoning off, codeOnly from the JSON' (Pick $fx 'short-dflash') ([ordered]@{ engine = 'router'
@@ -55,17 +56,15 @@ Check 'Strata: --vision off is no images' ((Pick $fx 'blind').vision) $false
 Check 'Strata: a config without run-*.bat is left out' (Pick $fx 'orphan') $null
 Check 'ninfer: one-GPU Inkling' (Pick $fx 'inkling2-mini') ([ordered]@{ engine = 'ninfer'; modelId = 'inkling-2-mini'
     context = 262144; vision = $true; gpus = 'gpu1'; thinking = 'on'; drafter = $null; codeOnly = $false })
-Check 'ninfer: Vision = $false is a text-only Inkling' (Pick $fx 'inkling2-mini-text') ([ordered]@{ engine = 'ninfer'
+Check 'ninfer: "vision": false is a text-only Inkling' (Pick $fx 'inkling2-mini-text') ([ordered]@{ engine = 'ninfer'
     modelId = 'inkling-2-mini-text'; context = 294912; vision = $false; gpus = 'gpu1'; thinking = 'on'; drafter = $null; codeOnly = $false })
-Check 'ninfer: Vision before Gpus and a trailing comment still parse' ((Pick $fx 'inkling2-mini-blind') |
-    ForEach-Object { @($_.context, $_.vision, $_.gpus) }) @(131072, $false, 'gpu1')
 Check 'ninfer: two-GPU Inkling' ((Pick $fx 'inkling2-mini-q8').gpus) 'both'
-Check 'ninfer: profile names come from the artifact file, fine-tune and quant included' (@(Get-NinferProfiles (Join-Path $Fixtures 'start-ninfer.ps1') |
-    Where-Object Profile -in 'inkling2-mini', 'inkling2-mini-swift' | ForEach-Object Name)) @('Inkling 2 Mini UD-IQ4_XS', 'Swift Inkling 2 Mini IQ4_XS')
-$otherTune = Join-Path ([IO.Path]::GetTempPath()) 'model-catalog-other-tune.ps1'
-Set-Content $otherTune "`$Tune = 'models	une\Other-Tune-Q4-ninfer-v3.ninfer'`n    'inkling2-mini-tune' = @{ File = `$Tune; Context = 262144; Gpus = '' }"
-Check 'ninfer: an artifact name it cannot parse falls back to the profile name' (Get-NinferProfiles $otherTune).Name 'inkling2-mini-tune'
-Remove-Item $otherTune
+$fxNames = @{}
+Get-NinferProfiles (Join-Path $Fixtures 'ninfer-profiles.json') | ForEach-Object { $fxNames[$_.Profile] = $_.Name }
+Check 'ninfer: profile names come from the artifact file, fine-tune and quant included' @($fxNames['inkling2-mini'],
+    $fxNames['inkling2-mini-swift']) @('Inkling 2 Mini UD-IQ4_XS', 'Swift Inkling 2 Mini IQ4_XS')
+Check 'ninfer: a file name it cannot parse gives the label without its GPU words' @($fxNames['inkling2-mini-tune'],
+    $fxNames['qwen38-27b']) @('Other tune', 'Qwen3.8-27B')
 Check 'ninfer: Qwen3.8-27B, text, GPU 1, 188416' (Pick $fx 'qwen38-27b') ([ordered]@{ engine = 'ninfer'; modelId = 'qwen3.8-27b'
     context = 188416; vision = $false; gpus = 'gpu1'; thinking = 'on'; drafter = $null; codeOnly = $false })
 Check 'metadata: description, family and speed carried' (($fx.entries | Where-Object id -eq 'vision-mtp') |
@@ -82,8 +81,8 @@ Copy-Item (Join-Path $Fixtures 'strata') $noContextDir -Recurse
 Set-Content (Join-Path $noContextDir 'strata-nocontext.json') '{ "model_name": "x", "gpu": 1, "args": ["--gpus", "1"] }'
 Set-Content (Join-Path $noContextDir 'run-nocontext.bat') '@echo off'
 try {
-    $nc = Build @{ Presets = (Join-Path $Fixtures 'presets.ini'); NinferScript = (Join-Path $Fixtures 'start-ninfer.ps1')
-        Metadata = (Join-Path $Fixtures 'model-catalog.json'); StrataDir = $noContextDir }
+    $nc = Build (@{ Presets = (Join-Path $Fixtures 'presets.ini')
+        Metadata = (Join-Path $Fixtures 'model-catalog.json'); StrataDir = $noContextDir } + $FxNinfer)
     Check 'Strata: a config without --max-context is left out, the rest still listed' (@($nc.entries.id | Where-Object {
         $_ -in 'nocontext', 'big' })) @('big')
 }
@@ -145,13 +144,14 @@ ctx-size = 8192
     $ninferScript = Join-Path $disk 'start-ninfer.ps1'
     Set-Content $ninferScript @"
 `$NinferDir = '$disk\n'
-`$Ink = 'models\ink\ink.ninfer'
-`$Inkling = @{
-    'inkling2-mini'      = @{ File = `$Ink; Context = 262144; Gpus = '' }
-    'inkling2-mini-2gpu' = @{ File = `$Ink; Context = 786432; Gpus = 'x' }
-}
 "@
-    $sz = Build @{ Presets = $presets; NinferScript = $ninferScript; Metadata = (Join-Path $Fixtures 'model-catalog.json'); StrataDir = $strataDir }
+    $ninferProfiles = Join-Path $disk 'ninfer-profiles.json'
+    Set-Content $ninferProfiles (@{ profiles = [ordered]@{
+        'inkling2-mini'      = @{ modelId = 'inkling-2-mini'; build = 'inkling'; file = 'models\ink\ink.ninfer'; context = 262144; gpus = '' }
+        'inkling2-mini-2gpu' = @{ modelId = 'inkling-2-mini-2gpu'; build = 'inkling'; file = 'models\ink\ink.ninfer'; context = 786432; gpus = 'x' }
+        'qwen38-27b'         = @{ modelId = 'qwen3.8-27b'; build = 'v018'; file = 'models\qwen3_8_27b.ninfer'; context = 188416; gpus = '' }
+    } } | ConvertTo-Json -Depth 4)
+    $sz = Build @{ Presets = $presets; NinferScript = $ninferScript; NinferProfiles = $ninferProfiles; Metadata = (Join-Path $Fixtures 'model-catalog.json'); StrataDir = $strataDir }
     function Sizes([string]$Id) { $sz.entries | Where-Object id -eq $Id | ForEach-Object { @($_.location, $_.bytes, $_.freeBytes) } }
     Check 'router: shards and mmproj counted; the mmproj another preset uses is not freed' (Sizes 'sharded') @("$disk\m", 3300, 3000)
     Check 'router: a hardlinked model counts once, with every link listed' ($sz.entries | Where-Object id -eq 'shares' |

@@ -133,7 +133,7 @@ sealed partial class TrayApp : ISwitchHost
     {
         var targets = new List<SwitchTarget>();
         foreach (string id in presetOrder) AddSwitchTarget(targets, "router", id, RouterClient.BaseUrl, id);
-        foreach (StrataSize size in StrataSizes.Where(size => size.ModelId != null)) AddSwitchTarget(targets, "strata", size.ModelId, StrataClient.BaseUrl, size.Script);
+        foreach (StrataSize size in StrataSizes.Where(size => size.Installed && size.ModelId != null)) AddSwitchTarget(targets, "strata", size.ModelId, StrataClient.BaseUrl, size.Script);
         foreach (NinferModel model in NinferModels) AddSwitchTarget(targets, "ninfer", model.ModelId, NinferClient.BaseUrl, model.Script);
         return targets;
     }

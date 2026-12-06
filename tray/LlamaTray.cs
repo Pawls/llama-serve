@@ -165,6 +165,16 @@ sealed class StrataSize
         RamWarning = ramWarning;
     }
 
+    // What start-strata.ps1 -Model needs; a removed size has neither file and leaves the menus.
+    public bool Installed
+    {
+        get
+        {
+            return File.Exists(Path.Combine(StrataDir, "strata-" + Script + ".json"))
+                && File.Exists(Path.Combine(StrataDir, "run-" + Script + ".bat"));
+        }
+    }
+
     // /health's "model" while this size runs: "model_name" in the size's own config, read once. Null when the
     // config is missing or has none; the size then never shows as running.
     public string ModelId
@@ -189,7 +199,7 @@ sealed class StrataSize
 // ninfer runs one model, on GPU 1 or on both GPUs. It answers HTTP only once its weights are on the cards.
 enum NinferState { Stopped, Starting, Ready }
 
-// One model start-ninfer.ps1 can start. A server serves one model, fixed when it starts.
+// One model start-ninfer.ps1 can start: a profile of ninfer-profiles.json. A server serves one model, fixed when it starts.
 sealed class NinferModel
 {
     public readonly string Script;    // start-ninfer.ps1's -Model value
@@ -205,6 +215,23 @@ sealed class NinferModel
         Name = name;
         Label = detail == null ? name : name + " (" + detail + ")";
         ModelId = modelId;
+    }
+
+    // Every profile in file order, the default first; none when the file is missing or unreadable.
+    public static NinferModel[] Load(string root)
+    {
+        try
+        {
+            string text = File.ReadAllText(Path.Combine(root, "ninfer-profiles.json"));
+            var profiles = (Dictionary<string, object>)((Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(text))["profiles"];
+            return profiles.Select(p =>
+            {
+                var row = (Dictionary<string, object>)p.Value;
+                Func<string, string> field = key => row.ContainsKey(key) ? row[key] as string : null;
+                return new NinferModel(p.Key, field("label") ?? p.Key, field("modelId"), field("detail"), !string.IsNullOrEmpty(field("gpus")));
+            }).ToArray();
+        }
+        catch (Exception) { return new NinferModel[0]; }
     }
 }
 
@@ -676,7 +703,7 @@ sealed partial class TrayApp : ApplicationContext
     readonly ScriptProcess strataProcess;
     readonly NinferClient ninfer = new NinferClient();
     readonly ScriptProcess ninferProcess;
-    readonly List<string> presetOrder;
+    List<string> presetOrder;   // re-read after a removal
     readonly Dictionary<RouterState, Icon> stateIcons = new Dictionary<RouterState, Icon>();
     readonly NotifyIcon tray;
     readonly ContextMenuStrip menu;
@@ -703,15 +730,8 @@ sealed partial class TrayApp : ApplicationContext
         new StrataSize("inkling-2-mini-sq-20", "Inkling 2 Mini SQ-20 (lossless, 360K, images)", null),
     };
 
-    // The first is also start-ninfer.ps1's default.
-    static readonly NinferModel[] NinferModels =
-    {
-        new NinferModel("qwen38-27b", "Qwen3.8-27B on GPU 1", "qwen3.8-27b"),
-        new NinferModel("inkling2-mini", "Inkling 2 Mini on GPU 1", "inkling-2-mini", "UD-IQ4_XS, 256K, images"),
-        new NinferModel("inkling2-mini-swift", "Swift Inkling 2 Mini on GPU 1", "inkling-2-mini-swift", "IQ4_XS, 256K, images, thinks less"),
-        new NinferModel("inkling2-mini-2gpu", "Inkling 2 Mini on both GPUs", "inkling-2-mini-2gpu", "UD-IQ4_XS, 768K, images", true),
-        new NinferModel("inkling2-mini-q8", "Inkling 2 Mini Q8 on both GPUs", "inkling-2-mini-q8", "UD-Q8_K_XL, 512K, images", true),
-    };
+    // ninfer-profiles.json's rows; the first is also start-ninfer.ps1's default. Re-read after a removal.
+    NinferModel[] NinferModels;
 
     StrataState strataState = StrataState.Stopped;
     bool strataLoading;                 // a load the tray sent is in flight
@@ -752,6 +772,7 @@ sealed partial class TrayApp : ApplicationContext
         strataProcess = new ScriptProcess(root, "start-strata.ps1", "stop-strata.ps1");
         ninferProcess = new ScriptProcess(root, "start-ninfer.ps1", "stop-ninfer.ps1");
         presetOrder = ReadPresetOrder(Path.Combine(root, "presets.ini"));
+        NinferModels = NinferModel.Load(root);
         reserveGpu0 = TraySettings.GetFlag(root, TraySettings.ReserveGpu0Key);
         shareOnNetwork = TraySettings.GetFlag(root, TraySettings.ShareOnNetworkKey);
         switchboardEnabled = TraySettings.GetFlag(root, TraySettings.SwitchboardKey);
@@ -832,10 +853,7 @@ sealed partial class TrayApp : ApplicationContext
             (s, e) => RunAction(ReapplyMemorySaverAsync));
         ninferStatusItem = new ToolStripMenuItem { Enabled = false };
         ninferModelsMenu = new ToolStripMenuItem("Start ninfer (stops the router and Strata)");
-        foreach (NinferModel model in NinferModels)
-        {
-            ninferModelsMenu.DropDownItems.Add(new ToolStripMenuItem(model.Label, null, (s, e) => RunAction(() => NinferSelectAsync(model))) { Tag = model });
-        }
+        FillNinferMenu();
         ninferStopItem = new ToolStripMenuItem("Stop ninfer", null, (s, e) => RunAction(StopNinferAsync));
         var ninferLogItem = new ToolStripMenuItem("Open ninfer log", null, (s, e) => OpenPath(Path.Combine(root, "logs", "ninfer.log")));
         routerIdleMenu = BuildIdleMenu("Router models: free GPUs when idle", TraySettings.RouterIdleKey, 0, "router");
@@ -902,6 +920,25 @@ sealed partial class TrayApp : ApplicationContext
         int current = TraySettings.GetMinutes(root, setting.Key, setting.Value);
         foreach (ToolStripMenuItem item in parent.DropDownItems)
             item.Checked = (int)item.Tag == current;
+    }
+
+    void FillNinferMenu()
+    {
+        ninferModelsMenu.DropDownItems.Clear();
+        foreach (NinferModel model in NinferModels)
+        {
+            ninferModelsMenu.DropDownItems.Add(new ToolStripMenuItem(model.Label, null, (s, e) => RunAction(() => NinferSelectAsync(model))) { Tag = model });
+        }
+    }
+
+    // After remove-model.ps1 changed presets.ini, a Strata config or ninfer-profiles.json. The router's own list
+    // keeps a removed preset until the router restarts.
+    void ReloadModelLists()
+    {
+        presetOrder = ReadPresetOrder(Path.Combine(root, "presets.ini"));
+        NinferModels = NinferModel.Load(root);
+        FillNinferMenu();
+        UpdateMenu();
     }
 
     async void OnMenuOpening()
@@ -985,6 +1022,7 @@ sealed partial class TrayApp : ApplicationContext
             var size = (StrataSize)item.Tag;
             bool running = !strataStopped && strata.Model == size.ModelId;
             item.Checked = running;
+            item.Visible = size.Installed;
             string suffix = "";
             if (running) suffix = strataState == StrataState.Loaded ? "  (loaded)" : "  (unloaded, click to load)";
             item.Text = size.Label + suffix;

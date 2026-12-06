@@ -5,13 +5,15 @@
 #   .\sync-opencode.ps1            write ~\.config\opencode\opencode.jsonc (restart opencode to pick it up)
 #   .\sync-opencode.ps1 -WhatIf    print what would change, write nothing
 # Sources: presets.ini (router: ctx-size, mmproj, reasoning, chat-template-kwargs), F:\AI\strata\terminal\strata-*.json
-# (Strata: model_name, --max-context) and the $Inkling table in start-ninfer.ps1 (ninfer: context, GPUs, file).
+# (Strata: model_name, --max-context) and ninfer-profiles.json (ninfer: context, GPUs, file).
 # Run it after editing any of those. Strata's and ninfer's start-up scripts stay the owners of those values.
 # "default" in the effort picker sends no effort: each server pins what it answers then (README § opencode).
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [string]$Config = (Join-Path $HOME '.config\opencode\opencode.jsonc'),
     [string]$StrataDir = (& { . (Join-Path $PSScriptRoot 'strata-dir.ps1'); $StrataDir }),
+    [string]$Presets = (Join-Path $PSScriptRoot 'presets.ini'),
+    [string]$NinferProfiles = (Join-Path $PSScriptRoot 'ninfer-profiles.json'),
     # Catalog providers opencode would otherwise connect from environment variables (models.dev ids).
     [string[]]$DisableProviders = @('cloudflare-ai-gateway', 'cloudflare-workers-ai', 'huggingface')
 )
@@ -35,9 +37,9 @@ function New-Model([string]$Name, [int]$Context, [bool]$Image, $Effort) {
 
 # Router: one model per preset section.
 $router = [ordered]@{}
-$presets = Get-RouterPresets (Join-Path $PSScriptRoot 'presets.ini')
-foreach ($id in $presets.Keys) {
-    $p = $presets[$id]
+$routerPresets = Get-RouterPresets $Presets
+foreach ($id in $routerPresets.Keys) {
+    $p = $routerPresets[$id]
     $kwargs = [string]$p['chat-template-kwargs']
     $effort = if ($p['reasoning'] -eq 'on' -and $kwargs -match 'reasoning_effort') {
         [ordered]@{ supported = $true; effort = @('low', 'medium', 'xhigh') }
@@ -55,17 +57,18 @@ foreach ($s in Get-StrataConfigs $StrataDir) {
     $strata[$s.ModelName] = New-Model ((Get-OldName 'strata' $s.ModelName) ?? $fallback) $s.Context $s.Vision $strataEffort
 }
 
-# ninfer: the Inkling profiles.
+# ninfer: the Inkling profiles. The run.bat ones go only to the front door (below).
 $ninfer = [ordered]@{}
 $ninferEffort = [ordered]@{ supported = $true; effort = @('minimal', 'low', 'medium', 'high', 'xhigh', 'max'); toggle = $true }
-foreach ($n in Get-NinferProfiles (Join-Path $PSScriptRoot 'start-ninfer.ps1')) {
+$ninferRows = @(Get-NinferProfiles $NinferProfiles)
+foreach ($n in $ninferRows | Where-Object Build -eq 'inkling') {
     $gpus = if ($n.Gpu1) { 'GPU 1' } else { '2 GPUs' }
     $name = "$($n.Name) (ninfer, $gpus, $($n.Context / 1024)K)"
     $ninfer[$n.Id] = New-Model $name $n.Context $n.Vision $ninferEffort
 }
 
-# Front door: every id of the three engines on one port. The ninfer copy of the router's qwen3.8-27b is listed as
-# ninfer/qwen3.8-27b (README § Using the front door); its context is $NinferQwen's (model-sources.ps1).
+# Front door: every id of the three engines on one port. A run.bat ninfer profile shares its id with a router preset
+# (qwen3.8-27b), so it is listed as ninfer/<id> (README § Using the front door).
 $door = [ordered]@{}
 foreach ($set in $router, $strata, $ninfer) {
     foreach ($id in $set.Keys) {
@@ -73,7 +76,9 @@ foreach ($set in $router, $strata, $ninfer) {
         $door[$id] = New-Model ($m.name -replace '\)$', ', front door)') $m.limit.context ($m.capabilities.input -contains 'image') $m.capabilities.reasoning
     }
 }
-$door['ninfer/qwen3.8-27b'] = New-Model 'Qwen3.8-27B (ninfer, GPU 1, front door)' $NinferQwen.Context $false $null
+foreach ($n in $ninferRows | Where-Object Build -ne 'inkling') {
+    $door["ninfer/$($n.Id)"] = New-Model "$($n.Name) (ninfer, GPU 1, front door)" $n.Context $n.Vision $null
+}
 $tokenFile = (Join-Path $PSScriptRoot 'logs\switchboard-token') -replace '\\', '/'
 
 $engine = '@opencode/ai/providers/openai-compatible'

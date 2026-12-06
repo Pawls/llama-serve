@@ -10,6 +10,7 @@ param(
     [string]$Out = (Join-Path $PSScriptRoot 'logs\model-catalog.json'),
     [string]$Presets = (Join-Path $PSScriptRoot 'presets.ini'),
     [string]$NinferScript = (Join-Path $PSScriptRoot 'start-ninfer.ps1'),
+    [string]$NinferProfiles = (Join-Path $PSScriptRoot 'ninfer-profiles.json'),
     [string]$Metadata = (Join-Path $PSScriptRoot 'model-catalog.json'),
     [string]$StrataDir = (& { . (Join-Path $PSScriptRoot 'strata-dir.ps1'); $StrataDir })
 )
@@ -70,7 +71,7 @@ foreach ($s in Get-StrataConfigs $StrataDir) {
     Add-Entry (New-Entry $s.Size 'strata' $s.ModelName $s.Context $s.Vision $s.Gpu1 $null $null) $s.Paths $s.Extras
 }
 $ninferDir = Get-NinferDir $NinferScript
-foreach ($n in @(Get-NinferProfiles $NinferScript) + $NinferQwen) {
+foreach ($n in Get-NinferProfiles $NinferProfiles) {
     Add-Entry (New-Entry $n.Profile 'ninfer' $n.Id $n.Context $n.Vision $n.Gpu1 $null $null) (Join-Path $ninferDir $n.File) (
         Join-Path $ninferDir "cache\$($n.Profile).pfx")
 }
