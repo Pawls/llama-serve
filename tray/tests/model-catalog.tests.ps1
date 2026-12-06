@@ -211,6 +211,7 @@ ctx-size = 8192
     Put 'n\ninfer-v018\run.bat' 5 | Out-Null
     Put 'n\ninfer-ink\ninfer-serve.exe' 5 | Out-Null
     Put 'n\ninfer-older\ninfer-serve.exe' 5 | Out-Null
+    Put 'n\ninfer-ink-prev\ninfer-serve.exe' 4 | Out-Null
     Put 'n\_download\z.zip' 6 | Out-Null
     Put 'n\models\old-art\a.ninfer' 9 | Out-Null
     Put 'n\models\stale.ninfer' $MiB2 | Out-Null
@@ -245,12 +246,14 @@ ctx-size = 8192
 `$NinferDir = '$disk\n'
 `$Build     = 'ninfer-v018'
 `$InklingBuild = 'ninfer-ink'
+`$InklingRollbackBuild = 'ninfer-ink-prev'
 "@
     $un = Build @{ Presets = $presets; NinferScript = $ninferScript; NinferProfiles = $ninferProfiles
         Metadata = (Join-Path $Fixtures 'model-catalog.json'); StrataDir = $strataDir; ModelsDir = "$disk\llm"; StrataDataDir = "$disk\sd" }
     $llmNote = 'LM Studio or another app may use it.'
     $sdNote = 'In no Strata config; Strata setup may download it again.'
     $buildNote = 'Old ninfer build or download.'
+    $rollbackNote = 'Rollback copy of the previous Inkling build ($InklingRollbackBuild in start-ninfer.ps1).'
     $artNote = 'No ninfer profile uses it.'
     $cacheNote = 'Context cache of a removed profile.'
     # One "path|bytes|folder|note" string per row, in path order.
@@ -265,13 +268,14 @@ ctx-size = 8192
         "$disk\n\models\old-art|9|True|$artNote"
         "$disk\n\models\stale.ninfer|$MiB2|False|$artNote"
         "$disk\n\ninfer-older|5|True|$buildNote"
+        "$disk\n\ninfer-ink-prev|4|True|$rollbackNote"
         "$disk\sd\models\ink\Inkling-v1.strata|$MiB2|False|$sdNote"
         "$disk\sd\models\mm.gguf|$MiB2|False|$sdNote"
         "$disk\sd\models\unused-m|30|True|$sdNote"
     ) | Sort-Object
     Check 'unused: whole folders and the big unused files of used folders, each with bytes and a note; nothing in use, no build in use, no xet, no loose file, no file under 1 MiB, nothing under mtp, no shard of a set in use' (
         @($un.unused | ForEach-Object { "$($_.path)|$($_.bytes)|$($_.folder)|$($_.note)" } | Sort-Object)) @($expected)
-    Check 'unused: the total counts a file listed in two rows once' $un.unusedBytes (50 + 70 + 1000 + 6 + 9 + 5 + 30 + 5 * $MiB2)
+    Check 'unused: the total counts a file listed in two rows once' $un.unusedBytes (50 + 70 + 1000 + 6 + 9 + 5 + 4 + 30 + 5 * $MiB2)
     Check 'unused: a used model''s caches are not unused but listed under caches, with their profile' (
         @($un.caches | ForEach-Object { , @($_.profile, $_.path, $_.bytes) })) @(, @('inkling2-mini', "$disk\n\cache\inkling2-mini.pfx", 70))
     $sz = $un

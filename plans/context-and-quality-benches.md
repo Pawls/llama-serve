@@ -45,23 +45,24 @@
   (it restarts Paul's tray, so say so).
 - **`bench-depth.ps1` takes arrays only through `pwsh -c "& ./bench-depth.ps1 ... -Depth 2000,51000"`**:
   through `pwsh -File` an array collapses into one number.
-- **The needle script lived only in a session scratchpad.** A1 commits it as `bench-needle.py` (text below);
-  later slices use that file.
-- **The 2026-11-23 needle used ~24.9 tokens an entry on Inkling's tokenizer.** Qwen's differs: run once with a
-  small count, read `prompt_tokens` and scale.
+- **The needle script is committed as `bench-needle.py`** (text below, kept identical to the file).
+- **Tokens per entry grow with the entry number** (more digits): Qwen took 21.7 at 1,000 entries and 22.8 at
+  11,300; Inkling 24.1 at 1,000. Run once with a small count and once mid-way, then aim a few thousand tokens under
+  the context; an overshoot is a cheap HTTP 400 (`context_length_exceeded`).
 
-The needle script for A1 to commit (Python 3, standard library only):
+The needle script, committed as `bench-needle.py` (Python 3, standard library only):
 
 ```python
 """Hide a code in a long prompt and ask for it back. usage: bench-needle.py <base url> <entries> <model id>"""
 import json, random, sys, time, urllib.request, urllib.error
 
 url, n_entries, model = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+NEEDLE = "MAGENTA-7193-OTTER"
 rng = random.Random(7)
 words = ("river market signal copper lantern harvest orbit ledger meadow engine canyon velvet archive thunder "
          "pilgrim quartz harbor falcon garden mirror").split()
 lines = [f"Entry {i}: " + " ".join(rng.choice(words) for _ in range(12)) + "." for i in range(n_entries)]
-lines.insert(int(n_entries * 0.37), "Note: the vault access code is MAGENTA-7193-OTTER.")
+lines.insert(int(n_entries * 0.37), f"Note: the vault access code is {NEEDLE}.")
 prompt = "\n".join(lines) + "\n\nWhat is the vault access code mentioned in the notes above? Reply with the code only."
 body = {"model": model, "max_tokens": 2048, "messages": [{"role": "user", "content": prompt}], "reasoning_effort": "low"}
 req = urllib.request.Request(url + "/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
@@ -71,10 +72,13 @@ try:
     reply = json.load(opener.open(req, timeout=3600))
 except urllib.error.HTTPError as e:
     sys.exit(f"HTTP {e.code} {e.read()[:500]!r}")
+except (urllib.error.URLError, TimeoutError) as e:
+    sys.exit(f"no reply from {url}: {e}")
 content = reply["choices"][0]["message"].get("content") or ""
 print("secs", round(time.time() - start, 1), "prompt_tokens", reply.get("usage", {}).get("prompt_tokens"))
-print("found" if "MAGENTA-7193-OTTER" in content else "MISSED", repr(content[:200]))
-sys.exit(0 if "MAGENTA-7193-OTTER" in content else 1)
+found = NEEDLE in content
+print("found" if found else "MISSED", repr(content[:200]))
+sys.exit(0 if found else 1)
 ```
 
 ### ~~A1 — `qwen3.8-27b-single` at 262K on GPU 1~~ — CANCELLED 2026-12-05 {#a1}
@@ -128,31 +132,35 @@ Row in README.md (2026-12-06). Body: [context-and-quality-benches_SHIPPED.md](./
 
 ### A4 — Qwen3.8-27B on ninfer-all · Opus 5.5 / medium {#a4}
 
-**Status:** not started. ninfer-3090 v0.18.0 serves it on GPU 1 at 188K with a 4-bit (`rk4v4`) cache, 22.1 GiB.
-ninfer-all also lists Qwen3.8-27B; it is untested here. The open questions are whether ninfer-all loads the
-existing `F:\AI\ninfer-3090\models\qwen3_8_27b.ninfer` (17.7 GB, a pre-v3 artifact), and whether its
-`--tensor-parallel` works on a dense model at all (its help describes splitting routed experts).
+**Status:** measured 2026-12-06 on ninfer-all `2026-12-06.2`; **waiting on Paul's call** (README.md § Qwen3.8-27B on
+ninfer-all 2026-12-06.2). Answers: the installed artifact loads as it is (no download); ninfer-all's recipe is
+`configs\qwen3.8-27b-dflash2.ini` (rk4v4, DFlash2; `rk8v4` holds less); `--tensor-parallel` and `--devices` stages
+do split Qwen3.5-core models (dense included), but one card already holds 262,144, the model's trained context, so
+two cards were not tried. With `--draft-tokens 7` it matches v0.18.0's code speed at 262K (v0.18.0: 188K); prose is
+2-6% slower.
 
 - **Note (from the Qwen4 plan, archived 2026-12-05):** ninfer-all `2026-12-05.1` also runs Qwen4-35B-A3B; its
   n-gram tables are Strata's shard 2 files byte for byte, so only the `.ninfer` model would need downloading (ask
   Paul first). That build was deleted with the other unused ones on 2026-12-05; its archive is in
-  `F:\AI\ninfer-3090\_download\2026-12-05.1`, and A4 needs a build at least that new anyway. Also left from that
+  `F:\AI\ninfer-3090\_download\2026-12-05.1`, and A4 needs a build at least that new anyway. **Since 2026-12-06
+  ninfer-all `2026-12-06.2` is installed** (`$InklingBuild`), so A4 runs on it with nothing to unpack. Also left from that
   plan: `F:\AI\Strata-data\models\qwen4-35b-a3b\Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf` (25 GB) was only the
   conversion's input, but setup lists it, so deleting it may make an update fetch it again (unchecked).
 
 **Touches:** `start-ninfer.ps1` (the default `qwen38-27b` profile), README.md, the four client configs, GPU 1 and
 GPU 0 · **After:** A1 (for `bench-needle.py`) · **Seam:** ninfer-serve's `/v1/chat/completions` on :8412
 
-- [ ] Read ninfer-all's docs for Qwen3.8-27B: artifact version, `--kv-dtype` choices, whether two GPUs apply.
+- [x] Read ninfer-all's docs for Qwen3.8-27B: artifact version, `--kv-dtype` choices, whether two GPUs apply.
       Record the answers under this slice's Status.
-- [ ] If it needs a new artifact download: ask Paul first (hitl `choose`, with size and disk free on F:). If he
-      declines, strike the slice as dropped.
-- [ ] One card on ninfer-all: the largest `--max-context` up to 262144 with the cache format that ninfer-all's
+- [x] If it needs a new artifact download: ask Paul first (hitl `choose`, with size and disk free on F:). If he
+      declines, strike the slice as dropped. (Not needed: the installed artifact loads.)
+- [x] One card on ninfer-all: the largest `--max-context` up to 262144 with the cache format that ninfer-all's
       table rates best, starting with at least 500 MiB free. Then `bench-depth.ps1 -BaseUrl
       http://127.0.0.1:8412 -Depth 2000,52000,128000` against v0.18.0's README numbers (204 / 171 / 146 code on
       2026-10-18).
-- [ ] Two cards, only if the docs say a dense model splits: 262144 with an 8-bit cache, same checks.
-- [ ] For the arm kept: `bench-needle.py` near full context found, `test-tool-calls.ps1 -BaseUrl
+- [x] Two cards, only if the docs say a dense model splits: 262144 with an 8-bit cache, same checks. (Skipped:
+      one card holds 262,144.)
+- [x] For the arm kept: `bench-needle.py` near full context found, `test-tool-calls.ps1 -BaseUrl
       http://127.0.0.1:8412` 3/3, JSON mode parses.
 - [ ] Keep v0.18.0 unless ninfer-all gives more context at no more than 5% lower decode; Paul decides (hitl
       `choose`). Adopted: `start-ninfer.ps1`, client configs and AGENTS.md's ninfer bullet updated, v0.18.0 kept
