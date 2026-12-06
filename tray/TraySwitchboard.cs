@@ -181,6 +181,79 @@ sealed partial class TrayApp : ISwitchHost
         return OnUi(() => Task.FromResult(EngineStatus()));
     }
 
+    static readonly TimeSpan RemoveTimeout = TimeSpan.FromSeconds(120);
+
+    // remove-model.ps1 prints one JSON object: the plan with -WhatIf, else what it did (README § Using the model finder).
+    async Task<RemoveResult> ISwitchHost.RemoveAsync(string engine, string id, bool dryRun)
+    {
+        if (!dryRun)
+        {
+            string blocker = await OnUi(() => Task.FromResult(RemoveBlocker(engine, id)));
+            if (blocker != null) return new RemoveResult(409, ErrorBody("busy", blocker));
+        }
+        RemoveResult result = await Task.Run(() => RunRemoveScript(engine, id, dryRun));
+        if (!dryRun)
+        {
+            await OnUi(() =>
+            {
+                ReloadModelLists();
+                if (switchTargets != null) switchTargets = BuildSwitchTargets();
+                return Task.FromResult(true);
+            });
+        }
+        return result;
+    }
+
+    // Why this entry cannot be removed now, or null. Any engine starting or stopping counts, and while Strata or
+    // ninfer runs a model whose id is not known yet, every entry of that engine counts.
+    string RemoveBlocker(string engine, string id)
+    {
+        if (strataLaunching || strataLoading || strataStopping || strataUnloading || ninferLaunching || ninferStopping
+            || ninferState == NinferState.Starting || state == RouterState.Starting || state == RouterState.Loading)
+            return "An engine is starting or stopping. Try again when it has settled.";
+        switch (engine)
+        {
+            case "router":
+                return activeModel != null && activeModel.Id == id ? id + " is loaded in the router. Unload it first." : null;
+            case "strata":
+                StrataSize size = StrataSizes.FirstOrDefault(s => s.Script == id);
+                return strataState != StrataState.Stopped && size != null && (strata.Model == null || strata.Model == size.ModelId)
+                    ? "Strata is running " + id + ". Stop Strata first." : null;
+            default:
+                NinferModel model = NinferModels.FirstOrDefault(m => m.Script == id);
+                return ninferState != NinferState.Stopped && model != null && (ninfer.Model == null || ninfer.Model == model.ModelId)
+                    ? "ninfer is running " + id + ". Stop ninfer first." : null;
+        }
+    }
+
+    static Dictionary<string, object> ErrorBody(string type, string message)
+    {
+        return new Dictionary<string, object> { { "error", new Dictionary<string, object> { { "message", message }, { "type", type } } } };
+    }
+
+    // The engine and id were checked against a plain-id pattern by the Switchboard before they reach this command line.
+    RemoveResult RunRemoveScript(string engine, string id, bool dryRun)
+    {
+        System.Diagnostics.ProcessStartInfo info = HiddenScript.StartInfo(root, "remove-model.ps1",
+            "-Engine " + engine + " -Id " + id + (dryRun ? " -WhatIf" : ""), true);
+        info.StandardOutputEncoding = System.Text.Encoding.UTF8;
+        using (System.Diagnostics.Process process = System.Diagnostics.Process.Start(info))
+        {
+            Task<string> errors = process.StandardError.ReadToEndAsync();
+            Task<string> output = process.StandardOutput.ReadToEndAsync();
+            if (!process.WaitForExit((int)RemoveTimeout.TotalMilliseconds))
+            {
+                try { process.Kill(); } catch (Exception) { }
+                return new RemoveResult(504, ErrorBody("timeout", "remove-model.ps1 ran past 120 s and was stopped."));
+            }
+            object body = null;
+            try { body = new System.Web.Script.Serialization.JavaScriptSerializer().DeserializeObject(output.Result); }
+            catch (Exception) { }
+            if (body is Dictionary<string, object>) return new RemoveResult(process.ExitCode == 0 ? 200 : 500, body);
+            return new RemoveResult(500, ErrorBody("remove_failed", HiddenScript.LastLine(errors.Result) ?? "remove-model.ps1 printed no JSON."));
+        }
+    }
+
     // Each engine's state and model, as the front door's /switchboard/status and the model finder's /status.json
     // report them. Read on the UI thread.
     Dictionary<string, object> EngineStatus()
