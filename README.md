@@ -746,10 +746,10 @@ Thinking Machines' Inkling 2 Mini is a looped MoE: 26.4B parameters, 3.4B active
 
 | Profile (`-Model`) | Model id | Weights | GPUs | Context | Code, net tok/s 2k / 51k |
 |---|---|---|---|---|---|
-| `inkling2-mini-swift` | `inkling-2-mini-swift` | Swift IQ4_XS, thinks less ([below](#swift-inkling-2-mini-measured-2026-12-03)) | GPU 1 | 256K | 137 / 109 |
-| `inkling2-mini-q8` | `inkling-2-mini-q8` | UD-Q8_K_XL | both | 512K | 76 / 67 |
+| `inkling2-mini-swift` | `inkling-2-mini-swift` | Swift IQ4_XS, thinks less ([below](#swift-inkling-2-mini-measured-2026-12-03)) | GPU 1 | 352K | 137 / 109 |
+| `inkling2-mini-q8` | `inkling-2-mini-q8` | UD-Q8_K_XL | both | 672K | 76 / 67 |
 
-Both speeds are ninfer-all 2026-12-06.2's ([below](#ninfer-all-2026-12-062-measured-2026-12-06)): Swift the median of three rounds, Q8 one round (an estimate). Both ids are in Pi (provider `ninfer`), VS Code chat (group **ninfer**) and opencode with these context sizes; pick the one that is running. Hermes's config has no ninfer provider (checked 2026-12-05). Use `inkling2-mini-swift` unless the work needs more than 256K or the closest weights to the original: it is the fastest and leaves GPU 0 free.
+Both speeds are ninfer-all 2026-12-06.2's ([below](#ninfer-all-2026-12-062-measured-2026-12-06)): Swift the median of three rounds, Q8 one round (an estimate). Both ids are in Pi (provider `ninfer`), VS Code chat (group **ninfer**) and opencode with these context sizes; pick the one that is running. Hermes's config has no ninfer provider (checked 2026-12-05). Both run the `rk8v4` cache since 2026-12-06 ([below](#the-rk8v4-cache-on-ninfer-all-more-context-in-the-same-memory-measured-2026-12-06)). Use `inkling2-mini-swift` unless the work needs more than 352K or the closest weights to the original: it is the fastest and leaves GPU 0 free.
 
 **Removed 2026-12-05** (Paul's call, once [Qwen4-35B-A3B](#qwen4-35b-a3b-on-strata-measured-2026-12-04-and-2026-12-05) held 1M on Strata): the base model's UD-IQ4_XS profiles `inkling2-mini` (GPU 1, 256K, 114 / 94-95 tok/s code) and `inkling2-mini-2gpu` (both GPUs, 768K, 100 / 80), their weights and caches, [Inkling on Strata](#inkling-2-mini-on-strata-measured-2026-11-24), the router's GGUF, and every ninfer-all build but the one in use. The text-only `inkling2-mini-text` (288K, [below](#inkling-2-mini-text-only-on-gpu-1-measured-2026-11-30)) went earlier that day. The measurements below that use those profiles stay as records.
 
@@ -912,7 +912,7 @@ ninfer-all's `--kv-dtype rk8v4` (8-bit keys, 4-bit values) stores Inkling's cach
 - **Sizes tried.** One card: 393,216 fails to start (the workspace needs more than the 726 MiB left), 376,832 starts with 310 MiB free, 360,448 with 566 MiB, 344,064 with 838 MiB, 327,680 with 530 MiB (smaller contexts do not always leave more free). Two cards: 720,896 starts with 586 MiB free, 704,512 with 874 MiB, 688,128 with 1.10 GiB, 655,360 with 1.62 GiB, 622,592 with 2.15 GiB. The plan's floors were 500 MiB on one card and 1.0 GiB on two.
 - **Speed is unchanged**, one round each (`bench-depth.ps1 -Depth 2000,52000 -Runs 3`, net tok/s, code / essay at 2k and 51k): Swift 135.6 / 116.0 and 107.0 / 94.5 against MXFP8's 136.9 / 108.6 and 108.8 / 92.9 (the three-round medians of the same day's build check, § ninfer-all 2026-12-06.2); Q8 76.4 / 67.3 and 59.6 / 53.3 against 75.9 / 66.8 and 57.1 / 53.7.
 - **Not measured:** answer quality beyond the needle and the tool calls. The cost is a cache format the model was not trained with.
-- **Not adopted yet: Paul's call** (one profile, both or neither). Adopting means `--kv-dtype rk8v4` and the new context in the profile's row of `ninfer-profiles.json` / `start-ninfer.ps1`, the four client configs and the tray label, and a check after a start through `start-ninfer.ps1`.
+- **Adopted for both profiles 2026-12-06 (Paul's call):** `--kv-dtype rk8v4` in each row's `args` of `ninfer-profiles.json`, contexts 360,448 and 688,128, listed so in Pi, VS Code chat and opencode (Hermes has no ninfer provider). To go back, drop the flag and restore 262,144 / 524,288. The old MXFP8 `.pfx` cache files do not restore under the new format.
 
 ### Inkling's context cache: host budget and cache file (2026-11-23)
 

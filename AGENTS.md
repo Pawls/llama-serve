@@ -277,12 +277,12 @@ Other moving parts:
   stays unpacked for rollback (`$InklingRollbackBuild`); every older ninfer-all build was deleted on 2026-12-05, and the `2026-12-03.1`,
   `2026-12-05.1` and `2026-12-06.2` archives stay in `F:\AI\ninfer-3090\_download\`. Two profiles since 2026-12-05 (Paul's call):
   **`inkling2-mini-swift`** (since 2026-12-03, listed first) is ukisai's fine-tune that thinks about a third less, GPU 1,
-  256K, images and `--structured-output` (`models\swift-inkling2-iq4xs\`, 16 GB, carries the base model's DSpark and DFlash2 drafters),
+  352K, images and `--structured-output` (`models\swift-inkling2-iq4xs\`, 16 GB, carries the base model's DSpark and DFlash2 drafters),
   default effort `max` (the `effort` key of its profile in `ninfer-profiles.json`); converted here from its GGUF
   ([README.md](./README.md#swift-inkling-2-mini-measured-2026-12-03)). **`inkling2-mini-q8`** (both GPUs, split 1,3,
-  512K, `--default-reasoning-effort high`) is UD-Q8_K_XL in `models\inkling2-q8kxl-20261124\`, revision `8063174c` of the
+  672K, `--default-reasoning-effort high`) is UD-Q8_K_XL in `models\inkling2-q8kxl-20261124\`, revision `8063174c` of the
   HF repo, BF16 banks; its newest revision stores layers 20-23 as MXFP8, 19.1 GiB, not downloaded. Only the routed experts
-  split; the KV cache (MXFP8 since 2026-11-23.9, half of F16) stays whole on GPU 1, so GPU 1's free memory bounds the
+  split; the KV cache (`--kv-dtype rk8v4` since 2026-12-06, 12.75 KiB a token against MXFP8's 16.5; README.md § The `rk8v4` cache) stays whole on GPU 1, so GPU 1's free memory bounds the
   context; RAM cannot extend it. `"vision": false` in `ninfer-profiles.json` drops `--vision`. Each profile answers only
   under its own model id (`inkling-2-mini-swift`, `inkling-2-mini-q8`); Pi, VS Code and opencode list both (Hermes has
   no ninfer provider, checked 2026-12-05). **Deleted 2026-12-05:** the base model's UD-IQ4_XS profiles `inkling2-mini`
