@@ -36,7 +36,7 @@ The llama icon's color shows the state: grey stopped, blue ready with no model, 
 | Open chat in browser | llama.cpp's built-in chat page at `http://127.0.0.1:8410/` |
 | Open server log, Edit presets.ini, Open llama-serve folder | Opens them |
 | Stop / Start router, Restart router | Restart after editing `presets.ini` |
-| Reserve GPU 0 for ComfyUI | Serves only presets pinned to CUDA1, stops Strata and the two-GPU Inkling Q8 profile and blocks them from starting; restarts the router. Saved as `ReserveGpu0` in `tray-settings.json`, which `start-router.ps1` reads into `logs\presets.run.ini` |
+| Reserve GPU 0 for ComfyUI | Serves only presets pinned to CUDA1, stops two-GPU Strata sizes and the two-GPU Inkling Q8 profile and blocks them from starting; restarts the router. Saved as `ReserveGpu0` in `tray-settings.json`, which `start-router.ps1` reads into `logs\presets.run.ini` |
 | Share router on the network | Listens on every interface instead of only this PC, so the laptop can use it; restarts the router. Saved as `ShareOnNetwork`. See [Using it from another machine](#using-it-from-another-machine) |
 | Front door on :8409, Open front-door token | One port that starts whatever engine serves the model a request names. Off by default. See [Using the front door](#using-the-front-door) |
 | Strata status, Start / Stop Strata, Unload Strata model, Open Strata app / log | Qwen3.8-Flash-Next on its own server; see [Strata](#strata-qwen38-flash-next-125b-moe) |
@@ -123,6 +123,9 @@ What it does with a request, and what it will not do:
 - A request with no `model` goes to whichever engine is up, or gets a 400.
 - **Equal ids.** ninfer's `qwen3.8-27b` is also a router preset, so the list shows the second one as
   `ninfer/qwen3.8-27b`; the front door sends the engine its own id. Ids match exactly first, then ignoring case.
+  Qwen4's two Strata builds share `qwen4-35b-a3b-ud-q4_k_xl`: that id goes to whichever build runs, otherwise to
+  UD-Q8_K_XL (to the single-card UD-Q4_K_XL while GPU 0 is reserved); `strata/qwen4-35b-a3b-ud-q4_k_xl` always
+  means the single-card build.
 - Toggling **Share router on the network** moves the front door's listener, but waits until its running replies
   have ended (closing a listener aborts them).
 - Clients keep their current configs; to use the front door, point their base URL at 8409 and give them the token
@@ -226,7 +229,7 @@ Every model below was loaded and checked on 2026-09-14: correct answer, image te
 
 The text-only one-card lanes `qwen3.8-27b-single` and `gemma4-26b-a4b-single` were removed on 2026-12-05 (Paul's call: a lane goes only when a member of its own family bests it; the Qwen one freed 17.6 GB, the Gemma one shared its file with `gemma4-26b-a4b`). On GPU 1 alone use `muse-glimmer-30b`, ninfer's Inkling 2 Mini profiles, or ninfer's Qwen3.8-27B.
 
-**Keeping GPU 0 for ComfyUI:** tick **Reserve GPU 0 for ComfyUI** in the tray. The router restarts and lists only the GPU1-only presets (those whose `device` and `spec-draft-device` lines all say `CUDA1` in `presets.ini`; now only `muse-glimmer-30b`). With `muse-glimmer-30b` loaded and its image projector, GPU 0's memory did not change (4,289 to 4,276 MiB, 2026-10-31). Ticking it also stops Strata, and Strata cannot start (from the tray or `start-strata.ps1`) while it is ticked. Untick it to get the full list back. Clients that name a hidden preset get an error until then.
+**Keeping GPU 0 for ComfyUI:** tick **Reserve GPU 0 for ComfyUI** in the tray. The router restarts and lists only the GPU1-only presets (those whose `device` and `spec-draft-device` lines all say `CUDA1` in `presets.ini`; now only `muse-glimmer-30b`). With `muse-glimmer-30b` loaded and its image projector, GPU 0's memory did not change (4,289 to 4,276 MiB, 2026-10-31). Ticking it also stops a two-GPU Strata size, and those cannot start (from the tray, the front door or `start-strata.ps1`) while it is ticked; a size whose config says `"gpu": 1` (the single-card Qwen4) keeps running and can start. Untick it to get the full list back. Clients that name a hidden preset get an error until then.
 
 Names ending in `-dflash`, `-dflash2` or `-mtp` are the same model plus a small "drafter" that guesses tokens ahead for the big model to check. The output is the same model's; only speed changes. Speeds for these come from the 2026-09-14 benchmark (5 runs each, coding and essay prompts). A drafter that guesses code well can guess prose badly, so the `-dflash` coder and 26B lanes are for coding sessions.
 
