@@ -448,3 +448,26 @@ test('each file to delete shows its size and the other paths that name it', () =
     { path: 'F:/s/run-a.bat', size: '20 B', also: [] },
   ]);
 });
+
+// ---- Files no model uses and context caches ----
+
+const { sortUnused, cacheBlocker } = finder;
+
+test('unused rows sort by size, largest first by default, then by path', () => {
+  const rows = [{ path: 'F:/b', bytes: 5 }, { path: 'F:/a', bytes: 900 }, { path: 'F:/c', bytes: 5 }];
+  assert.deepEqual(sortUnused(rows, 'desc').map(r => r.path), ['F:/a', 'F:/b', 'F:/c']);
+  assert.deepEqual(sortUnused(rows, 'asc').map(r => r.path), ['F:/b', 'F:/c', 'F:/a']);
+  assert.deepEqual(rows.map(r => r.path), ['F:/b', 'F:/a', 'F:/c'], 'the catalog list itself is not reordered');
+});
+
+test('the confirm button takes the dialog verb', () => {
+  assert.equal(confirmLabel({ bytesFreed: 22011707392 }, 'Clear'), 'Clear 20.5 GB');
+});
+
+test('Clear is blocked while ninfer is up in any state, and like Delete while the front door cannot be reached', () => {
+  assert.equal(cacheBlocker({ front_door: 'network', ninfer: { state: 'Stopped' } }, 'pc'), null);
+  assert.match(cacheBlocker({ front_door: 'network', ninfer: { state: 'Ready' } }, 'pc'), /ninfer/);
+  assert.match(cacheBlocker({ front_door: 'network', ninfer: { state: 'Starting' } }, 'pc'), /ninfer/);
+  assert.match(cacheBlocker({ front_door: null, ninfer: { state: 'Stopped' } }, 'pc'), /front door/i);
+  assert.equal(cacheBlocker(null, 'pc'), null);
+});
