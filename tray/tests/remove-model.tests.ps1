@@ -332,8 +332,8 @@ ctx-size = 8192
     # (AddSwitchTarget); after a removal the run.bat profile's id can stand alone.
     $doorProfiles = Join-Path $disk 'door\ninfer-profiles.json'
     Save $doorProfiles (@{ profiles = [ordered]@{
-        'solo' = @{ modelId = 'solo-27b'; label = 'Solo on GPU 1'; build = 'v018'; file = 'models\solo.ninfer'; context = 188416; gpus = ''; vision = $false }
-        'dup'  = @{ modelId = 'keep-a'; label = 'Dup on GPU 1'; build = 'v018'; file = 'models\dup.ninfer'; context = 188416; gpus = ''; vision = $false }
+        'solo' = @{ modelId = 'solo-27b'; label = 'Solo on GPU 1'; build = 'all'; file = 'models\solo.ninfer'; context = 188416; gpus = ''; vision = $false }
+        'dup'  = @{ modelId = 'keep-a'; label = 'Dup on GPU 1'; build = 'all'; file = 'models\dup.ninfer'; context = 188416; gpus = ''; vision = $false }
     } } | ConvertTo-Json -Depth 4)
     $doorConfig = Join-Path $disk 'door\opencode.jsonc'
     & pwsh -NoProfile -File (Join-Path $Root 'sync-opencode.ps1') -Config $doorConfig -StrataDir $strataDir -Presets $presets `

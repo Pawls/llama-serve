@@ -162,7 +162,7 @@ ctx-size = 8192
     Set-Content $ninferProfiles (@{ profiles = [ordered]@{
         'inkling2-mini'      = @{ modelId = 'inkling-2-mini'; build = 'all'; file = 'models\ink\ink.ninfer'; context = 262144; gpus = '' }
         'inkling2-mini-2gpu' = @{ modelId = 'inkling-2-mini-2gpu'; build = 'all'; file = 'models\ink\ink.ninfer'; context = 786432; gpus = 'x' }
-        'qwen38-27b'         = @{ modelId = 'qwen3.8-27b'; build = 'v018'; file = 'models\qwen3_8_27b.ninfer'; context = 188416; gpus = '' }
+        'qwen38-27b'         = @{ modelId = 'qwen3.8-27b'; build = 'all'; file = 'models\qwen3_8_27b.ninfer'; context = 188416; gpus = '' }
     } } | ConvertTo-Json -Depth 4)
     $sz = Build @{ Presets = $presets; NinferScript = $ninferScript; NinferProfiles = $ninferProfiles; Metadata = (Join-Path $Fixtures 'model-catalog.json'); StrataDir = $strataDir }
     function Sizes([string]$Id) { $sz.entries | Where-Object id -eq $Id | ForEach-Object { @($_.location, $_.bytes, $_.freeBytes) } }
@@ -207,11 +207,9 @@ ctx-size = 8192
     Put 'sd\models\unused-m\x.gguf' 30 | Out-Null
     Put 'sd\models\mm.gguf' $MiB2 | Out-Null
     Put 'sd\models\mm.gguf.done' 0 | Out-Null
-    # ninfer: the two builds in use, an old build, a download folder, an unused artifact folder and file, an orphan cache.
-    Put 'n\ninfer-v018\run.bat' 5 | Out-Null
+    # ninfer: the build in use, an old build, a download folder, an unused artifact folder and file, an orphan cache.
     Put 'n\ninfer-ink\ninfer-serve.exe' 5 | Out-Null
     Put 'n\ninfer-older\ninfer-serve.exe' 5 | Out-Null
-    Put 'n\ninfer-ink-prev\ninfer-serve.exe' 4 | Out-Null
     Put 'n\_download\z.zip' 6 | Out-Null
     Put 'n\models\old-art\a.ninfer' 9 | Out-Null
     Put 'n\models\stale.ninfer' $MiB2 | Out-Null
@@ -244,16 +242,13 @@ ctx-size = 8192
     Set-Content (Join-Path $strataDir 'strata-q.json') ($cfg | ConvertTo-Json)
     Set-Content $ninferScript @"
 `$NinferDir = '$disk\n'
-`$Build     = 'ninfer-v018'
 `$InklingBuild = 'ninfer-ink'
-`$InklingRollbackBuild = 'ninfer-ink-prev'
 "@
     $un = Build @{ Presets = $presets; NinferScript = $ninferScript; NinferProfiles = $ninferProfiles
         Metadata = (Join-Path $Fixtures 'model-catalog.json'); StrataDir = $strataDir; ModelsDir = "$disk\llm"; StrataDataDir = "$disk\sd" }
     $llmNote = 'LM Studio or another app may use it.'
     $sdNote = 'In no Strata config; Strata setup may download it again.'
     $buildNote = 'Old ninfer build or download.'
-    $rollbackNote = 'Rollback copy of the previous Inkling build ($InklingRollbackBuild in start-ninfer.ps1).'
     $artNote = 'No ninfer profile uses it.'
     $cacheNote = 'Context cache of a removed profile.'
     # One "path|bytes|folder|note" string per row, in path order.
@@ -268,14 +263,13 @@ ctx-size = 8192
         "$disk\n\models\old-art|9|True|$artNote"
         "$disk\n\models\stale.ninfer|$MiB2|False|$artNote"
         "$disk\n\ninfer-older|5|True|$buildNote"
-        "$disk\n\ninfer-ink-prev|4|True|$rollbackNote"
         "$disk\sd\models\ink\Inkling-v1.strata|$MiB2|False|$sdNote"
         "$disk\sd\models\mm.gguf|$MiB2|False|$sdNote"
         "$disk\sd\models\unused-m|30|True|$sdNote"
     ) | Sort-Object
     Check 'unused: whole folders and the big unused files of used folders, each with bytes and a note; nothing in use, no build in use, no xet, no loose file, no file under 1 MiB, nothing under mtp, no shard of a set in use' (
         @($un.unused | ForEach-Object { "$($_.path)|$($_.bytes)|$($_.folder)|$($_.note)" } | Sort-Object)) @($expected)
-    Check 'unused: the total counts a file listed in two rows once' $un.unusedBytes (50 + 70 + 1000 + 6 + 9 + 5 + 4 + 30 + 5 * $MiB2)
+    Check 'unused: the total counts a file listed in two rows once' $un.unusedBytes (50 + 70 + 1000 + 6 + 9 + 5 + 30 + 5 * $MiB2)
     Check 'unused: a used model''s caches are not unused but listed under caches, with their profile' (
         @($un.caches | ForEach-Object { , @($_.profile, $_.path, $_.bytes) })) @(, @('inkling2-mini', "$disk\n\cache\inkling2-mini.pfx", 70))
     $sz = $un

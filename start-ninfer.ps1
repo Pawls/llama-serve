@@ -1,7 +1,6 @@
 # Starts ninfer at 127.0.0.1:8412, after stopping Strata and the router. Ready in 8-15 s.
 #   .\start-ninfer.ps1                  the first profile in ninfer-profiles.json (Qwen3.8-27B on GPU 1)
 #   .\start-ninfer.ps1 -Model <profile> a profile of ninfer-profiles.json, e.g. inkling2-mini-swift, inkling2-mini-q8
-#   .\start-ninfer.ps1 -Model <name>    another v0.18.0 run.bat model; its .ninfer file must be in F:\AI\ninfer-3090\models
 #   .\start-ninfer.ps1 -WhatIf          print the command line (for cmd /c) and start nothing; GPU 0's reservation is
 #                                       not checked
 # ninfer-profiles.json holds each profile's model id, file, context, GPUs, images, effort and other flags. Every
@@ -12,12 +11,8 @@ param([string]$Model, [switch]$WhatIf)
 $ErrorActionPreference = 'Stop'
 
 $NinferDir = 'F:\AI\ninfer-3090'
-$Build     = 'ninfer-rtx3090-windows-x64-0.18.0-rtx3090'
-# ninfer-all continues the ninfer-3090 line and is the only build with Inkling 2; every "build": "all" profile runs
-# on it. v0.18.0 above stays for Qwen3.8-27B's rollback ("build": "v018").
+# ninfer-all continues the ninfer-3090 line and is the only build with Inkling 2; every "build": "all" profile runs on it.
 $InklingBuild = 'ninfer-windows-x64-cuda12.9-sm70-75-80-86-89-bd9571385781'
-# Kept unpacked to roll back to (set $InklingBuild to it); the model finder lists it as deletable under that name.
-$InklingRollbackBuild = 'ninfer-windows-x64-cuda12.9-sm70-75-80-86-89-1df7897c45a6'
 # The KV cache (format from the profile's --kv-dtype, else MXFP8; README § The rk8v4 cache) stays whole on the first device,
 # so context is bounded by GPU 1.
 # Two GPUs divide only the routed experts (--tensor-parallel); the split puts most of them on GPU 0 to leave GPU 1
@@ -62,13 +57,7 @@ if ($Spec -and $Spec.build -eq 'all') {
         " --host 127.0.0.1 --port 8412 --max-context $($Spec.context) $Vision --structured-output $($Spec.gpus)" +
         " $Effort --prefix-cache-file `"$CacheFile`" --admin-token $Token"
 } else {
-    $RunScript = Join-Path $NinferDir "$Build\run.bat"
-    if (-not (Test-Path $RunScript)) { throw "$RunScript not found." }
-    # run.bat exits with "Unknown model" only after the router is stopped below, leaving nothing running.
-    if (-not (Select-String -Path $RunScript -SimpleMatch "if /i `"%MODEL_KEY%`"==`"$Model`"" -Quiet)) {
-        throw "Unknown model '$Model'. Profiles: $(@($Profiles.Keys) -join ', '); run.bat models: see $RunScript."
-    }
-    $Command = "`"$RunScript`" $Model"
+    throw "Unknown profile '$Model'. Profiles: $(@($Profiles.Keys) -join ', ')."
 }
 if ($WhatIf) { return $Command }
 if (Get-Process ninfer-serve -ErrorAction SilentlyContinue) { throw 'ninfer is already running.' }

@@ -80,9 +80,9 @@ function Get-NinferDir([string]$ScriptPath) {
     $dir
 }
 
-# The build folders start-ninfer.ps1 runs ($Build, $InklingBuild); a missing line gives none.
+# The build folder start-ninfer.ps1 runs ($InklingBuild); a missing line gives none.
 function Get-NinferBuilds([string]$ScriptPath) {
-    @('Build', 'InklingBuild' | ForEach-Object { Get-ScriptVariable $ScriptPath $_ } | Where-Object { $_ })
+    @(Get-ScriptVariable $ScriptPath 'InklingBuild')
 }
 
 # A `$Name = '<value>'` line at the start of a line, or $null.
