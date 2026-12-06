@@ -149,7 +149,7 @@ Other moving parts:
   VS Code and opencode entries, leaving this repo with uncommitted edits (README.md § Using the model finder).
   The catalog also lists `unused` (folders and files under `F:\AI\models\llm`, `F:\AI\Strata-data` (not `mtp`) and
   `F:\AI\ninfer-3090` no entry uses, by file id, a shard of a set in use counting as used; ninfer builds by name,
-  against `$Build` and `$InklingBuild`) and
+  against `$Build` and `$InklingBuild`, with `$InklingRollbackBuild` listed under its own note) and
   `caches` (each profile's `.pfx`); the page deletes them through `POST /switchboard/delete-unused` and
   `/switchboard/clear-cache` (`remove-model.ps1 -UnusedPath` / `-CachePath`; a clear is refused while ninfer runs).
   A file an engine loads without a config naming it is in use only if `model-sources.ps1` says so (`$StrataCompanions`:
@@ -274,7 +274,7 @@ Other moving parts:
 - **Inkling 2 Mini runs through ninfer-all** (iamwavecut/ninfer-all, which carries the ninfer-3090 line on) since
   2026-11-21; release `2026-12-06.2` since 2026-12-06 (`$InklingBuild` in `start-ninfer.ps1`; both profiles started,
   tool-checked and benched on it, level with `2026-12-03.1`, README.md § ninfer-all 2026-12-06.2). `2026-12-03.1`
-  stays unpacked for rollback; every older ninfer-all build was deleted on 2026-12-05, and the `2026-12-03.1`,
+  stays unpacked for rollback (`$InklingRollbackBuild`); every older ninfer-all build was deleted on 2026-12-05, and the `2026-12-03.1`,
   `2026-12-05.1` and `2026-12-06.2` archives stay in `F:\AI\ninfer-3090\_download\`. Two profiles since 2026-12-05 (Paul's call):
   **`inkling2-mini-swift`** (since 2026-12-03, listed first) is ukisai's fine-tune that thinks about a third less, GPU 1,
   256K, images and `--structured-output` (`models\swift-inkling2-iq4xs\`, 16 GB, carries the base model's DSpark and DFlash2 drafters),
