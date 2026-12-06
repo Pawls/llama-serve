@@ -10,7 +10,8 @@
 > that model is loaded or a switch is in flight is refused (S4); a delete-unused path outside the scanned roots or
 > now in use is refused (S5); column state saved before a new benchmark column existed (S3).
 > **Flow:** lean
-> **Next:** S4 — delete a model from the page (S1 waits only on its tray reinstall after the merge)
+> **Next:** S4 — delete a model from the page: `remove-model.ps1` test first (see S4's Note; S1 waits only on its tray
+> reinstall after the merge)
 > **Branch:** S1 `chore/prune-text-lanes` (its own PR); S2-S5 `feat/finder-manage` (one PR), both off `main`
 
 - [S1 — Remove three text-only GPU 1 lanes](#s1)
@@ -226,7 +227,7 @@ Frees onto Context (lands just before it) all survive a reload; Escape closes th
 
 ### S4 — Delete a model from the page · Opus 5.5 / high {#s4}
 
-**Status:** not started.
+**Status:** in progress on `feat/finder-manage` (boxes 1 and 3 done 2026-12-05; see the Note at the end).
 **Touches:** new `ninfer-profiles.json`, `start-ninfer.ps1`, `model-sources.ps1` (reads it), `sync-opencode.ps1`,
 `tray/LlamaTray.cs` (ninfer menu from the file, Strata rows without a config hidden, menu rebuild after a removal),
 new `remove-model.ps1`, `tray/Switchboard.cs` + `tray/TraySwitchboard.cs` (`POST /switchboard/remove`),
@@ -235,7 +236,7 @@ new `remove-model.ps1`, `tray/Switchboard.cs` + `tray/TraySwitchboard.cs` (`POST
 **After:** S2.
 **Seam:** `remove-model.ps1 -Engine <e> -Id <id> [-WhatIf]` (every path a parameter); `POST /switchboard/remove`.
 
-- [ ] `ninfer-profiles.json` holds every ninfer profile (the `$Inkling` rows plus `qwen38-27b` as a run.bat
+- [x] `ninfer-profiles.json` holds every ninfer profile (the `$Inkling` rows plus `qwen38-27b` as a run.bat
       profile, with label and detail); `start-ninfer.ps1`, `model-sources.ps1` and the tray read it; the `$NinferQwen`
       constant and the C# `NinferModels` table go. `start-ninfer.ps1 -Model inkling2-mini -WhatIf`-style dry check
       prints the same command line as before (compare strings).
@@ -245,7 +246,7 @@ new `remove-model.ps1`, `tray/Switchboard.cs` + `tray/TraySwitchboard.cs` (`POST
       the Pi and VS Code entries when no remaining entry has the model id, then runs `sync-opencode.ps1`. Prints
       JSON: deleted paths, bytes freed, edited files, notes. Tests on a temp copy of fixtures: shared file kept,
       hardlink twin deleted, each edit exact, `-WhatIf` deletes nothing.
-- [ ] Front door `POST /switchboard/remove {engine, id}` (token, CORS as for load): refuses 409 while that entry is
+- [x] Front door `POST /switchboard/remove {engine, id}` (token, CORS as for load): refuses 409 while that entry is
       loaded or a switch runs, else runs `remove-model.ps1`, rebuilds the tray menus and returns its JSON. Tests
       with fake engines: no token 401, loaded 409, success 200.
 - [ ] Page: a **Delete** button per row (disabled while loaded); its dialog lists files to delete with sizes and
@@ -253,6 +254,30 @@ new `remove-model.ps1`, `tray/Switchboard.cs` + `tray/TraySwitchboard.cs` (`POST
       button reads "Delete 17.6 GB". After success the catalog reloads.
 - [ ] `install-tray.ps1` (restarts the tray); a removal of a fixture preset through the real front door from the
       page, driven by Playwright, against a throwaway preset section added for the test and a dummy file.
+
+- **Note (2026-12-05, stopped mid-slice at the context line):** done: `ninfer-profiles.json` (start-ninfer.ps1 prints
+  the same six command lines as before through its new `-WhatIf`; sync-opencode's output is unchanged; the catalog
+  differs only in ninfer entry order), the tray's ninfer menu from it (`NinferModel.Load`, `FillNinferMenu`,
+  `ReloadModelLists`), Strata rows hidden without both files (`StrataSize.Installed`), the front door's
+  `/switchboard/remove` (110/110 switchboard tests) and the tray host (`RemoveBlocker`, `RunRemoveScript`; compiles,
+  not run). **Next: `remove-model.ps1` test first** (`tray/tests/remove-model.tests.ps1`, run from
+  `test-model-finder.ps1`), then the page, then README/AGENTS.md (both still describe the `$Inkling` table in
+  start-ninfer.ps1 and the C# `NinferModels`). The host expects the script to print one JSON object on stdout in both
+  modes, exit 0 on success, and on failure exit 1 with `error: {message, type}` beside what it did (`deleted`).
+- **Ruling:** the front door answers a preview (`dryRun`) at any time; only a real removal is refused while a reply or
+  switch runs (409, no queueing: `switchLock.Wait(0)`). The tray adds its own 409s: any engine starting or stopping,
+  the router's loaded or loading preset, and a Strata or ninfer entry whose id the running engine serves (or any of
+  that engine's entries while its model id is not known yet).
+- **Ruling:** ids reach the script's command line, so the front door accepts only `^[A-Za-z0-9][A-Za-z0-9._-]*$` and
+  the three engine names (400 otherwise; tested with a quote and a path).
+- **Ruling:** `ninfer-profiles.json` adds `modelId`, `label` and `detail` (the menu's text) to the planned keys; the
+  opencode name still comes from an Inkling artifact's file name, else the label without "on GPU 1". It is edited by
+  removing the profile's text block (the same JSONC block removal Pi's file needs), not a JSON round trip.
+- **Ruling (for remove-model.ps1):** remove the Pi and VS Code entries per engine, not file-wide: Pi's `llama.cpp`
+  `modelOverrides`, `strata` and `ninfer` providers; VS Code's "llama.cpp Router", "Strata" and "ninfer" groups.
+  The ninfer `qwen38-27b` and the router preset `qwen3.8-27b` share a model id, and Pi's `unsloth` and `litellm`
+  providers hold ids this repo does not own. A `//` comment directly above a removed member goes with it only when no
+  sibling follows it without a blank line (Pi's comments head groups of pins).
 
 ### S5 — Files no model uses · Opus 5.5 / medium {#s5}
 
