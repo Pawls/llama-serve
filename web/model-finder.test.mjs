@@ -407,3 +407,44 @@ test('the page-wide notice is about the front door only, so a tray that lists lo
   assert.match(doorBlocker({ front_door: 'local' }, '192.168.1.5'), /share/i);
   assert.equal(doorBlocker(null, 'pc'), null);
 });
+
+// ---- Deleting a model through the front door ----
+
+const { deleteBlocker, formatSize, confirmLabel, deleteRows } = finder;
+
+test('Delete is blocked while the entry is loaded, and like Load while the front door cannot be reached', () => {
+  const entry = { engine: 'router', id: 'x', gpus: 'both' };
+  assert.match(deleteBlocker(entry, { front_door: 'network' }, 'pc', new Set(['x'])), /loaded/i);
+  assert.equal(deleteBlocker(entry, { front_door: 'network' }, 'pc', new Set(['y'])), null);
+  assert.match(deleteBlocker(entry, { front_door: null }, 'pc', new Set()), /front door/i);
+  assert.match(deleteBlocker(entry, { front_door: 'local' }, '192.168.1.5', new Set()), /share/i);
+});
+
+test('Delete is not blocked by Reserve GPU 0 or a missing menu item: removing needs no GPU', () => {
+  const status = { front_door: 'network', reserve_gpu0: true, loadable: [] };
+  assert.equal(deleteBlocker({ engine: 'strata', id: 'big', gpus: 'both' }, status, 'pc', new Set()), null);
+});
+
+test('dialog sizes pick a unit a person reads at a glance', () => {
+  assert.equal(formatSize(0), '0 B');
+  assert.equal(formatSize(512), '512 B');
+  assert.equal(formatSize(20480), '20 KB');
+  assert.equal(formatSize(5 * 1048576), '5 MB');
+  assert.equal(formatSize(18897856102), '17.6 GB');
+});
+
+test('the confirm button names what the deletion frees', () => {
+  assert.equal(confirmLabel({ bytesFreed: 18897856102 }), 'Delete 17.6 GB');
+  assert.equal(confirmLabel({ bytesFreed: 0 }), 'Delete (frees nothing)');
+});
+
+test('each file to delete shows its size and the other paths that name it', () => {
+  const plan = { delete: [
+    { path: 'F:/m/a.gguf', bytes: 1073741824, links: ['F:/hub/blobs/x', 'F:/m/a.gguf', 'F:/hub/snapshots/r/a.gguf'] },
+    { path: 'F:/s/run-a.bat', bytes: 20, links: ['F:/s/run-a.bat'] },
+  ] };
+  assert.deepEqual(deleteRows(plan), [
+    { path: 'F:/m/a.gguf', size: '1.0 GB', also: ['F:/hub/blobs/x', 'F:/hub/snapshots/r/a.gguf'] },
+    { path: 'F:/s/run-a.bat', size: '20 B', also: [] },
+  ]);
+});
