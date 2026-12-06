@@ -160,8 +160,8 @@ ctx-size = 8192
 "@
     $ninferProfiles = Join-Path $disk 'ninfer-profiles.json'
     Set-Content $ninferProfiles (@{ profiles = [ordered]@{
-        'inkling2-mini'      = @{ modelId = 'inkling-2-mini'; build = 'inkling'; file = 'models\ink\ink.ninfer'; context = 262144; gpus = '' }
-        'inkling2-mini-2gpu' = @{ modelId = 'inkling-2-mini-2gpu'; build = 'inkling'; file = 'models\ink\ink.ninfer'; context = 786432; gpus = 'x' }
+        'inkling2-mini'      = @{ modelId = 'inkling-2-mini'; build = 'all'; file = 'models\ink\ink.ninfer'; context = 262144; gpus = '' }
+        'inkling2-mini-2gpu' = @{ modelId = 'inkling-2-mini-2gpu'; build = 'all'; file = 'models\ink\ink.ninfer'; context = 786432; gpus = 'x' }
         'qwen38-27b'         = @{ modelId = 'qwen3.8-27b'; build = 'v018'; file = 'models\qwen3_8_27b.ninfer'; context = 188416; gpus = '' }
     } } | ConvertTo-Json -Depth 4)
     $sz = Build @{ Presets = $presets; NinferScript = $ninferScript; NinferProfiles = $ninferProfiles; Metadata = (Join-Path $Fixtures 'model-catalog.json'); StrataDir = $strataDir }
@@ -310,9 +310,8 @@ function NinferCommand([string]$Name) { & (Join-Path $Root 'start-ninfer.ps1') -
 $allServer = 'F:\AI\ninfer-3090\' + (Get-ScriptVariable (Join-Path $Root 'start-ninfer.ps1') 'InklingBuild') + '\ninfer-serve.exe'
 $qwenCommand = NinferCommand 'qwen38-27b'
 Check 'qwen38-27b starts ninfer-all with its DFlash2 config, 262144 and 7 drafts, text only' @(
-    $qwenCommand.Contains("`"$allServer`" `"F:\AI\ninfer-3090\models\qwen3_8_27b.ninfer`" --model-id qwen3.8-27b "),
-    $qwenCommand.Contains(' --max-context 262144 '),
-    $qwenCommand.Contains(' --config configs\qwen3.8-27b-dflash2.ini --kv-capacity 262144 --draft-tokens 7'),
+    $qwenCommand.Contains("`"$allServer`" `"F:\AI\ninfer-3090\models\qwen3_8_27b.ninfer`" --config configs\qwen3.8-27b-dflash2.ini --kv-capacity 262144 --draft-tokens 7 "),
+    $qwenCommand.Contains(' --model-id qwen3.8-27b '), $qwenCommand.Contains(' --max-context 262144 '),
     $qwenCommand.Contains('--structured-output'), $qwenCommand.Contains('--vision'), $qwenCommand.Contains('--host-cache-mib')) @(
     $true, $true, $true, $true, $false, $false)
 $swiftCommand = NinferCommand 'inkling2-mini-swift'

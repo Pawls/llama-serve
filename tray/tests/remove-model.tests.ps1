@@ -160,21 +160,21 @@ ctx-size = 8192
 '@
     $nInk = Lf @'
     "ink": {
-      "modelId": "inkling-2-mini", "label": "Ink on GPU 1", "build": "inkling",
+      "modelId": "inkling-2-mini", "label": "Ink on GPU 1", "build": "all",
       "file": "models\\ink\\ink.ninfer", "context": 262144, "gpus": ""
     },
 
 '@
     $nSwift = Lf @'
     "ink-swift": {
-      "modelId": "inkling-2-mini-swift", "label": "Swift ink on GPU 1", "build": "inkling",
+      "modelId": "inkling-2-mini-swift", "label": "Swift ink on GPU 1", "build": "all",
       "file": "models\\swift\\sw.ninfer", "context": 262144, "gpus": "", "effort": "max"
     },
 
 '@
     $n2gpu = Lf @'
     "ink-2gpu": {
-      "modelId": "inkling-2-mini-2gpu", "label": "Ink on both GPUs", "build": "inkling",
+      "modelId": "inkling-2-mini-2gpu", "label": "Ink on both GPUs", "build": "all",
       "file": "models\\ink\\ink.ninfer", "context": 786432, "gpus": "--devices 1,0"
     }
 

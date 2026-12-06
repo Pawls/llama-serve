@@ -162,9 +162,13 @@ GPU 0 · **After:** A1 (for `bench-needle.py`) · **Seam:** ninfer-serve's `/v1/
       one card holds 262,144.)
 - [x] For the arm kept: `bench-needle.py` near full context found, `test-tool-calls.ps1 -BaseUrl
       http://127.0.0.1:8412` 3/3, JSON mode parses.
-- [ ] Keep v0.18.0 unless ninfer-all gives more context at no more than 5% lower decode; Paul decides (hitl
+- [x] Keep v0.18.0 unless ninfer-all gives more context at no more than 5% lower decode; Paul decides (hitl
       `choose`). Adopted: `start-ninfer.ps1`, client configs and AGENTS.md's ninfer bullet updated, v0.18.0 kept
-      for rollback. Dropped: README.md says why.
+      for rollback. Dropped: README.md says why. (**Adopted 2026-12-06**, Paul: +39% context for the prose cost.
+      `ninfer-profiles.json` gained `args`, and `"build": "all"` replaced `"inkling"`.)
+- [ ] Started through `start-ninfer.ps1 -Model qwen38-27b`: capacity line 262,144 with ~620 MiB free, tool calls
+      3/3, JSON mode; then each Inkling profile once (their command line moved to the build folder and `args`),
+      tool calls 3/3. Paul's go-ahead first: it stops the router.
 - [ ] PR opened and its review answered.
 
 **Strike when:** the call is recorded and, if adopted, live.
