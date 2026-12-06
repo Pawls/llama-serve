@@ -1,6 +1,6 @@
 # Starts ninfer at 127.0.0.1:8412, after stopping Strata and the router. Ready in 8-15 s.
 #   .\start-ninfer.ps1                  the first profile in ninfer-profiles.json (Qwen3.8-27B on GPU 1)
-#   .\start-ninfer.ps1 -Model <profile> a profile of ninfer-profiles.json, e.g. inkling2-mini, inkling2-mini-2gpu
+#   .\start-ninfer.ps1 -Model <profile> a profile of ninfer-profiles.json, e.g. inkling2-mini-swift, inkling2-mini-q8
 #   .\start-ninfer.ps1 -Model <name>    another v0.18.0 run.bat model; its .ninfer file must be in F:\AI\ninfer-3090\models
 #   .\start-ninfer.ps1 -WhatIf          print the command line and start nothing
 # ninfer-profiles.json holds each profile's model id, file, context, GPUs, images and effort. Every Inkling profile
@@ -16,9 +16,8 @@ $Build     = 'ninfer-rtx3090-windows-x64-0.18.0-rtx3090'
 $InklingBuild = 'ninfer-windows-x64-cuda12.9-sm70-75-80-86-89-1df7897c45a6'
 # The KV cache (MXFP8 by default, ~22 KiB a token on 2026-11-25.3) stays whole on the first device, so context is bounded by GPU 1.
 # Two GPUs divide only the routed experts (--tensor-parallel); the split puts most of them on GPU 0 to leave GPU 1
-# room for the cache. Measured 2026-11-23 (README § Inkling 2 Mini), GPU 1 / GPU 0 with the desktop: 1 GPU 23.0 GiB;
-# 2gpu 22.5 / 13.5 GiB; q8 21.8 / 15.6 GiB. The 2026-11-25.3 build and artifacts start with the same contexts; peaks
-# then, MiB: 1 GPU 23,040; q8 21,790 / 17,242 (README § ninfer-all 2026-11-25.3).
+# room for the cache. Measured 2026-11-23 (README § Inkling 2 Mini), GPU 1 / GPU 0 with the desktop: q8 21.8 / 15.6 GiB;
+# on the 2026-11-25.3 build 21,790 / 17,242 MiB (README § ninfer-all 2026-11-25.3).
 $Profiles = (Get-Content (Join-Path $PSScriptRoot 'ninfer-profiles.json') -Raw | ConvertFrom-Json -AsHashtable).profiles
 if (-not $Model) { $Model = @($Profiles.Keys)[0] }
 $LogDir = Join-Path $PSScriptRoot 'logs'
@@ -38,7 +37,7 @@ if ($Spec -and $Spec.build -eq 'inkling') {
     # The host cache holds one pinned image per retained conversation (~6 GiB at 379k tokens); the 8 GiB default likely
     # evicted long ones (README § Inkling's context cache). --prefix-cache-file saves it when the server stops through
     # POST /shutdown, which stop-ninfer.ps1 sends with this admin token, and restores it at the next start of the same
-    # profile. The 2026-11-21.4 rollback build has no --admin-token: drop that flag there.
+    # profile.
     $CacheFile = Join-Path $NinferDir "cache\$Model.pfx"
     $TokenFile = Join-Path $LogDir 'ninfer-admin-token'
     New-Item -ItemType Directory -Force (Split-Path $CacheFile), $LogDir | Out-Null

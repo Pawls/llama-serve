@@ -17,15 +17,19 @@
 >
 > **Flow:** lean
 >
-> **Next:** A2, Inkling 2 Mini with the `rk8v4` cache (A5 is in progress on its own branch)
+> **Next:** A2, Swift Inkling 2 Mini and Inkling Q8 with the `rk8v4` cache
+>
+> **Inkling narrowed (2026-12-05, Paul):** only `inkling2-mini-swift` (GPU 1, 256K) and `inkling2-mini-q8` (both
+> GPUs, 512K) remain; the base model's UD-IQ4_XS profiles `inkling2-mini` and `inkling2-mini-2gpu` and their files
+> are deleted ([the Qwen4 plan](../dev-notes/archive/qwen4-35b-a3b_SHIPPED.md#q1)). A2 and A3 run on those two.
 >
 > **Branch:** per slice, `bench/<slice id>-<topic>` off `main` (e.g. `bench/a1-qwen-single-262k`), one PR each
 
 - [~~A1 — `qwen3.8-27b-single` at 262K on GPU 1~~ — CANCELLED 2026-12-05](#a1)
-- [A2 — Inkling 2 Mini with the `rk8v4` cache: more context in the same memory](#a2)
-- [A3 — Inkling 2 Mini's answer quality on the 50-task set](#a3)
+- [A2 — Swift Inkling 2 Mini and Inkling Q8 with the `rk8v4` cache: more context in the same memory](#a2)
+- [A3 — Swift Inkling 2 Mini's answer quality on the 50-task set](#a3)
 - [A4 — Qwen3.8-27B on ninfer-all](#a4)
-- [A5 — Swift Inkling 2 Mini beside the base model](#a5)
+- [~~A5 — Swift Inkling 2 Mini beside the base model~~ — SHIPPED 2026-12-03](#a5)
 
 ## Traps
 
@@ -78,7 +82,7 @@ sys.exit(0 if "MAGENTA-7193-OTTER" in content else 1)
 The preset was removed on 2026-12-05 (Paul: a text-only lane goes when a lane with images does its job), so there
 is nothing to extend. Its bench plan was never started.
 
-### A2 — Inkling 2 Mini with the `rk8v4` cache: more context in the same memory · Sonnet 5.5 / medium {#a2}
+### A2 — Swift Inkling 2 Mini and Inkling Q8 with the `rk8v4` cache: more context in the same memory · Sonnet 5.5 / medium {#a2}
 
 **Status:** not started. ninfer-all's own table
 ([docs/inkling2.md § KV cache](https://github.com/iamwavecut/ninfer-all/blob/master/docs/inkling2.md)) measures
@@ -89,16 +93,19 @@ NLL says nothing about retrieval at depth, so the needle and the tool calls deci
 - **Note (from the 2026-11-23 session):** 1M on two GPUs with `rk8v4` and split 1,7 started with 282 MiB free,
   too tight. The current profiles start with 536 MiB free (one card, 256K) and 1.02 GiB free (two cards, 768K).
   Arithmetic, not measured: the memory 256K takes at MXFP8 holds ~330K at `rk8v4`, and 768K's holds ~990K.
+- **Note (2026-12-05):** the two-card profile left is Q8 (`inkling2-mini-q8`, split 1,3, 512K at MXFP8); its
+  memory holds ~660K at `rk8v4` (arithmetic, not measured). The one-card profile is Swift (same file layout and
+  context as the deleted base profile, so the one-card sizes below stand).
 
-**Touches:** `start-ninfer.ps1` (`$Inkling` table), [tray/LlamaTray.cs](../tray/LlamaTray.cs) labels, README.md,
+**Touches:** [ninfer-profiles.json](../ninfer-profiles.json) (context, labels), README.md,
 the four client configs, GPU 1 and GPU 0 · **After:** A1 (for `bench-needle.py`) · **Seam:** ninfer-serve's
 `/v1/chat/completions` on :8412
 
 - [ ] One card: start by hand with `--kv-dtype rk8v4` at `--max-context` 344064, then 327680 if that fails
-      (same flags as `start-ninfer.ps1`'s `inkling2-mini` profile otherwise). Take the largest that starts with
-      at least 500 MiB free in the start log.
-- [ ] Two cards (`--devices 1,0 --tensor-parallel --tensor-split 1,7`): 983040, then 917504. Take the largest
-      that starts with at least 1.0 GiB free.
+      (same flags as `start-ninfer.ps1`'s `inkling2-mini-swift` profile otherwise). Take the largest that starts
+      with at least 500 MiB free in the start log.
+- [ ] Two cards, the Q8 profile's flags (`--devices 1,0 --tensor-parallel --tensor-split 1,3`): 655360, then
+      622592. Take the largest that starts with at least 1.0 GiB free.
 - [ ] For each passing size: `bench-needle.py` at the largest entry count under its context minus 4,000 tokens.
       Pass: found, and GPU 1 peaks at or under 23,500 MiB.
 - [ ] Quality on each passing size: `test-tool-calls.ps1 -BaseUrl http://127.0.0.1:8412 -Model <id>` 3/3, and
@@ -113,12 +120,12 @@ the four client configs, GPU 1 and GPU 0 · **After:** A1 (for `bench-needle.py`
 
 **Strike when:** Paul's call is recorded and, if adopted, live.
 
-### A3 — Inkling 2 Mini's answer quality on the 50-task set · Sonnet 5.5 / medium {#a3}
+### A3 — Swift Inkling 2 Mini's answer quality on the 50-task set · Sonnet 5.5 / medium {#a3}
 
 **Status:** not started. **Note (from A5):** the effort check passes on ninfer-all 2026-12-03.1, and one round at `high`
 and `max` ran on 2026-12-03 for the base and Swift Inkling ([README.md](../README.md#swift-inkling-2-mini-measured-2026-12-03));
-the base solved 49 and 50 of 50, so the set will saturate. What remains is three rounds
-at `xhigh` of both models, interleaved. Swift 1.5 IQ3_S set the bar on
+the base solved 49 and 50 of 50, so the set will saturate. **Note (2026-12-05):** the base model is deleted, so
+what remains is three rounds of Swift Inkling at `xhigh` (the effort Swift 1.5's bar used). Swift 1.5 IQ3_S set the bar on
 2026-11-13: 90/90 math and 60/60 code over three rounds at xhigh, 948 s per 50-task round, median 347 thinking
 tokens ([README.md](../README.md#swift-15-iq3_s-against-unsloth-31-ud-iq3_xxs-measured-2026-11-13)).
 
@@ -126,12 +133,12 @@ tokens ([README.md](../README.md#swift-15-iq3_s-against-unsloth-31-ud-iq3_xxs-me
 changes only context; run A3 on the profile `start-ninfer.ps1` serves at the time and name it) ·
 **Seam:** `bench-thinking.ps1` against :8412
 
-- [ ] Effort reaches the model: `bench-thinking.ps1 -Model inkling-2-mini -BaseUrl http://127.0.0.1:8412 -Arms
+- [ ] Effort reaches the model: `bench-thinking.ps1 -Model inkling-2-mini-swift -BaseUrl http://127.0.0.1:8412 -Arms
       off -Set math -Limit 2` once at `-Effort low` and once at `xhigh`. Pass: `reasoning_content` is non-empty
       and the xhigh median thinking tokens are higher. The script sends effort only as
       `chat_template_kwargs.reasoning_effort` (line 104); if this fails, also send a top-level
       `reasoning_effort = $Effort` in the same body (ninfer-all reads that one), commit, and rerun the check.
-- [ ] Three rounds of `bench-thinking.ps1 -Model inkling-2-mini -BaseUrl http://127.0.0.1:8412 -Arms off
+- [ ] Three rounds of `bench-thinking.ps1 -Model inkling-2-mini-swift -BaseUrl http://127.0.0.1:8412 -Arms off
       -Effort xhigh` (20 HumanEval, 30 MATH, 32,768-token cap), the server restarted before each round, then one
       short warm-up reply.
 - [ ] README.md gets a row in Swift's table shape: solved math / code, wall s per task and per round, thinking
@@ -148,6 +155,13 @@ changes only context; run A3 on the profile `start-ninfer.ps1` serves at the tim
 ninfer-all also lists Qwen3.8-27B; it is untested here. The open questions are whether ninfer-all loads the
 existing `F:\AI\ninfer-3090\models\qwen3_8_27b.ninfer` (17.7 GB, a pre-v3 artifact), and whether its
 `--tensor-parallel` works on a dense model at all (its help describes splitting routed experts).
+
+- **Note (from the Qwen4 plan, archived 2026-12-05):** ninfer-all `2026-12-05.1` also runs Qwen4-35B-A3B; its
+  n-gram tables are Strata's shard 2 files byte for byte, so only the `.ninfer` model would need downloading (ask
+  Paul first). That build was deleted with the other unused ones on 2026-12-05; its archive is in
+  `F:\AI\ninfer-3090\_download\2026-12-05.1`, and A4 needs a build at least that new anyway. Also left from that
+  plan: `F:\AI\Strata-data\models\qwen4-35b-a3b\Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf` (25 GB) was only the
+  conversion's input, but setup lists it, so deleting it may make an update fetch it again (unchecked).
 
 **Touches:** `start-ninfer.ps1` (the default `qwen38-27b` profile), README.md, the four client configs, GPU 1 and
 GPU 0 · **After:** A1 (for `bench-needle.py`) · **Seam:** ninfer-serve's `/v1/chat/completions` on :8412
@@ -170,23 +184,6 @@ GPU 0 · **After:** A1 (for `bench-needle.py`) · **Seam:** ninfer-serve's `/v1/
 
 **Strike when:** the call is recorded and, if adopted, live.
 
-### A5 — Swift Inkling 2 Mini beside the base model · Opus 5.5 / medium {#a5}
+### ~~A5 — Swift Inkling 2 Mini beside the base model~~ · Opus 5.5 / medium — SHIPPED 2026-12-03 {#a5}
 
-**Status:** in progress since 2026-12-03 (branch `feat/swift-inkling`). Paul asked to switch to ukisai's fine-tune,
-which thinks less, and approved the 14 GB download, the ninfer-all 2026-12-03.1 install and the GPU time that day.
-
-**Touches:** `start-ninfer.ps1`, `model-sources.ps1`, `sync-opencode.ps1`, `model-catalog.json`,
-[tray/LlamaTray.cs](../tray/LlamaTray.cs), README.md, AGENTS.md, the client configs, GPU 1 · **After:** none ·
-**Seam:** `Get-NinferProfiles` for the parser; ninfer-serve's `/v1/chat/completions` on :8412 for the model
-
-- [x] `Swift-Inkling-2-Mini-IQ4_XS.gguf` converted on the CPU with the base model's drafters and vision tower.
-- [ ] ninfer-all 2026-12-03.1 installed beside 2026-12-01.4; `inkling2-mini` still passes tool calls on it
-      (installed; the tool-call check waits for the GPUs).
-- [x] Profile `inkling2-mini-swift` starts on GPU 1 at 262,144 tokens with vision, without a VRAM spill, and passes
-      `test-tool-calls.ps1` 3/3.
-- [x] `bench-depth.ps1` numbers against the base on the same build (one round each; interleaved rounds are A3's).
-- [x] A3's 50-task set on both models at `high` and `max`, one round: solved tasks, thinking tokens, seconds.
-- [x] The profile is in the tray, the catalog, and the Pi, VS Code, Hermes and opencode configs.
-- [ ] PR opened and its review answered.
-
-**Strike when:** the profile is live, or dropped with its numbers in README.md.
+Profile `inkling2-mini-swift` live on ninfer-all 2026-12-03.1 (PR #40). Body: [context-and-quality-benches_SHIPPED.md](./context-and-quality-benches_SHIPPED.md#a5).

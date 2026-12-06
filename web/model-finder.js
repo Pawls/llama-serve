@@ -238,8 +238,8 @@ export function loadBlocker(e, status, hostname) {
   const door = doorBlocker(status, hostname);
   if (door || !status) return door;
   if (status.loadable && !status.loadable.includes(loadKey(e))) return 'The tray has no menu item for this one, so it cannot be started from here.';
-  // Strata starts on both cards whatever the entry's config says, and start-strata.ps1 refuses under Reserve GPU 0.
-  if (status.reserve_gpu0 && (e.gpus === 'both' || e.engine === 'strata')) return 'GPU 0 is reserved in the tray, and this model needs both cards.';
+  // A Strata config on GPU 1 alone (catalog gpus 'gpu1') starts under Reserve GPU 0, as in start-strata.ps1.
+  if (status.reserve_gpu0 && e.gpus === 'both') return 'GPU 0 is reserved in the tray, and this model needs both cards.';
   return null;
 }
 

@@ -11,7 +11,7 @@ configs, launch scripts and a tray app. It does not contain any inference engine
 
 | | The router | Strata |
 |---|---|---|
-| What | llama.cpp's `llama-server` in router mode, serving the models listed in [presets.ini](./presets.ini) | A separate engine for one model family, Qwen3.8-Flash-Next (125B MoE) and its Coder, Swift 1.5 and Unsloth 4-bit variants |
+| What | llama.cpp's `llama-server` in router mode, serving the models listed in [presets.ini](./presets.ini) | A separate engine, mainly for Qwen3.8-Flash-Next (125B MoE) and its Coder, Swift 1.5 and Unsloth 4-bit variants; also Qwen4-35B-A3B, through an engine component of its own |
 | Port | `http://127.0.0.1:8410` | `http://127.0.0.1:8411` |
 | Where it lives | `F:\AI\llama.cpp\b10951\llama-server.exe` (pinned build, set by `$Build` in [start-router.ps1](./start-router.ps1)) | `F:\AI\strata` (engine and server), `F:\AI\Strata-data` (`models\`, `packs\`, `mtp\`) |
 | Source | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) release zips | [github.com/Niko1221/Strata](https://github.com/Niko1221/Strata) |
@@ -36,8 +36,8 @@ Clients that consume these servers (none of their configs are in this repo):
   loaded); a new preset needs an entry there. Strata is the `strata` provider in the same file, and ninfer's Inkling 2
   Mini the `ninfer` provider (port 8412). That file holds an API key field; do not print it.
 - **Hermes**: `hermes --provider llama-router` (the router; effort via `/reasoning low|medium|xhigh`, other values
-  are an HTTP 500 unless the `pawl-patches` plugin clamps them), `hermes --provider strata` and
-  `hermes --provider ninfer` (Inkling 2 Mini).
+  are an HTTP 500 unless the `pawl-patches` plugin clamps them) and `hermes --provider strata`. Its config
+  (`~\.hermes\config.yaml`) has no ninfer provider (checked 2026-12-05).
 - **VS Code chat**: `%APPDATA%\Code\User\chatLanguageModels.json`, generated from `presets.ini`. Adding a preset means
   adding an entry there too. The **Strata** and **ninfer** (Inkling 2 Mini) groups were added by hand.
 - **opencode**: `~\.config\opencode\opencode.jsonc` has no model discovery, so [sync-opencode.ps1](./sync-opencode.ps1)
@@ -78,7 +78,7 @@ Windows logon task "llama-router"
        -> start-router.ps1 -> llama-server router :8410 -> child llama-server per model (presets.ini)
        -> start-strata.ps1 -> F:\AI\strata\terminal\run-<size>.bat -> Strata server :8411 (user starts it by hand)
        -> start-ninfer.ps1 -> F:\AI\ninfer-3090\<build>\run.bat -> ninfer-serve :8412, GPU 1 or both (user starts it)
-                             (-Model inkling2-mini[-2gpu|-q8]: ninfer-all's ninfer-serve directly; -2gpu, -q8 use both GPUs)
+                             (-Model inkling2-mini-swift|-q8: ninfer-all's ninfer-serve directly; -q8 uses both GPUs)
 ```
 
 **Only one engine may hold the GPUs at a time.** For ninfer the scripts enforce it: `start-ninfer.ps1` stops Strata
@@ -105,12 +105,13 @@ Other moving parts:
   start.
 - **Reserve GPU 0.** The tray toggle sets `ReserveGpu0` in `tray-settings.json`; `start-router.ps1` then writes
   `logs\presets.run.ini` with only `[*]` and the presets whose `device` and `spec-draft-device` lines are all `CUDA1`
-  (and `start-strata.ps1` and the two-GPU Inkling profiles of `start-ninfer.ps1` refuse to run; ticking it stops
+  (and `start-strata.ps1`, except for a GPU 1 config such as the single-card Qwen4, and the two-GPU Inkling Q8
+  profile of `start-ninfer.ps1` refuse to run; ticking it stops
   them, and the tray greys out their items). A new single-GPU preset needs `device = CUDA1` to show up, plus entries in
   Pi's `models.json` and VS Code's `chatLanguageModels.json` like any preset. The only such preset is
   `muse-glimmer-30b`: the text-only `gemma4-26b-a4b-single` and `qwen3.8-27b-single` were removed on 2026-12-05
   (Paul's rule: a lane goes only when a member of its own family bests it; README § The models). Other
-  GPU 1 choices are ninfer's Inkling 2 Mini profiles and Qwen3.8-27B. The toggle itself was checked through
+  GPU 1 choices are ninfer's Swift Inkling 2 Mini and Qwen3.8-27B, and Strata's single-card Qwen4. The toggle itself was checked through
   `tray-settings.json` and a router restart; the tray menu click was not driven.
 - **Share on network.** The tray toggle sets `ShareOnNetwork`; `start-router.ps1` then passes `--host 0.0.0.0`
   instead of `127.0.0.1`, so the router also answers on the LAN and Tailscale IPv4 addresses (not IPv6). Who gets in is
@@ -270,21 +271,22 @@ Other moving parts:
   (tested; `127.0.0.1` and `localhost` pass); per its release notes other Host names need `NINFER_ALLOWED_HOST`. Upstream
   status, known bugs and which build has which fix are in the README section.
 - **Inkling 2 Mini runs through ninfer-all** (iamwavecut/ninfer-all, which carries the ninfer-3090 line on) since
-  2026-11-21; release `2026-12-03.1` since 2026-12-03 (`$InklingBuild` in `start-ninfer.ps1`; the two-GPU profiles not
-  yet started on it or on `2026-12-01.4`; the four builds before it stay for rollback), artifact `F:\AI\ninfer-3090\models\inkling2-iq4xs-20261124\` (UD-IQ4_XS,
-  16.05 GiB, carries the mainline DSpark and DFlash2 drafters; `--default-reasoning-effort high` since 2026-11-30), 256K context
-  with vision and `--structured-output` on GPU 1 (23,040 MiB peak). Two-GPU profiles: `inkling2-mini-2gpu` (same file,
-  768K, split 1,7) and `inkling2-mini-q8` (UD-Q8_K_XL in `models\inkling2-q8kxl-20261124\`, revision `8063174c` of the
-  HF repo, BF16 banks, 512K; its newest revision stores layers 20-23 as MXFP8, 19.1 GiB, which `2026-12-01.4` loads;
-  not downloaded;
-  the 2026-11-21 artifacts in `models\inkling2-iq4xs\` and `models\inkling2-q8kxl\` are kept for rollback). Only the routed experts
-  split; the KV cache (MXFP8 since 2026-11-23.9, half of F16) stays whole on GPU 1, so GPU 1's free memory bounds the
-  context; RAM cannot extend it. The text-only `inkling2-mini-text` (288K, 2026-11-30) was removed on 2026-12-05;
-  `"vision": false` in `ninfer-profiles.json` still drops `--vision`. Each profile answers only under its own
-  model id (`inkling-2-mini[-swift|-2gpu|-q8]`), and Pi, VS Code, Hermes and opencode list all four.
-  **`inkling2-mini-swift`** (since 2026-12-03) is ukisai's fine-tune that thinks about a third less, GPU 1, 256K, images,
+  2026-11-21; release `2026-12-03.1` since 2026-12-03 (`$InklingBuild` in `start-ninfer.ps1`; the Q8 profile not yet
+  started on it; every other ninfer-all build was deleted on 2026-12-05, no rollback copy, though the `2026-12-03.1`
+  and `2026-12-05.1` archives stay in `F:\AI\ninfer-3090\_download\`). Two profiles since 2026-12-05 (Paul's call):
+  **`inkling2-mini-swift`** (since 2026-12-03, listed first) is ukisai's fine-tune that thinks about a third less, GPU 1,
+  256K, images and `--structured-output` (`models\swift-inkling2-iq4xs\`, 16 GB, carries the base model's DSpark and DFlash2 drafters),
   default effort `max` (the `effort` key of its profile in `ninfer-profiles.json`); converted here from its GGUF
-  ([README.md](./README.md#swift-inkling-2-mini-measured-2026-12-03)). The base model was measured against llama.cpp
+  ([README.md](./README.md#swift-inkling-2-mini-measured-2026-12-03)). **`inkling2-mini-q8`** (both GPUs, split 1,3,
+  512K, `--default-reasoning-effort high`) is UD-Q8_K_XL in `models\inkling2-q8kxl-20261124\`, revision `8063174c` of the
+  HF repo, BF16 banks; its newest revision stores layers 20-23 as MXFP8, 19.1 GiB, not downloaded. Only the routed experts
+  split; the KV cache (MXFP8 since 2026-11-23.9, half of F16) stays whole on GPU 1, so GPU 1's free memory bounds the
+  context; RAM cannot extend it. `"vision": false` in `ninfer-profiles.json` drops `--vision`. Each profile answers only
+  under its own model id (`inkling-2-mini-swift`, `inkling-2-mini-q8`); Pi, VS Code and opencode list both (Hermes has
+  no ninfer provider, checked 2026-12-05). **Deleted 2026-12-05:** the base model's UD-IQ4_XS profiles `inkling2-mini`
+  (GPU 1, 256K) and `inkling2-mini-2gpu` (768K), their weights and `.pfx` caches, the 2026-11-21 rollback artifacts and
+  `F:\AI\models\llm\unsloth\Inkling-2-Mini-GGUF`; `inkling2-mini-text` went earlier that day
+  ([README.md](./README.md#inkling-2-mini-measured-2026-11-21)). The base model was measured against llama.cpp
   b12613 on 2026-11-21: about 2x the decode speed and 2.7x the prompt reads, and llama.cpp tops out at 64K on one card. Why it is not a router preset yet (llama.cpp
   #32752, #32718 and #32751 open; #32740 merged 2026-11-23), the 2026-11-23.9 numbers and the other engines checked
   (maya-inkling-mini, a vLLM 2x3090 image, Unsloth's runtime) are in
@@ -323,7 +325,12 @@ Other moving parts:
   listed under "Installed sizes" above and in the Swift and UD-Q4_K_XL bullets, and re-add any that dropped.
   Every config also carries a hand-added `"reasoning_effort": "high"` (2026-11-30; Strata rejects `xhigh`, serves `high`
   to Qwen as `xhigh`; README § opencode), so opencode's "default" effort is known; re-add it to a recreated config.
-- **Strata 0.2.23 (code v0.2.23, Qwen engine 0.1.70, Inkling engine 0.1.71) is installed since 2026-12-01**: same
+- **Qwen engine and Inkling engine 0.1.73 since 2026-12-05** (code v0.2.27; 0.1.70 in `engine\.previous`, the Inkling
+  0.1.71 component kept beside it; configs copied to `F:\AI\strata-backup-pre-0.1.73`; no config uses the Inkling
+  engine since later that day). Swift: no LOW, RAM copy pinned,
+  tool calls 3/3, code and essay level or faster than 0.1.70 (README.md § Engine 0.1.73). The feed's Control 0.1.74.4
+  is the desktop app's component; the terminal runs the clone's own code, so it is not installed.
+- **Strata 0.2.23 (code v0.2.23, Qwen engine 0.1.70, Inkling engine 0.1.71) was installed 2026-12-01**: same
   three steps as 0.2.22 below (configs and `run-*.bat` byte-identical after `UPDATE.bat`, copies in
   `F:\AI\strata-backup-pre-0.2.23`; 0.1.69 in `engine\.previous`). Swift on it: no LOW (1,504 / 1,956 MiB free), RAM
   copy pinned, tool calls 3/3, code level with 0.1.69. **Swift slows 20-30% when another program loads the CPU**
@@ -344,28 +351,23 @@ Other moving parts:
 - **Engine 0.1.66 was installed 2026-11-24 to 2026-11-25** (0.1.59 is in
   `engine\.previous`). Swift on it: tool calls 3/3, no LOW (1,698 and 1,361 MiB free with everything loaded on
   the two cards), and **its 21.53 GiB RAM copy is page-locked again** (pinned in 11 s). Never benched.
-- **Inkling 2 Mini SQ-20 on Strata** (installed 2026-11-24, [plans/strata-inkling.md](./plans/strata-inkling.md)):
-  config `strata-inkling-2-mini-sq-20.json`, run script `run-inkling-2-mini-sq-20.bat`, model id
-  `inkling-2-mini-sq-20`, written by `setup.py --family inkling-2-mini --model SQ-20 --gpus 0,1 --no-start
-  --models-dir F:\AI\Strata-data\models --context 1048576 --port 8411 --no-browser --vision yes --yes` (setup's menu
-  stops at 256K; 1M is taken as asked). Hand-added: `idle_unload_s`, `sampling` (temperature 1.0), `before_load`.
-  **`--max-context` cut to 262144 by hand on 2026-11-24**: at 1M the cache grows in VRAM and the engine died at
-  ~400k tokens; 1M works only with `--kv-offload on` (32 GB of host RAM, decode ~30% slower). Measured slower than
-  ninfer's Inkling (README.md § Inkling 2 Mini on Strata); Paul kept it on 2026-11-24.
-  **Strata 0.2.21 (code and engines 0.1.67, installed 2026-11-24; the Inkling engine by hand, because `strata update`
-  skipped it: `shape_engine.ensure("inkling2", <feed url>)` from the Strata venv):** the server handles thinking
-  itself (the override is deleted). **Since 2026-11-24 afternoon the installed config runs the two-GPU split at
-  `--max-context 368640`** (`--gpus 2 --layer-split auto`, no `"gpu"`): on GPU 1 alone the cache held only 56k
-  tokens in VRAM and decode fell from 48 to 2.7 tok/s at 108k (the rest streamed from host RAM over the x4 link);
-  Paul's rule is no config under 262k. Needle prompts of 299,538, 330,384 and 355,260 tokens were found, peak
-  20.7 GiB on GPU 1 (README.md § Inkling 2 Mini on Strata, "Context ceiling on the split"). Between 2026-11-24
-  morning and afternoon it ran on **GPU 1 alone** (`"gpu": 1`). No drafter runs on the split (`draft_n` 0; the
-  split's engine path loads none, DFlash 2 forced included, checked on 0.1.71) and DSpark works on one GPU: one greedy code sample decoded 58 tok/s split against 104-107 on GPU 1 (not a
-  bench; 22.6 GiB used there, ~0.9 GiB free, 205k tokens of KV in host RAM). Re-benched 2026-11-26 on engine 0.1.69
-  (README.md § Re-bench on engine 0.1.69): split 56.5 / 48.2 net tok/s on code at 2k / 51k, GPU 1 alone 85 / 59.6; the
-  split stays installed. The GPU 1 config sits beside it as `strata-inkling-2-mini-sq-20-gpu1.json`.
-  **Its engine is a component outside the clone**: `%LOCALAPPDATA%\Strata\components\shapes\inkling2\engine\<version>\strata-inkling.exe`,
-  which `stop-strata.ps1` and the tray's `StrataEngineRunning` match by that folder.
+- **Qwen4-35B-A3B on Strata** (installed 2026-12-04, [dev-notes/archive/qwen4-35b-a3b_SHIPPED.md](./dev-notes/archive/qwen4-35b-a3b_SHIPPED.md), numbers in
+  [README.md](./README.md#qwen4-35b-a3b-on-strata-measured-2026-12-04-and-2026-12-05)): replaced Qwen3.6-35B-A3B.
+  Two configs, `strata-qwen4-35b-a3b-custom-ud-q8-k-xl.json` (UD-Q8_K_XL, both GPUs, 1M, picture reader on the GPU)
+  and `strata-qwen4-35b-a3b-ud-q4_k_xl.json` (UD-Q4_K_XL, GPU 1 alone, 1M, picture reader on the CPU, allowed while
+  GPU 0 is reserved). **Both use the model id `qwen4-35b-a3b-ud-q4_k_xl` on purpose**: Strata 0.2.27 turns pictures
+  and the draft layer off for a Qwen4 id it does not know (`build_of_model_name` in `strata_control\qwen4_family.py`),
+  so the tray tells the two apart by the size it started. Both set `vision.max_tokens` 2048 by hand: setup's 300 cannot
+  read a 1080p screenshot. Its engine is the component `%LOCALAPPDATA%\Strata\components\shapes\q4_lite\engine\<version>\`,
+  matched by that folder. `Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf` (25 GB) in
+  `F:\AI\Strata-data\models\qwen4-35b-a3b\` is used by neither config (it was the conversion's input), but setup
+  lists it as part of the install, so deleting it may make an update download it again (unchecked).
+- **Inkling 2 Mini SQ-20 on Strata ran 2026-11-24 to 2026-12-05** (model id `inkling-2-mini-sq-20`, both GPUs,
+  368,640 tokens; [dev-notes/archive/strata-inkling.md](./dev-notes/archive/strata-inkling.md), README.md § Inkling 2 Mini on
+  Strata). Deleted 2026-12-05 (Paul's call): both configs, their `run-*.bat` and logs, the model files and the pack.
+  The Inkling engine component (`%LOCALAPPDATA%\Strata\components\shapes\inkling2\`) stays installed but nothing
+  starts it, so `stop-strata.ps1` and the tray no longer look for `strata-inkling`. A setup run with `--family
+  inkling-2-mini` would recreate it.
 - **Engine 0.1.59 (code v0.2.13.1-160) was installed 2026-11-13 to 2026-11-24**; 0.1.57 (installed 2026-11-05 with
   UD-IQ3_XXS; Swift was benched on it on 2026-11-13, just before the update) is in `engine\.previous`. Swift on
   0.1.59 decodes within 8% of 0.1.57 at 2k code and 1% elsewhere (one run per engine, not interleaved, so an
@@ -519,14 +521,9 @@ install and nothing is started. Windows stays the main OS and the four 2 TB driv
 plan or guide, rebuild the phone copy with `python plans/build-ubuntu-page.py <scratch>/ubuntu-dual-boot.html` and
 republish it to the artifact URL named in the plan.
 
-[plans/strata-inkling.md](./plans/strata-inkling.md): Inkling 2 Mini on Strata 0.2.20 (lossless SQ-20, up to 1M
-context with the cache in RAM) against the ninfer setup (README.md § Inkling 2 Mini on Strata). Paul kept it on
-2026-11-24 and moved to Strata 0.2.21, which fixes the forced reasoning effort (the override is gone); Strata
-0.2.22 (engine 0.1.69, 2026-11-25) starts it unchanged. S5 re-benched it on 0.1.69 on 2026-11-26; every slice is
-done, so the plan is ready to archive.
-
-[plans/context-and-quality-benches.md](./plans/context-and-quality-benches.md): Inkling 2 Mini on the `rk8v4` cache (A2), and Qwen3.8-27B on ninfer-all (A4), plus
-Inkling's answer quality on the 50-task set against Swift (A3). Bench sessions Paul starts; one PR per slice.
+[plans/context-and-quality-benches.md](./plans/context-and-quality-benches.md): Swift Inkling 2 Mini and Inkling Q8 on
+the `rk8v4` cache (A2), and Qwen3.8-27B on ninfer-all (A4), plus Swift Inkling's answer quality on the 50-task set
+against Swift 1.5 (A3). Bench sessions Paul starts; one PR per slice.
 
 [plans/model-finder-manage.md](./plans/model-finder-manage.md): the model finder shows each model's disk use and
 location, gets movable columns, two-way sort and fuzzy search, deletes a model completely from the page, and lists

@@ -71,6 +71,8 @@ sealed class FakeHost : ISwitchHost
 
     public IList<SwitchTarget> Targets { get { return TargetList; } }
     public Task<SwitchTarget> CurrentAsync() { return Task.FromResult(Current); }
+    public Func<SwitchTarget, SwitchTarget> Prefer = t => t;
+    public Task<SwitchTarget> PreferAsync(SwitchTarget named) { return Task.FromResult(Prefer(named)); }
     public Task<Dictionary<string, object>> StatusAsync()
     {
         return Task.FromResult(new Dictionary<string, object> { { "engine", "fake" } });
@@ -303,6 +305,14 @@ static class Tests
             var used = await rig.Http.SendAsync(request2);
             Check("no model uses the engine that is up", used.StatusCode == HttpStatusCode.OK && rig.B.Bodies.Count == 1);
             Check("and starts no other engine", rig.Host.EnsureLog.All(id => id == "model-b"));
+        });
+
+        await Run("a named model goes where the host prefers (two Strata sizes share an id)", async rig =>
+        {
+            rig.Host.Prefer = t => t.ModelId == "model-a" ? rig.Host.TargetList[1] : t;
+            var response = await rig.Http.SendAsync(rig.Post("model-a"));
+            Check("the preferred target serves it", response.StatusCode == HttpStatusCode.OK && rig.B.Bodies.Count == 1 && rig.A.Bodies.Count == 0);
+            Check("and only it is started", rig.Host.EnsureLog.SequenceEqual(new[] { "model-b" }), string.Join(",", rig.Host.EnsureLog));
         });
 
         await Run("routing", async rig =>

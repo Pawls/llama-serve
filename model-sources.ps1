@@ -37,6 +37,10 @@ $StrataPathFlags = '--native', '--pack', '--ple-gguf', '--native-dense-gguf', '-
 # docs\MODELS.md) and the model's tokenizer and config. They count as that size's, so the unused list never offers them.
 $StrataCompanions = 'dflash2.safetensors', 'tokenizer.json', 'config.json', 'chat_template.jinja'
 
+# "gpu": 1 (a bare number) is GPU 1 alone, as the tray's StrataSize.BothGpus reads it; a list such as [1] or [0, 1]
+# is not. start-strata.ps1 lets such a config run while GPU 0 is reserved.
+function Test-StrataGpu1($Config) { $Config.gpu -is [long] -and $Config.gpu -eq 1 }
+
 function Get-StrataConfigs([string]$StrataDir) {
     foreach ($file in Get-ChildItem (Join-Path $StrataDir 'strata-*.json') | Sort-Object Name) {
         $size = $file.BaseName -replace '^strata-', ''
@@ -61,7 +65,7 @@ function Get-StrataConfigs([string]$StrataDir) {
             Context   = [int]$args_[$at + 1]
             # --vision takes an optional value: a path or "off".
             Vision    = $vision -ge 0 -and $args_[$vision + 1] -ne 'off'
-            Gpu1      = $cfg.gpu -is [long] -and $cfg.gpu -eq 1
+            Gpu1      = Test-StrataGpu1 $cfg
             Paths     = @($paths | Where-Object { $_ })
             # The run-*.bat files cd to the clone's root, so a relative save path lands there.
             Extras    = @(@($cfg.expert_profile_save | Where-Object { $_ } |

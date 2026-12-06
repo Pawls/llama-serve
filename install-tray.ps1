@@ -15,7 +15,7 @@ $TaskName = 'llama-router'
 $FrameworkDir = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319'
 $Csc = Join-Path $FrameworkDir 'csc.exe'
 $References = 'System.dll', 'System.Core.dll', 'System.Drawing.dll', 'System.Windows.Forms.dll',
-    'System.Net.Http.dll', 'System.Web.Extensions.dll', 'Microsoft.CSharp.dll' |
+    'System.Net.Http.dll', 'System.Web.Extensions.dll', 'Microsoft.CSharp.dll', 'System.Management.dll' |
     ForEach-Object { "/reference:$(Join-Path $FrameworkDir $_)" }
 
 function Invoke-Csc([string[]]$ExtraArgs) {

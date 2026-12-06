@@ -314,9 +314,10 @@ test('an entry the tray has no target for is blocked, and a tray that does not l
   assert.equal(loadBlocker(orphan, { front_door: 'network' }, 'pc'), null);
 });
 
-test('with GPU 0 reserved no Strata size can load, whatever the entry says about its GPUs', () => {
+test('with GPU 0 reserved a Strata size on GPU 1 alone can load, and a two-GPU one cannot', () => {
   const status = { front_door: 'network', reserve_gpu0: true };
-  assert.match(loadBlocker({ engine: 'strata', id: 'inkling-2-mini-sq-20-gpu1', gpus: 'gpu1' }, status, 'pc'), /GPU 0/);
+  assert.equal(loadBlocker({ engine: 'strata', id: 'qwen4-35b-a3b-ud-q4_k_xl', gpus: 'gpu1' }, status, 'pc'), null);
+  assert.match(loadBlocker({ engine: 'strata', id: 'qwen4-35b-a3b-custom-ud-q8-k-xl', gpus: 'both' }, status, 'pc'), /GPU 0/);
 });
 
 // ---- Columns and search ----
