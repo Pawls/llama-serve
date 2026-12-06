@@ -13,7 +13,9 @@ $ErrorActionPreference = 'Stop'
 $NinferDir = 'F:\AI\ninfer-3090'
 $Build     = 'ninfer-rtx3090-windows-x64-0.18.0-rtx3090'
 # ninfer-all continues the ninfer-3090 line and is the only build with Inkling 2; its run.bat has no profile for it.
-$InklingBuild = 'ninfer-windows-x64-cuda12.9-sm70-75-80-86-89-1df7897c45a6'
+$InklingBuild = 'ninfer-windows-x64-cuda12.9-sm70-75-80-86-89-bd9571385781'
+# Kept unpacked to roll back to (set $InklingBuild to it); the model finder lists it as deletable under that name.
+$InklingRollbackBuild = 'ninfer-windows-x64-cuda12.9-sm70-75-80-86-89-1df7897c45a6'
 # The KV cache (MXFP8 by default, ~22 KiB a token on 2026-11-25.3) stays whole on the first device, so context is bounded by GPU 1.
 # Two GPUs divide only the routed experts (--tensor-parallel); the split puts most of them on GPU 0 to leave GPU 1
 # room for the cache. Measured 2026-11-23 (README § Inkling 2 Mini), GPU 1 / GPU 0 with the desktop: q8 21.8 / 15.6 GiB;
