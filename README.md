@@ -734,9 +734,9 @@ Speed, driver 621.47, GPU 1 undervolted to 1650 MHz, `bench-depth.ps1 -Depth 200
 | ninfer-all, K=5 (its config) | 262K | 22,934 MiB | 170 / 146 / 130 | 97 / 87 / 75 |
 | **ninfer-all, K=7** | 262K | 22,934 MiB | **192 / 167 / 144** | 93 / 83 / 72 |
 
-So with 7 drafts ninfer-all gives 39% more context at the same code speed (within 1%) and 2-6% slower prose (6% at 2k). Round-to-round spread was up to 12% on code at 2k in every arm. Logs: `logs\bench-depth-20261206-{0406,0428,0449}.txt` (v0.18.0), `-{0414,0435,0457}.txt` (K=5), `-{0504,0511,0517}.txt` (K=7).
+The table is rounded. From the unrounded medians (v0.18.0 code 191.4 / 168.9 / 143.3, essay 98.2 / 84.7 / 74.4; K=7 code 191.7 / 167.1 / 143.9, essay 92.6 / 83.1 / 72.4), with 7 drafts ninfer-all gives 39% more context (262,144 against v0.18.0's 188,416) at the same code speed (+0.2%, -1.1%, +0.4%) and slower prose (-5.7%, -1.9%, -2.7%). Round-to-round spread was up to 12% on code at 2k in every arm. Logs: `logs\bench-depth-20261206-{0406,0428,0449}.txt` (v0.18.0), `-{0414,0435,0457}.txt` (K=5), `-{0504,0511,0517}.txt` (K=7).
 
-**Not adopted yet: Paul's call.** The plan's bar was no more than 5% lower decode; code meets it, prose at 2k misses it by one point. Adopting means a ninfer-all profile for Qwen in `ninfer-profiles.json` (it runs through v0.18.0's `run.bat` today), 262144 in the four client configs and the tray label, and v0.18.0 kept for rollback.
+**Not adopted yet: Paul's call.** The plan's bar was no more than 5% lower decode; code meets it, prose at 2k misses it (-5.7%). Adopting means a ninfer-all profile for Qwen in `ninfer-profiles.json` (it runs through v0.18.0's `run.bat` today), 262144 in the four client configs and the tray label, and v0.18.0 kept for rollback.
 
 ## Inkling 2 Mini (measured 2026-11-21)
 

@@ -293,7 +293,8 @@ Other moving parts:
   (maya-inkling-mini, a vLLM 2x3090 image, Unsloth's runtime) are in
   [README.md](./README.md#inkling-2-mini-measured-2026-11-21). The tray's ninfer submenu has one item per
   profile in [ninfer-profiles.json](./ninfer-profiles.json) and names the running model from `/v1/models`.
-  Qwen3.8-27B stays on v0.18.0; ninfer-all also serves it, untested here.
+  Qwen3.8-27B stays on v0.18.0; ninfer-all also serves it, at 262K on GPU 1 with the installed artifact (measured
+  2026-12-06, README.md § Qwen3.8-27B on ninfer-all 2026-12-06.2), not adopted yet.
   **Inkling's host cache is 20 GiB with a cache file since 2026-11-23** (`--host-cache-mib 20480`, `--prefix-cache-file
   F:\AI\ninfer-3090\cache\<profile>.pfx`; 24576 fails to pin); it is saved only on a graceful stop, so `stop-ninfer.ps1` posts `/shutdown`
   with the token in `logs\ninfer-admin-token` before it kills. Never kill ninfer-serve by hand when its cache matters
