@@ -329,7 +329,7 @@ ctx-size = 8192
 
     Write-Host 'opencode front door'
     # The front door lists a later engine's id as <engine>/<id> only when an earlier engine has that id
-    # (AddSwitchTarget); after a removal the run.bat profile's id can stand alone.
+    # (SwitchTarget.Add); after a removal the run.bat profile's id can stand alone.
     $doorProfiles = Join-Path $disk 'door\ninfer-profiles.json'
     Save $doorProfiles (@{ profiles = [ordered]@{
         'solo' = @{ modelId = 'solo-27b'; label = 'Solo on GPU 1'; build = 'all'; file = 'models\solo.ninfer'; context = 188416; gpus = ''; vision = $false }
@@ -341,6 +341,15 @@ ctx-size = 8192
     $doorIds = @((Get-Content $doorConfig -Raw | ConvertFrom-Json).providers.'llama-serve'.models.PSObject.Properties.Name)
     Check 'a run.bat profile is ninfer/<id> only when a router preset has the id' @($doorIds | Where-Object {
         $_ -in 'keep-a', 'solo-27b', 'ninfer/solo-27b', 'ninfer/keep-a' }) @('keep-a', 'solo-27b', 'ninfer/keep-a')
+    # Sizes qa and qb both answer as q-shared (as Qwen4's two builds do). On :8411 the id cannot pick a size, so its
+    # one entry names both; the front door lists each size as strata/<size> (SwitchTarget.Add), never the bare id.
+    $door = (Get-Content $doorConfig -Raw | ConvertFrom-Json).providers
+    Check 'Strata: a shared id is one entry whose name gives both sizes' @(
+        @($door.strata.models.PSObject.Properties.Name), $door.strata.models.'q-shared'.name) @(
+        @('q-shared', 'q-alone'), 'q-shared (Strata: qa or qb, whichever runs)')
+    Check 'front door: each size sharing an id is strata/<size>, named for its size' @($doorIds | Where-Object { $_ -like '*q-*' -or $_ -like 'strata/*' } |
+        ForEach-Object { $_; $door.'llama-serve'.models.$_.name }) @(
+        'strata/qa', 'qa (Strata, front door)', 'strata/qb', 'qb (Strata, front door)', 'q-alone', 'q-alone (Strata, front door)')
     Remove-Item (Split-Path $doorConfig) -Recurse -Force
 
     Write-Host 'Preview'

@@ -49,12 +49,18 @@ foreach ($id in $routerPresets.Keys) {
     $router[$id] = New-Model $name ([int]$p['ctx-size']) ([bool]$p['mmproj']) $effort
 }
 
-# Strata: one alias per installed size, all answered by whichever size is loaded.
+# Strata: one entry per model id; :8411 serves the loaded size (AGENTS.md § Strata). Sizes that share an id (Qwen4's two builds)
+# cannot be told apart on :8411, so that entry's name gives every size and is always regenerated.
 $strata = [ordered]@{}
 $strataEffort = [ordered]@{ supported = $true; effort = @('low', 'medium', 'high'); toggle = $true }
-foreach ($s in Get-StrataConfigs $StrataDir) {
-    $fallback = "$($s.ModelName) (Strata)"
-    $strata[$s.ModelName] = New-Model ((Get-OldName 'strata' $s.ModelName) ?? $fallback) $s.Context $s.Vision $strataEffort
+$strataSizes = @(Get-StrataConfigs $StrataDir)
+$strataShared = @(($strataSizes | Group-Object ModelName | Where-Object Count -gt 1).Name)
+foreach ($id in $strataSizes.ModelName | Select-Object -Unique) {
+    $sizes = @($strataSizes | Where-Object ModelName -eq $id)
+    $name = if ($id -in $strataShared) { "$id (Strata: $($sizes.Size -join ' or '), whichever runs)" }
+            else { (Get-OldName 'strata' $id) ?? "$id (Strata)" }
+    $context = ($sizes.Context | Measure-Object -Minimum).Minimum
+    $strata[$id] = New-Model $name $context (-not ($sizes.Vision -contains $false)) $strataEffort
 }
 
 # ninfer: every profile.
@@ -66,19 +72,25 @@ foreach ($n in Get-NinferProfiles $NinferProfiles) {
     $ninfer[$n.Id] = New-Model $name $n.Context $n.Vision $ninferEffort
 }
 
-# Front door: every id of the three engines on one port. An id an earlier engine already lists is <engine>/<id>, as the
-# tray's AddSwitchTarget names it: the ninfer Qwen3.8-27B profile shares qwen3.8-27b with a router preset
-# (README § Using the front door), until one of the two is removed.
+# Front door: every id of the three engines on one port, named as the tray's SwitchTarget.Add names them. An id an
+# earlier engine already lists is <engine>/<id>: the ninfer Qwen3.8-27B profile shares qwen3.8-27b with a router
+# preset (README § Using the front door), until one of the two is removed. A Strata id that sizes share is listed only
+# as strata/<size> per size, the names that always start that size; the bare id follows whichever runs.
 $door = [ordered]@{}
 function Add-DoorModel([string]$Engine, [string]$Id, $Model) {
     $door[$(if ($door.Contains($Id)) { "$Engine/$Id" } else { $Id })] = $Model
 }
-foreach ($set in @(@('router', $router), @('strata', $strata), @('ninfer', $ninfer))) {
-    foreach ($id in $set[1].Keys) {
-        $m = $set[1][$id]
-        Add-DoorModel $set[0] $id (New-Model ($m.name -replace '\)$', ', front door)') $m.limit.context ($m.capabilities.input -contains 'image') $m.capabilities.reasoning)
+function New-DoorModel($Model) {
+    New-Model ($Model.name -replace '\)$', ', front door)') $Model.limit.context ($Model.capabilities.input -contains 'image') $Model.capabilities.reasoning
+}
+foreach ($id in $router.Keys) { Add-DoorModel 'router' $id (New-DoorModel $router[$id]) }
+foreach ($id in $strata.Keys) {
+    if ($id -notin $strataShared) { Add-DoorModel 'strata' $id (New-DoorModel $strata[$id]); continue }
+    foreach ($s in $strataSizes | Where-Object ModelName -eq $id) {
+        $door["strata/$($s.Size)"] = New-Model "$($s.Size) (Strata, front door)" $s.Context $s.Vision $strataEffort
     }
 }
+foreach ($id in $ninfer.Keys) { Add-DoorModel 'ninfer' $id (New-DoorModel $ninfer[$id]) }
 $tokenFile = (Join-Path $PSScriptRoot 'logs\switchboard-token') -replace '\\', '/'
 
 $engine = '@opencode/ai/providers/openai-compatible'
