@@ -480,3 +480,10 @@ test('Clear is blocked while ninfer is up in any state, and like Delete while th
   assert.match(cacheBlocker({ front_door: null, ninfer: { state: 'Stopped' } }, 'pc'), /front door/i);
   assert.equal(cacheBlocker(null, 'pc'), null);
 });
+
+test('"no refusals only" keeps the tagged entries and says why the others are hidden', () => {
+  const list = [...entries, { ...entries[0], id: 'no-refusals', noRefusals: true }];
+  assert.deepEqual(ids(filterModels(list, filters({ noRefusalsOnly: true }))), ['no-refusals']);
+  assert.equal(whyHidden(entries[0], filters({ noRefusalsOnly: true })), 'noRefusals');
+  assert.equal(whyHidden(entries[0], defaultFilters()), null);
+});

@@ -1,7 +1,7 @@
 {
   "entries": {
     "vision-mtp": { "family": "fam-a", "description": "A vision model with MTP.", "speed": { "code": 57, "prose": 50 } },
-    "short-dflash": { "family": "fam-b", "description": "Code-only drafter.", "codeOnly": true, "speed": { "code": 190, "prose": 56 } },
+    "short-dflash": { "family": "fam-b", "description": "Code-only drafter.", "codeOnly": true, "noRefusals": true, "speed": { "code": 190, "prose": 56 } },
     "gpu1-always": { "family": "fam-c", "description": "Always reasons.", "thinking": "always" },
     "half-gpu1": { "family": "fam-d", "description": "Draft on GPU 0." },
     "budget-zero": { "family": "fam-e", "description": "Thinking on, budget 0." },
