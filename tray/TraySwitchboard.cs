@@ -173,7 +173,7 @@ sealed partial class TrayApp : ISwitchHost
     }
 
     // A Strata id two sizes share (Qwen4's two builds) names whichever of them runs, then a GPU 1 size while GPU 0
-    // is reserved, then the first. The "strata/<id>" name of the later size stays exact, as does the Load button.
+    // is reserved, then the first. Each size's "strata/<size>" name stays exact (SwitchTarget.Add), as does the Load button.
     Task<SwitchTarget> ISwitchHost.PreferAsync(SwitchTarget named)
     {
         return OnUi(() =>

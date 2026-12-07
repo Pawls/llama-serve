@@ -32,23 +32,27 @@ sealed class SwitchTarget
 
     // Requests with the same key share the engine; a different key waits for them to end. Every router preset
     // is its own key, because the router unloads the running preset to load another.
-    public string Key { get { return Engine + ":" + ModelId; } }
+    // Keyed by entry, so the bare id and the strata/<size> name of one Strata size share its slot.
+    public string Key { get { return Engine + ":" + EntryId; } }
 
     // Two engines can report the same id (ninfer's qwen3.8-27b is also a router preset). The later one is listed as
     // "<engine>/<id>"; the switchboard rewrites the request's model back to the engine's own id. entryId is the model
     // finder catalog's id for the entry, which the Load button sends. Entries of one engine that share an id (Qwen4's
-    // two Strata builds) are each also listed as "<engine>/<entryId>", which always means that entry; the bare id
-    // follows whichever runs (ISwitchHost.PreferAsync).
+    // two Strata builds) are listed as "<engine>/<entryId>" each, which always means that entry; the first also keeps
+    // the name it got alone, which follows whichever runs (ISwitchHost.PreferAsync).
     public static void Add(List<SwitchTarget> targets, string engine, string id, string baseUrl, string entryId)
     {
-        string frontDoorId = targets.Any(t => t.ModelId == id) ? engine + "/" + id : id;
-        targets.Add(new SwitchTarget(engine, frontDoorId, baseUrl, id, entryId));
-        List<SwitchTarget> sharing = targets.Where(t => t.Engine == engine && t.UpstreamId == id).ToList();
-        if (sharing.Select(t => t.EntryId).Distinct().Count() < 2) return;
-        foreach (SwitchTarget entry in sharing)
+        List<string> sharing = targets.Where(t => t.Engine == engine && t.UpstreamId == id).Select(t => t.EntryId).Distinct().ToList();
+        if (sharing.Count == 0)
         {
-            string exact = engine + "/" + entry.EntryId;
-            if (!targets.Any(t => t.ModelId == exact)) targets.Add(new SwitchTarget(engine, exact, entry.BaseUrl, id, entry.EntryId));
+            string frontDoorId = targets.Any(t => t.ModelId == id) ? engine + "/" + id : id;
+            targets.Add(new SwitchTarget(engine, frontDoorId, baseUrl, id, entryId));
+            return;
+        }
+        foreach (string entry in sharing.Concat(new[] { entryId }))
+        {
+            string exact = engine + "/" + entry;
+            if (!targets.Any(t => t.ModelId == exact)) targets.Add(new SwitchTarget(engine, exact, baseUrl, id, entry));
         }
     }
 }

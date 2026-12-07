@@ -1,7 +1,7 @@
 # Regenerates the llama-router, strata, ninfer and llama-serve (front door :8409) providers in opencode's config from the files that define them,
 # so the model list, context sizes and image/reasoning flags never drift from the servers. Keeps every other key of
 # the file (mcp, ...) and keeps a router or Strata model's display name when the file already has one for that id
-# (ninfer names carry the file and context, so they are always regenerated).
+# (ninfer names carry the file and context, and a Strata id that sizes share names them, so those are always regenerated).
 #   .\sync-opencode.ps1            write ~\.config\opencode\opencode.jsonc (restart opencode to pick it up)
 #   .\sync-opencode.ps1 -WhatIf    print what would change, write nothing
 # Sources: presets.ini (router: ctx-size, mmproj, reasoning, chat-template-kwargs), F:\AI\strata\terminal\strata-*.json
@@ -53,12 +53,19 @@ foreach ($id in $routerPresets.Keys) {
 # cannot be told apart on :8411, so that entry's name gives every size and is always regenerated.
 $strata = [ordered]@{}
 $strataEffort = [ordered]@{ supported = $true; effort = @('low', 'medium', 'high'); toggle = $true }
-$strataSizes = @(Get-StrataConfigs $StrataDir)
-$strataShared = @(($strataSizes | Group-Object ModelName | Where-Object Count -gt 1).Name)
-foreach ($id in $strataSizes.ModelName | Select-Object -Unique) {
-    $sizes = @($strataSizes | Where-Object ModelName -eq $id)
-    $name = if ($id -in $strataShared) { "$id (Strata: $($sizes.Size -join ' or '), whichever runs)" }
-            else { (Get-OldName 'strata' $id) ?? "$id (Strata)" }
+# A kept name must not be one generated for a shared id: it would outlive the size a removal took away.
+$sharedName = '\(Strata: .+, whichever runs\)$'
+$strataById = [ordered]@{}   # model id -> its sizes, in file-name order
+foreach ($s in Get-StrataConfigs $StrataDir) {
+    if (-not $strataById.Contains($s.ModelName)) { $strataById[$s.ModelName] = [Collections.Generic.List[object]]::new() }
+    $strataById[$s.ModelName].Add($s)
+}
+foreach ($id in $strataById.Keys) {
+    $sizes = $strataById[$id]
+    $oldName = Get-OldName 'strata' $id
+    $name = if ($sizes.Count -gt 1) { "$id (Strata: $($sizes.Size -join ' or '), whichever runs)" }
+            elseif ($oldName -and $oldName -notmatch $sharedName) { $oldName }
+            else { "$id (Strata)" }
     $context = ($sizes.Context | Measure-Object -Minimum).Minimum
     $strata[$id] = New-Model $name $context (-not ($sizes.Vision -contains $false)) $strataEffort
 }
@@ -85,8 +92,8 @@ function New-DoorModel($Model) {
 }
 foreach ($id in $router.Keys) { Add-DoorModel 'router' $id (New-DoorModel $router[$id]) }
 foreach ($id in $strata.Keys) {
-    if ($id -notin $strataShared) { Add-DoorModel 'strata' $id (New-DoorModel $strata[$id]); continue }
-    foreach ($s in $strataSizes | Where-Object ModelName -eq $id) {
+    if ($strataById[$id].Count -eq 1) { Add-DoorModel 'strata' $id (New-DoorModel $strata[$id]); continue }
+    foreach ($s in $strataById[$id]) {
         $door["strata/$($s.Size)"] = New-Model "$($s.Size) (Strata, front door)" $s.Context $s.Vision $strataEffort
     }
 }
