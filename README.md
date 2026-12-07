@@ -61,7 +61,7 @@ On its own, Pi treats llama.cpp thinking as on/off and never sends an effort, so
 
 ### Using it from another machine
 
-1. Tick **Share router on the network** in the tray. The router restarts on `0.0.0.0:8410`.
+1. Tick **Settings → Share router on the network** in the tray. The router restarts on `0.0.0.0:8410`.
 2. The firewall decides who gets in. When `llama-server.exe` first listened, Windows created Allow rules for that program on the Private profile from **any** address. Once, in an admin PowerShell, narrow them to the home network and Tailscale:
    `Get-NetFirewallApplicationFilter -Program "*llama-server*" | Get-NetFirewallRule | Set-NetFirewallRule -EdgeTraversalPolicy Block -RemoteAddress 192.168.1.0/24,100.64.0.0/10`
    (Windows makes these rules "Defer to user" for edge traversal, which refuses any address condition; Block is fine, since Tailscale and the LAN are not edge traversal.)
@@ -76,7 +76,7 @@ The router, Strata and ninfer are separate servers on 8410, 8411 and 8412, and o
 is a fourth port, **8409**, that hides that: send any OpenAI-style request, name a model, and the tray starts or swaps
 whatever engine serves it, waits until it answers, and forwards the request. Nothing else changes; 8410-8412 still work.
 
-1. Tick **Front door on :8409** in the tray. It is off by default. `GET /v1/models` then lists every router preset, every
+1. Tick **Settings → Front door on :8409** in the tray. It is off by default. `GET /v1/models` then lists every router preset, every
    Strata model id and every ninfer id, whether or not that engine is running.
 2. **Token.** Every request needs it, from the local PC too (a reverse proxy such as `tailscale serve` arrives from
    loopback, so loopback gets no pass). The tray makes it on first use in `logs\switchboard-token`; **Open front-door
@@ -1128,7 +1128,7 @@ To try it on another model, add its preset, then run `.\bench-thinking.ps1 -Mode
 | A model is suddenly very slow (several times slower than usual) | It didn't fit in VRAM and Windows spilled into system RAM. Run `nvidia-smi`: a card near 24,576 MiB used is the culprit. Close other GPU programs, or lower `ctx-size` for that model. |
 | Speeds or memory look off after changing a preset | `Select-String -Path F:\AI\llama-serve\logs\server.log -Pattern 'retrying without pipeline'`. Any hit means the model loaded in a degraded mode; the preset needs less context or a different `tensor-split`. |
 | A model fails to load | Read the end of `F:\AI\llama-serve\logs\server.log`. The previous boot's log is `server.prev.log`. |
-| A router model fails to load while Strata is running | The tray wasn't running to unload Strata. Use **Unload Strata model** in the tray, or `stop-strata.ps1`, and retry. Strata's own log: `logs\strata.log`; engine log: `F:\AI\strata\terminal\strata-<size>.log`. |
+| A router model fails to load while Strata is running | The tray wasn't running to unload Strata. Use **Strata → Unload model** in the tray, or `stop-strata.ps1`, and retry. Strata's own log: `logs\strata.log`; engine log: `F:\AI\strata\terminal\strata-<size>.log`. |
 | Port 8410 is busy | Another router is already running (for example one started in a window). Stop it first. |
 
 ## Files

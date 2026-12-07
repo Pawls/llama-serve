@@ -322,8 +322,10 @@ Check 'ninfer-profiles.json names files' ($ninferFiles.Count -gt 0) $true
 Check 'every .ninfer file ninfer-profiles.json names is on disk' @($ninferFiles | Where-Object { -not (Test-Path (Join-Path 'F:\AI\ninfer-3090' $_)) }) @()
 Check 'every real entry has a model-catalog.json row' (@($real.missing)) @()
 # The tag is written by hand, so a lane whose file names say it refuses nothing must not slip in without it.
-$unrestricted = @($real.entries | Where-Object { ($_.files.path -join ' ') -match 'uncensor|ablitera|heretic|decensor' })
-Check 'the real files name at least one uncensored lane' ($unrestricted.Count -gt 0) $true
+$unrestrictedName = 'uncensor|ablitera|heretic|decensor'
+Check 'the pattern catches publishers'' names for such models' @('A-Uncensored-GGUF', 'B-abliterated', 'C-Heretic', 'D-decensored' |
+    Where-Object { $_ -notmatch $unrestrictedName }) @()
+$unrestricted = @($real.entries | Where-Object { ($_.files.path -join ' ') -match $unrestrictedName })
 Check 'every real entry whose file names say uncensored, abliterated or heretic is tagged noRefusals' @($unrestricted |
     Where-Object { -not $_.noRefusals } | ForEach-Object id) @()
 

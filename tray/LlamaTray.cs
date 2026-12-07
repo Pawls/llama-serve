@@ -776,6 +776,8 @@ sealed partial class TrayApp : ApplicationContext
     readonly List<ToolStripMenuItem> strataSizeItems = new List<ToolStripMenuItem>();
     readonly List<ToolStripMenuItem> ninferModelItems = new List<ToolStripMenuItem>();
     readonly Dictionary<RouterState, Image> stateDots = new Dictionary<RouterState, Image>();
+    Font regularFont, boldFont;                  // an engine row's two styles
+    ToolStripSeparator strataSizesEnd, ninferModelsEnd;
     HashSet<string> noRefusals;                  // re-read each time the menu opens
     ToolStripMenuItem memorySaverItem, memorySaverReapplyItem, routerIdleMenu, strataIdleMenu;
     bool memorySaverSwitching;
@@ -882,6 +884,8 @@ sealed partial class TrayApp : ApplicationContext
         foreach (RouterState each in Enum.GetValues(typeof(RouterState)))
             stateDots[each] = TrayIcons.CreateDot(TrayIcons.ColorFor(each));
         noRefusals = NoRefusals.Load(root);
+        regularFont = strip.Font;
+        boldFont = new Font(regularFont, FontStyle.Bold);
 
         gpuItem = new ToolStripMenuItem("GPU memory...") { Enabled = false };
         BuildRouterMenu();
@@ -939,9 +943,10 @@ sealed partial class TrayApp : ApplicationContext
         memorySaverReapplyItem = new ToolStripMenuItem("Memory saver: close apps again...", null,
             (s, e) => RunAction(ReapplyMemorySaverAsync));
         strataMenu = Submenu("Strata", strataSizeItems.ToArray());
+        strataSizesEnd = new ToolStripSeparator();
         strataMenu.DropDownItems.AddRange(new ToolStripItem[]
         {
-            new ToolStripSeparator(),
+            strataSizesEnd,
             strataUnloadItem, strataStopItem, strataAppItem,
             new ToolStripSeparator(),
             memorySaverItem, memorySaverReapplyItem,
@@ -952,7 +957,8 @@ sealed partial class TrayApp : ApplicationContext
     {
         ninferHintItem = new ToolStripMenuItem("Starting one stops the router and Strata") { Enabled = false };
         ninferStopItem = new ToolStripMenuItem("Stop ninfer", null, (s, e) => RunAction(StopNinferAsync));
-        ninferMenu = Submenu("ninfer", new ToolStripSeparator(), ninferHintItem, ninferStopItem);
+        ninferModelsEnd = new ToolStripSeparator();
+        ninferMenu = Submenu("ninfer", ninferModelsEnd, ninferHintItem, ninferStopItem);
         FillNinferMenu();
     }
 
@@ -1047,11 +1053,8 @@ sealed partial class TrayApp : ApplicationContext
         row.Text = text;
         row.Image = stateDots[dot];
         bool holdsGpus = dot == RouterState.Loading || dot == RouterState.Loaded;
-        FontStyle style = holdsGpus ? FontStyle.Bold : FontStyle.Regular;
-        if (row.Font.Style == style) return;
-        row.Font = new Font(row.Font, style);
-        // A dropdown inherits its owner's font; its items stay regular.
-        row.DropDown.Font = new Font(row.Font, FontStyle.Regular);
+        row.Font = holdsGpus ? boldFont : regularFont;
+        row.DropDown.Font = regularFont;   // it would otherwise inherit the row's bold
     }
 
     // Reads ninfer-profiles.json into NinferModels; the reason it could not, or null.
@@ -1095,9 +1098,9 @@ sealed partial class TrayApp : ApplicationContext
 
     void UpdateMenu()
     {
-        bool answering = state == RouterState.Idle || state == RouterState.Loading || state == RouterState.Loaded;
+        bool answering = IsAnswering(state);
 
-        RebuildModelItems();
+        RebuildModelItems(answering);
         ShowEngineRow(routerMenu, RouterRowText(), state, activeModel == null ? null : activeModel.Id);
         unloadItem.Enabled = answering && activeModel != null;
         chatItem.Enabled = answering;
@@ -1117,6 +1120,7 @@ sealed partial class TrayApp : ApplicationContext
         // Strata stops answering as soon as it is killed, so the poll says Stopped while stop-strata.ps1 still waits.
         bool strataStopped = strataState == StrataState.Stopped && !strataStopping;
         UpdateStrataSizeItems(strataStopped, reserved);
+        strataSizesEnd.Visible = StrataSizes.Any(size => size.Installed);
         StrataSize runningSize = strataStopped ? null : RunningStrataSize();
         ShowEngineRow(strataMenu, StrataStatusText(), StrataDot(), runningSize == null ? null : runningSize.Script);
         strataStopItem.Visible = !strataStopped;
@@ -1126,7 +1130,8 @@ sealed partial class TrayApp : ApplicationContext
 
         NinferModel runningModel = ninferStopped ? null : RunningNinferModel();
         ShowEngineRow(ninferMenu, NinferStatusText(), NinferDot(), runningModel == null ? null : runningModel.Script);
-        ninferHintItem.Visible = ninferStopped;
+        ninferModelsEnd.Visible = ninferModelItems.Count > 0;
+        ninferHintItem.Visible = ninferStopped && ninferModelItems.Count > 0;
         // The list stays while ninfer runs: picking another profile replaces it (Strata's menu works the same way).
         bool canPick = !ninferLaunching && !ninferStopping && ninferState != NinferState.Starting;
         foreach (ToolStripMenuItem item in ninferModelItems)
@@ -1180,7 +1185,7 @@ sealed partial class TrayApp : ApplicationContext
     RouterState StrataDot()
     {
         if (strataStopping) return RouterState.Stopping;
-        if (StrataIsLoading()) return RouterState.Loading;
+        if (strataLaunching || StrataIsLoading()) return RouterState.Loading;
         if (strataState == StrataState.Loaded) return RouterState.Loaded;
         return strataState == StrataState.Unloaded ? RouterState.Idle : RouterState.Stopped;
     }
@@ -1195,6 +1200,7 @@ sealed partial class TrayApp : ApplicationContext
     string StrataStatusText()
     {
         if (strataStopping) return "Strata stopping...";
+        if (strataLaunching) return "Strata starting: stopping ninfer first...";
         if (strataState != StrataState.Starting && (strataLoading || strataEngineLoading)) return "Strata loading the model (1-3 min)...";
         switch (strataState)
         {
@@ -1228,7 +1234,12 @@ sealed partial class TrayApp : ApplicationContext
         return ninfer.Model ?? "ninfer";
     }
 
-    void RebuildModelItems()
+    static bool IsAnswering(RouterState state)
+    {
+        return state == RouterState.Idle || state == RouterState.Loading || state == RouterState.Loaded;
+    }
+
+    void RebuildModelItems(bool answering)
     {
         List<string> ids = models.Select(m => m.Id).ToList();
         if (!routerModelItems.Select(item => (string)item.Tag).SequenceEqual(ids))
@@ -1244,7 +1255,6 @@ sealed partial class TrayApp : ApplicationContext
             }
         }
 
-        bool answering = state == RouterState.Idle || state == RouterState.Loading || state == RouterState.Loaded;
         routerModelsEnd.Visible = ids.Count > 0;
         foreach (ToolStripMenuItem item in routerModelItems)
         {
@@ -1325,8 +1335,7 @@ sealed partial class TrayApp : ApplicationContext
         state = Classify(latest);
 
         FollowRequestedLoad();
-        bool wasAnswering = previous == RouterState.Idle || previous == RouterState.Loading || previous == RouterState.Loaded;
-        if (wasAnswering && state == RouterState.Stopped)
+        if (IsAnswering(previous) && state == RouterState.Stopped)
             Notify("The router stopped. Start it again from this menu.", ToolTipIcon.Warning);
 
         ShowState(state);
@@ -1758,6 +1767,7 @@ sealed partial class TrayApp : ApplicationContext
         // Holds the menu until Starting is set: stopping ninfer takes several seconds, and a second click would
         // launch a second start script.
         strataLaunching = true;
+        UpdateMenu();
         try
         {
             // start-strata.ps1 would stop ninfer too; stopping it here first brings back the router it displaced.
