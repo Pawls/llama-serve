@@ -286,6 +286,9 @@ Logs: `logs\server.log` (router; `server.prev.log` is the previous boot), `logs\
 Open handoffs live in [dev-notes/handoffs/](./dev-notes/handoffs/), one file per piece of work; move a file to
 `dev-notes/archive/` when its work is done.
 
+[plans/front-door-usage-log.md](./plans/front-door-usage-log.md): one JSON line per front-door reply (client, model,
+tokens, timings) and a summary script. Not approved: start S1 only on Paul's go.
+
 [plans/ubuntu-dual-boot.md](./plans/ubuntu-dual-boot.md), with the how-to in [docs/ubuntu-setup.md](./docs/ubuntu-setup.md):
 dual-boot Ubuntu 26.04 on the spare 477 GB NVMe (disk 3) to measure whether Strata gains on Linux. Slices U1-U5; U1 is
 Paul's hands-on install and nothing is started. Windows stays the main OS and the four 2 TB drives must not be touched.
