@@ -187,8 +187,10 @@ Other moving parts (usage is in README.md):
   `Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf` in `F:\AI\Strata-data\models\qwen4-35b-a3b\` is used by neither config,
   but setup lists it as part of the install, so deleting it may make an update download it again (unchecked).
 - **Versions.** Installed engine: `"version"` in `F:\AI\strata\terminal\engine\BUILD.json` (Qwen engine and Inkling
-  engine 0.1.73 since 2026-12-05, Qwen4 engine 0.1.76 and code `v0.2.28-350` from main since 2026-12-07); the `session is up (engine X)` log line shows the engine that last
-  ran. Latest upstream: `gh api repos/Niko1221/Strata/releases/latest --jq .tag_name`. No config uses the Inkling
+  engine 0.1.73 since 2026-12-05, Qwen4 engine 0.1.76 since 2026-12-07); the `session is up (engine X)` log line
+  shows the engine that last ran. The code tracks main (`UPDATE.bat` pulls it; `v0.2.28-350` since 2026-12-07), so
+  compare `git -C F:\AI\strata describe --tags` with `origin/main` after a fetch, not only with
+  `gh api repos/Niko1221/Strata/releases/latest --jq .tag_name`. No config uses the Inkling
   engine component any more; it stays installed, and `--family inkling-2-mini` in setup would recreate a config.
   Per-version benches and install notes: README § Engine 0.1.x sections.
 - **To update:** Strata must not be running. Record a baseline first ([bench-depth.ps1](./bench-depth.ps1)), then
