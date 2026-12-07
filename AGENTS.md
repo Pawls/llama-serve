@@ -147,8 +147,12 @@ Other moving parts (usage is in README.md):
 - **Sizes installed:** Swift 1.5 IQ3_S (default; model id `swift-1.5-iq3_s`), Qwen3.8-Flash-Next IQ3_XXS, Unsloth
   UD-Q4_K_XL, and two Qwen4-35B-A3B configs (below). Configs are `F:\AI\strata\terminal\strata-<size>.json`; the tray's
   Strata submenu has one item per size (`StrataSizes` in `LlamaTray.cs`, default first) and passes `-Model` to
-  [start-strata.ps1](./start-strata.ps1) (default `swift-iq3_s`). Strata answers with whichever size is loaded whatever
-  `model` a request names, so each client lists every id.
+  [start-strata.ps1](./start-strata.ps1) (default `swift-iq3_s`). Each client lists every id. Strata answers with
+  whichever size is loaded, except that **since upstream's 2026-11-23 `check_model` (`terminal\serve\server.py`) a request naming
+  another Strata-shaped id** (`qwen3.8-flash-next-*`, a bare size name such as `iq3_xxs`) **gets 404
+  `model_not_found`**; `swift-1.5-iq3_s`, the Qwen4 id and non-Strata names still reach the loaded size. **Qwen4's two
+  builds share one id**, so on :8411 no client can pick between them; opencode's front-door provider lists them as
+  `strata/<size>` ([sync-opencode.ps1](./sync-opencode.ps1), `SwitchTarget.Add` in [tray/Switchboard.cs](./tray/Switchboard.cs)).
 - **Do not start Strata, load a router model, or stop the router unprompted**: loading locks 17-36 GiB and can leave
   the PC unresponsive for up to a minute, and it takes the GPUs from whatever Paul is doing. (The front door does this
   on a remote request, by design; a session of yours must not call it to test.)
