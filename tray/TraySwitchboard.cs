@@ -132,19 +132,10 @@ sealed partial class TrayApp : ISwitchHost
     List<SwitchTarget> BuildSwitchTargets()
     {
         var targets = new List<SwitchTarget>();
-        foreach (string id in presetOrder) AddSwitchTarget(targets, "router", id, RouterClient.BaseUrl, id);
-        foreach (StrataSize size in StrataSizes.Where(size => size.Installed && size.ModelId != null)) AddSwitchTarget(targets, "strata", size.ModelId, StrataClient.BaseUrl, size.Script);
-        foreach (NinferModel model in NinferModels) AddSwitchTarget(targets, "ninfer", model.ModelId, NinferClient.BaseUrl, model.Script);
+        foreach (string id in presetOrder) SwitchTarget.Add(targets, "router", id, RouterClient.BaseUrl, id);
+        foreach (StrataSize size in StrataSizes.Where(size => size.Installed && size.ModelId != null)) SwitchTarget.Add(targets, "strata", size.ModelId, StrataClient.BaseUrl, size.Script);
+        foreach (NinferModel model in NinferModels) SwitchTarget.Add(targets, "ninfer", model.ModelId, NinferClient.BaseUrl, model.Script);
         return targets;
-    }
-
-    // Two engines can report the same id (ninfer's qwen3.8-27b is also a router preset). The later one is listed as
-    // "<engine>/<id>"; the switchboard rewrites the request's model back to the engine's own id. entryId is the model
-    // finder catalog's id for the entry, which the Load button sends.
-    static void AddSwitchTarget(List<SwitchTarget> targets, string engine, string id, string baseUrl, string entryId)
-    {
-        string frontDoorId = targets.Any(t => t.ModelId == id) ? engine + "/" + id : id;
-        targets.Add(new SwitchTarget(engine, frontDoorId, baseUrl, id, entryId));
     }
 
     IList<SwitchTarget> ISwitchHost.Targets { get { return switchTargets; } }

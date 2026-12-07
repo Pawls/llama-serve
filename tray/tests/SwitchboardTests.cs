@@ -263,6 +263,21 @@ static class Tests
         Check("token: nothing sent", !Switchboard.TokenMatches("abc", null, null));
         Check("token: empty expected never matches", !Switchboard.TokenMatches("", "Bearer ", null));
 
+        // Qwen4's two Strata builds: size "big" and size "q4" both report "q4"; ninfer repeats a router id.
+        var named = new List<SwitchTarget>();
+        SwitchTarget.Add(named, "router", "shared", "http://r", "shared");
+        SwitchTarget.Add(named, "strata", "q4", "http://s", "big");
+        SwitchTarget.Add(named, "strata", "q4", "http://s", "q4");
+        SwitchTarget.Add(named, "ninfer", "shared", "http://n", "shared-profile");
+        Func<string, SwitchTarget> byName = name => named.FirstOrDefault(t => t.ModelId == name);
+        Check("names: a later engine's equal id is <engine>/<id>", byName("ninfer/shared") != null && byName("ninfer/shared").UpstreamId == "shared");
+        Check("names: the first of two sizes keeps the bare id", byName("q4") != null && byName("q4").EntryId == "big");
+        Check("names: strata/<size> names each size sharing an id",
+            byName("strata/big") != null && byName("strata/big").EntryId == "big" && byName("strata/big").UpstreamId == "q4"
+            && byName("strata/q4") != null && byName("strata/q4").EntryId == "q4", string.Join(", ", named.Select(t => t.ModelId)));
+        Check("names: no name is listed twice", named.Select(t => t.ModelId).Distinct().Count() == named.Count, string.Join(", ", named.Select(t => t.ModelId)));
+        Check("names: engines sharing an id across engines get no size alias", byName("router/shared") == null && byName("ninfer/shared-profile") == null);
+
         await Run("auth", async rig =>
         {
             var none = await rig.Http.SendAsync(rig.Get("/v1/models", null));

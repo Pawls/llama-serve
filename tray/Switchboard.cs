@@ -33,6 +33,15 @@ sealed class SwitchTarget
     // Requests with the same key share the engine; a different key waits for them to end. Every router preset
     // is its own key, because the router unloads the running preset to load another.
     public string Key { get { return Engine + ":" + ModelId; } }
+
+    // Two engines can report the same id (ninfer's qwen3.8-27b is also a router preset). The later one is listed as
+    // "<engine>/<id>"; the switchboard rewrites the request's model back to the engine's own id. entryId is the model
+    // finder catalog's id for the entry, which the Load button sends.
+    public static void Add(List<SwitchTarget> targets, string engine, string id, string baseUrl, string entryId)
+    {
+        string frontDoorId = targets.Any(t => t.ModelId == id) ? engine + "/" + id : id;
+        targets.Add(new SwitchTarget(engine, frontDoorId, baseUrl, id, entryId));
+    }
 }
 
 // What the switchboard needs from the tray: the engine state and the start/stop logic.
