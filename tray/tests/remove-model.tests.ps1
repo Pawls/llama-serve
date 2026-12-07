@@ -396,6 +396,7 @@ ctx-size = 8192
     Check 'Strata qa: the pack qb uses is kept' @($s.Json.keep | ForEach-Object { $_.path; $_.usedBy }) @($packFile, 'qb', $packTok, 'qb')
     Check 'Strata qa: qb still serves q-shared, so only opencode is edited' @(@($s.Json.edits), (Text $pi), (Text $vscode)) @(
         @($opencode), $piAfterVictim, $vAfterVictim)
+    Check 'Strata qa: opencode drops the name that gave both sizes' (Get-Content $opencode -Raw | ConvertFrom-Json).providers.strata.models.'q-shared'.name 'q-shared (Strata)'
     $s = Invoke-Script @('-Engine', 'strata', '-Id', 'qc', '-StrataScript', $strataScript)
     Check 'Strata qc: weights, learned profile, config and run script go' @($s.Code, (Deleted $s)) @(0, @($learned, $qc,
         (Join-Path $strataDir 'run-qc.bat'), (Join-Path $strataDir 'strata-qc.json') | Sort-Object))

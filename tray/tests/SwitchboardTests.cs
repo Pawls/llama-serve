@@ -277,6 +277,18 @@ static class Tests
             && byName("strata/q4") != null && byName("strata/q4").EntryId == "q4", string.Join(", ", named.Select(t => t.ModelId)));
         Check("names: no name is listed twice", named.Select(t => t.ModelId).Distinct().Count() == named.Count, string.Join(", ", named.Select(t => t.ModelId)));
         Check("names: engines sharing an id across engines get no size alias", byName("router/shared") == null && byName("ninfer/shared-profile") == null);
+        Check("names: every name for one size is one engine slot", byName("q4").Key == byName("strata/big").Key && byName("q4").Key != byName("strata/q4").Key);
+
+        // Sizes "c" and "d" share "y", which no size is named after; sizes "e" and "f" share "shared", a router id.
+        SwitchTarget.Add(named, "strata", "y", "http://s", "c");
+        SwitchTarget.Add(named, "strata", "y", "http://s", "d");
+        SwitchTarget.Add(named, "strata", "shared", "http://s", "e");
+        SwitchTarget.Add(named, "strata", "shared", "http://s", "f");
+        string listed = string.Join(", ", named.Select(t => t.ModelId));
+        Check("names: a shared id no size is named after lists only the bare id and strata/<size>",
+            byName("y").EntryId == "c" && byName("strata/c").EntryId == "c" && byName("strata/d").EntryId == "d" && byName("strata/y") == null, listed);
+        Check("names: sizes sharing another engine's id each get their own name",
+            byName("strata/e").EntryId == "e" && byName("strata/f").EntryId == "f" && named.Select(t => t.ModelId).Distinct().Count() == named.Count, listed);
 
         await Run("auth", async rig =>
         {
