@@ -127,7 +127,8 @@ Other moving parts (usage is in README.md):
   [model-files.ps1](./model-files.ps1) sizes each entry (hardlinks counted once);
   [remove-model.ps1](./remove-model.ps1) deletes a model everywhere it is configured (README § Using the model finder).
   **A new preset, Strata size or ninfer profile needs a row in `model-catalog.json`**; `.\test-model-finder.ps1` fails
-  until it has one. The catalog's `unused` list is files and folders no entry uses, by file id; **a file an engine
+  until it has one. An uncensored or abliterated model's row also needs `"noRefusals": true` (the finder and the
+  tray menu tag it; the same test checks file names). The catalog's `unused` list is files and folders no entry uses, by file id; **a file an engine
   loads without a config naming it is in use only if `model-sources.ps1` says so** (`$StrataCompanions`: Inkling's
   `dflash2.safetensors`, tokenizer and config beside a `--native` file), so a new such companion needs adding there or
   the list offers it for deletion. Plans: [dev-notes/archive/model-finder.md](./dev-notes/archive/model-finder.md),
