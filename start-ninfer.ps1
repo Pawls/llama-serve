@@ -12,7 +12,7 @@ $ErrorActionPreference = 'Stop'
 
 $NinferDir = 'F:\AI\ninfer-3090'
 # ninfer-all continues the ninfer-3090 line and is the only build with Inkling 2; every "build": "all" profile runs on it.
-$InklingBuild = 'ninfer-windows-x64-cuda12.9-sm70-75-80-86-89-bd9571385781'
+$InklingBuild = 'ninfer-windows-x64-cuda12.9-sm70-75-80-86-89-e8dda605407b'
 # The KV cache (format from the profile's --kv-dtype, else MXFP8; README § The rk8v4 cache) stays whole on the first device,
 # so context is bounded by GPU 1.
 # Two GPUs divide only the routed experts (--tensor-parallel); the split puts most of them on GPU 0 to leave GPU 1

@@ -620,7 +620,7 @@ From PowerShell: `.\memory-saver.ps1 -Mode Status` lists the candidates with the
 
 ## Qwen4-35B-A3B on Strata (measured 2026-12-04 and 2026-12-05)
 
-[Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) (released 2026-12-03, 3B active, native 1M context, images) replaced Qwen3.6-35B-A3B. It runs on Strata 0.2.27 with its own engine, `strata-q4-lite` 0.1.74, installed as a component in `%LOCALAPPDATA%\Strata\components\shapes\q4_lite\`. Two builds, both started from the tray's Strata menu or `start-strata.ps1 -Model <size>`:
+[Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) (released 2026-12-03, 3B active, native 1M context, images) replaced Qwen3.6-35B-A3B. It runs on Strata (code v0.2.28+ since 2026-12-07) with its own engine, `strata-q4-lite` (0.1.76 since 2026-12-07, before that 0.1.74), installed as a component in `%LOCALAPPDATA%\Strata\components\shapes\q4_lite\`. Two builds, both started from the tray's Strata menu or `start-strata.ps1 -Model <size>`:
 
 | Size (`-Model`) | Weights | GPUs | Context | Code tok/s at 2k / 52k / 128k | Essay tok/s | Screenshot (24 codes) |
 |---|---|---|---|---|---|---|
@@ -635,6 +635,31 @@ Net tok/s from `bench-depth.ps1`, medians of 5, thinking off (`logs\bench-depth-
 - **Pictures.** At setup's default picture limit (`vision.max_tokens` 300, a 640x480 image) it read 0-1 of 24 codes in a 1920x1080 screenshot with 15 px text and made up the rest; at 1024 it read 22, at 2048 22-23. Both configs use 2048. The two-GPU build runs the picture reader on the GPU (`"gpu": true` in its `vision` section: first picture 4.6 s instead of 41 s, ~1.1 GB of VRAM); the single card has no room for it and reads on the CPU (38 s for the first picture). Test: `logs\screenshot_test.py`.
 - **Handover.** `stop-strata.ps1` stops the new engine, and with Qwen4 loaded a router load made the tray unload Strata within ~12 s (2026-12-05, tray rebuilt with the two-size changes).
 - **Setup by hand.** Setup wrote one-GPU configs; the two-GPU one got `gpu` [0, 1], `layer_split` auto, `sampling`, `before_load`, `idle_unload_s`, `reasoning_effort`, and `--vram-reserve-mib 1344`, `--vram-reserve-later-mib 1728`, `--conversation-cache-mib 0`, `--resident-experts` in `args`.
+
+### The 2026-12-07 drafter and engine 0.1.76 (measured 2026-12-07)
+
+Qwen replaced the MTP (draft layer) weights in [Qwen/Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B/commit/e45bb9529f2e6c3f4c2c91984926a3e1619f296d) on 2026-12-07 ("Update MTP weights (1207)", revision `e45bb95`). Strata's setup builds the draft runtime (`mtp-rt` beside each build's weights) from the revision it pins, still the older `849378c` on Strata main of 2026-12-07, so the new one was built by hand with Strata's own chain and copied into both folders (`qwen4-35b-a3b\mtp-rt`, `qwen4-ud-q8_k_xl\mtp-rt`; the two were byte-identical before and are again):
+
+```powershell
+cd F:\AI\strata\terminal
+$w = 'F:\AI\Strata-data\models\_mtp-build'
+.\.venv\Scripts\python.exe tools\mtp_fetch.py fetch --out "$w\mtp-bf16" --repo https://huggingface.co/Qwen/Qwen4-35B-A3B/resolve/e45bb9529f2e6c3f4c2c91984926a3e1619f296d/
+.\.venv\Scripts\python.exe tools\mtp_pack.py --src "$w\mtp-bf16" --experts q8_0 --out "$w\mtp-bf16\mtp-q8_0.gguf"
+.\.venv\Scripts\python.exe tools\mtp_rt.py --gguf "$w\mtp-bf16\mtp-q8_0.gguf" --out "$w\mtp-rt"
+```
+
+The fetch reads 1.72 GB of BF16 tensors by range requests. With `--repo` they are not checked against a known SHA-256 the way setup's pinned revision is; `mtp_fetch.py verify` with the same `--repo` passed against the fetch's own manifest. Setup reuses an `mtp-rt` that exists, so `setup.py --update` keeps it; **a reinstall, or a deleted `mtp-rt`, rebuilds the old drafter** until Strata pins the new revision (`HF_REVISION` in `terminal\strata_control\qwen4_family.py`). Rebuild with the commands above if that happens.
+
+Net tok/s from `bench-depth.ps1 -Depth 2000,52000`, thinking off, both GPUs undervolted as usual. Drafter A/B on the two-GPU build, engine 0.1.74, three interleaved rounds per arm, each a median of 5, medians shown (`logs\bench-depth-20261207-1528.txt` to `-1549.txt`):
+
+| Drafter | Code 2k / 52k | Essay 2k / 52k | Acceptance code / essay |
+|---|---|---|---|
+| old (`849378c`) | 180.5 / 164.4 | 147.5 / 137.0 | 0.81 / 0.67 |
+| new (`e45bb95`) | 187.9 / 178.8 (+4% / +9%) | 149.5 / 136.1 (+1% / -1%) | 0.79 / 0.54 |
+
+**Code is 4-9% faster, prose unchanged.** The new drafter proposes more tokens per step (about 590 drafted for an 800-token reply against 545), so its acceptance ratio falls while more tokens land. `--spec 4` instead of setup's 3 (`qwen4_mtp_spec`, one round) gave code 196.2 / 179.0 but prose 143.6 / 130.1, so the configs stay at 3.
+
+Engine 0.1.76 with the new drafter, one round each: two GPUs code 182.7 / 176.4, essay 146.5 / 139.8 (within the rounds above); single card code 200.0 / 185.5, essay 159.8 / 149.4 against 192.4 / 175.8 and 158.6 / 147.1 on 2026-12-05 (0.1.74, old drafter). Both: no VRAM LOW in the start log (two GPUs 1,472 / 1,922 MiB free, single card 590 MiB on GPU 1), tool calls 3/3, screenshot 23/24 codes (two GPUs 4.1 s, single card 39 s).
 
 ## ninfer-3090 (measured 2026-10-18)
 
@@ -756,7 +781,7 @@ Both speeds are ninfer-all 2026-12-06.2's on the MXFP8 cache ([below](#ninfer-al
 
 What runs:
 
-- **Engine:** [iamwavecut/ninfer-all](https://github.com/iamwavecut/ninfer-all) release `2026-12-06.2` (commit `bd95713`) since 2026-12-06, the Windows CUDA 12.9 package (archive SHA-256 matched), unpacked into `F:\AI\ninfer-3090\ninfer-windows-x64-cuda12.9-sm70-75-80-86-89-bd9571385781` ([below](#ninfer-all-2026-12-062-measured-2026-12-06)); `2026-12-03.1` (`1df7897`, 2026-12-03 to 2026-12-06) stays beside it for rollback (`$InklingRollbackBuild`; the model finder lists it as deletable under that name). The releases before that, measured below (`2026-12-01.4`, `2026-11-25.3`, `2026-11-23.9`, `2026-11-21.4`), and the unused `2026-12-05.1`, were deleted on 2026-12-05 with no rollback copy (Paul's call); the archives of `2026-12-03.1`, `2026-12-05.1` and `2026-12-06.2` stay in `F:\AI\ninfer-3090\_download\`. ninfer-all continues the ninfer-3090 line and also serves Qwen3.8-27B, and `start-ninfer.ps1` runs Qwen on it since 2026-12-06 ([above](#qwen38-27b-on-ninfer-all-2026-12-062-measured-2026-12-06)). The release notes of both say their CI does not run inference on a GPU; both run here. For 2026-11-21.4, both archive parts also matched.
+- **Engine:** [iamwavecut/ninfer-all](https://github.com/iamwavecut/ninfer-all) release `2026-12-07.7` (commit `e8dda60`) since 2026-12-07, the Windows CUDA 12.9 package (archive SHA-256 matched), unpacked into `F:\AI\ninfer-3090\ninfer-windows-x64-cuda12.9-sm70-75-80-86-89-e8dda605407b` ([below](#ninfer-all-2026-12-077-measured-2026-12-07)); its archive is the only one kept in `F:\AI\ninfer-3090\_download\`. `2026-12-06.2` (`bd95713`, 2026-12-06 to 2026-12-07) and its archive were deleted after the check, as were the earlier releases measured below (`2026-12-03.1`, `2026-12-01.4`, `2026-11-25.3`, `2026-11-23.9`, `2026-11-21.4`) and the unused `2026-12-05.1`. ninfer-all continues the ninfer-3090 line and also serves Qwen3.8-27B, and `start-ninfer.ps1` runs Qwen on it since 2026-12-06 ([above](#qwen38-27b-on-ninfer-all-2026-12-062-measured-2026-12-06)). The release notes of both say their CI does not run inference on a GPU; both run here. For 2026-11-21.4, both archive parts also matched.
 - **Weights (deleted 2026-12-05):** `F:\AI\ninfer-3090\models\inkling2-iq4xs-20261124\Inkling-2-Mini-UD-IQ4_XS-ninfer-v3.ninfer` (16.05 GiB, SHA-256 `2edfaa11…`; the 2026-11-21 file in `models\inkling2-iq4xs\` was 15.4 GiB, `a4a1bbfb…`), from [WaveCut/Inkling-2-Mini-UD-IQ4_XS-NInfer-v3](https://huggingface.co/WaveCut/Inkling-2-Mini-UD-IQ4_XS-NInfer-v3): Unsloth's UD-IQ4_XS GGUF blocks unchanged, plus the vision tower and the DSpark drafter.
 - **Flags** (`start-ninfer.ps1`): `--max-context 262144 --vision --structured-output`. With them, the start log says `free 536.0 MiB` and GPU 1 holds 23.0 GiB, also with a 259k-token prompt (2026-11-23.9; on 2026-11-25.3 the start log says `free 538.0 MiB` and the bench peaked at 23,040 MiB). The KV cache is MXFP8 (16.5 KiB per token; on 2026-11-21.4 it was F16 only, 32 KiB, and this profile held 128K). DSpark drafting is on by default for one request at a time. `--structured-output` makes `response_format` JSON work; without it the request gets HTTP 400.
 - **Checks:** tool calls 5/5, plus 3/3 and 2/2 on later starts (`test-tool-calls.ps1 -BaseUrl http://127.0.0.1:8412 -Model inkling-2-mini`); JSON mode parses; a red test image is named red; a code hidden in 7k-, 44k- and 122k-token prompts was found each time (the 122k prompt took 218 s).
@@ -1011,6 +1036,19 @@ python -m tools.convert --model <hf> --recipe inkling2_gguf `
 `<hf>` holds the model repo's `config.json`, `generation_config.json`, tokenizer files and `chat_template.jinja`; the GGUF is from `ukisai/Swift-Inkling-2-Mini-GGUF`. Gabt123's two ready-made Swift `.ninfer` files (24.2 GB and 18.9 GiB) should not fit 262K on one card (estimate).
 
 **ninfer-all `2026-12-03.1`** is 19 commits after `2026-12-01.4`. For Inkling they add LoopCD-Logits (off by default) and a decode change; the base model's speed is unchanged (124 / 103 code against 124.8 / 98.5). The base profile's tool calls and the two-GPU profiles have not been run on it yet. `2026-12-01.4` stayed on disk for rollback until 2026-12-05.
+
+### ninfer-all 2026-12-07.7 (measured 2026-12-07)
+
+96 commits after `2026-12-06.2`. For the profiles here they bring shared host pages between context images (now the default), a fix for a speculative round's request finishing early, Qwen4-35B-A3B support (not used: Qwen4 runs on Strata) and Windows pinning fixes; the package has the same files and the same `configs\qwen3.8-27b-dflash2.ini`. Driver 621.47, both GPUs undervolted, each profile started with `start-ninfer.ps1`, one `bench-depth.ps1 -Depth 2000,52000 -Runs 3` round (net tok/s, thinking off; estimates against the earlier medians):
+
+| Profile | Ready | Tool calls | Code 2k / 52k | Essay 2k / 52k | Before (2026-12-06.2) |
+|---|---|---|---|---|---|
+| `inkling2-mini-swift` (GPU 1, 23,010 MiB peak) | ~12 s | 3/3 | 136.4 / 110.9 | 105.4 / 95.1 | code 136.9 / 108.8, essay 108.6 / 92.9 (MXFP8) |
+| `inkling2-mini-q8` (both, 15,337 / 22,432 MiB) | ~15 s | 3/3 | not run | not run | |
+| `qwen38-27b` (GPU 1, 22,936 MiB peak) | ~12 s | 3/3 | 195.5 / 177.5 | 96.8 / 93.3 | code 192 / 167, essay 93 / 83 (without the profile's loop guard) |
+
+- **The context cache files did not carry over:** each profile logged `prefix cache not restored` (the file holds no image of this build) and starts empty once. Expect it after every ninfer upgrade.
+- On the Qwen stop, the log shows `FATAL engine unavailable after an engine-wide failure` 15 ms into the cache save; the save still finished (5,141 MiB in 1.5 s) and the process exited. Not on the Inkling Q8 stop (the Swift stop's log was already rotated away). Watch for it.
 
 ### ninfer-all 2026-12-06.2 (measured 2026-12-06)
 

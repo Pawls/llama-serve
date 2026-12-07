@@ -179,11 +179,15 @@ Other moving parts (usage is in README.md):
   allowed while GPU 0 is reserved). **Both use the model id `qwen4-35b-a3b-ud-q4_k_xl` on purpose**: Strata 0.2.27
   turns pictures and the draft layer off for a Qwen4 id it does not know, so the tray tells the two apart by the size
   it started. Both set `vision.max_tokens` 2048 (setup's 300 cannot read a 1080p screenshot). Its engine is a separate
-  component, `%LOCALAPPDATA%\Strata\components\shapes\q4_lite\engine\<version>\`. The 25 GB
+  component, `%LOCALAPPDATA%\Strata\components\shapes\q4_lite\engine\<version>\`; both configs name that version
+  folder in `vision.exe`, so a new engine needs the path changed. Update it with `shape_engine.ensure("q4_lite",
+  <feed>)` (the same call setup makes; it test-starts, so the GPUs must be free). **The draft layer (`mtp-rt` beside
+  each build's weights) is our own build** from Qwen's 2026-12-07 MTP weights; setup pins older ones and would rebuild
+  those if `mtp-rt` were deleted or the model reinstalled (README § The 2026-12-07 drafter has the rebuild). The 25 GB
   `Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf` in `F:\AI\Strata-data\models\qwen4-35b-a3b\` is used by neither config,
   but setup lists it as part of the install, so deleting it may make an update download it again (unchecked).
 - **Versions.** Installed engine: `"version"` in `F:\AI\strata\terminal\engine\BUILD.json` (Qwen engine and Inkling
-  engine 0.1.73 since 2026-12-05, code v0.2.27); the `session is up (engine X)` log line shows the engine that last
+  engine 0.1.73 since 2026-12-05, Qwen4 engine 0.1.76 and code `v0.2.28-350` from main since 2026-12-07); the `session is up (engine X)` log line shows the engine that last
   ran. Latest upstream: `gh api repos/Niko1221/Strata/releases/latest --jq .tag_name`. No config uses the Inkling
   engine component any more; it stays installed, and `--family inkling-2-mini` in setup would recreate a config.
   Per-version benches and install notes: README § Engine 0.1.x sections.
@@ -217,8 +221,8 @@ Other moving parts (usage is in README.md):
 
 ## ninfer-all
 
-Builds from [iamwavecut/ninfer-all](https://github.com/iamwavecut/ninfer-all) (release `2026-12-06.2`, the one folder
-`$InklingBuild` names in `start-ninfer.ps1`; the 2026-12-06.2 archive stays in `F:\AI\ninfer-3090\_download\`). The
+Builds from [iamwavecut/ninfer-all](https://github.com/iamwavecut/ninfer-all) (release `2026-12-07.7`, the one folder
+`$InklingBuild` names in `start-ninfer.ps1`; its archive stays in `F:\AI\ninfer-3090\_download\`). The
 earlier ninfer-3090 builds (v0.18.0, Don-Chad's, ashalliants's) are deleted. Profiles live in
 [ninfer-profiles.json](./ninfer-profiles.json) (its `_about` documents each key); the tray's ninfer submenu has one item
 per profile and names the running model from `/v1/models`. Windows needs sm_86 builds; one GPU per model unless a
