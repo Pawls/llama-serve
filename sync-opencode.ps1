@@ -15,7 +15,11 @@ param(
     [string]$Presets = (Join-Path $PSScriptRoot 'presets.ini'),
     [string]$NinferProfiles = (Join-Path $PSScriptRoot 'ninfer-profiles.json'),
     # Catalog providers opencode would otherwise connect from environment variables (models.dev ids).
-    [string[]]$DisableProviders = @('cloudflare-ai-gateway', 'cloudflare-workers-ai', 'huggingface')
+    [string[]]$DisableProviders = @('cloudflare-ai-gateway', 'cloudflare-workers-ai', 'huggingface'),
+    # Strata model id -> limit.output, the max_tokens opencode sends (thinking and answer together); without one opencode
+    # sends 32,000 and Strata keeps a quarter for the answer, so thinking stops at 24,000. opencode caps it at 256,000.
+    # Qwen4: its model card's 262,144 reasoning + 131,072 answer (README § Using the front door, "How long a reply may run").
+    [hashtable]$OutputLimits = @{ 'qwen4-35b-a3b-ud-q4_k_xl' = 393216 }
 )
 $ErrorActionPreference = 'Stop'
 
@@ -27,10 +31,12 @@ function Get-OldName([string]$Provider, [string]$Id) {
     if ($old -and $old.models -and $old.models[$Id]) { return $old.models[$Id].name }
 }
 
-function New-Model([string]$Name, [int]$Context, [bool]$Image, $Effort) {
+function New-Model([string]$Name, [int]$Context, [bool]$Image, $Effort, $Output) {
     $caps = [ordered]@{ tools = $true; input = @(if ($Image) { 'text', 'image' } else { 'text' }); output = @('text') }
     if ($Effort) { $caps.reasoning = $Effort }
-    [ordered]@{ name = $Name; capabilities = $caps; limit = [ordered]@{ context = $Context } }
+    $limit = [ordered]@{ context = $Context }
+    if ($Output) { $limit.output = $Output }
+    [ordered]@{ name = $Name; capabilities = $caps; limit = $limit }
 }
 
 . (Join-Path $PSScriptRoot 'model-sources.ps1')
@@ -67,7 +73,7 @@ foreach ($id in $strataById.Keys) {
             elseif ($oldName -and $oldName -notmatch $sharedName) { $oldName }
             else { "$id (Strata)" }
     $context = ($sizes.Context | Measure-Object -Minimum).Minimum
-    $strata[$id] = New-Model $name $context (-not ($sizes.Vision -contains $false)) $strataEffort
+    $strata[$id] = New-Model $name $context (-not ($sizes.Vision -contains $false)) $strataEffort $OutputLimits[$id]
 }
 
 # ninfer: every profile.
@@ -88,13 +94,13 @@ function Add-DoorModel([string]$Engine, [string]$Id, $Model) {
     $door[$(if ($door.Contains($Id)) { "$Engine/$Id" } else { $Id })] = $Model
 }
 function New-DoorModel($Model) {
-    New-Model ($Model.name -replace '\)$', ', front door)') $Model.limit.context ($Model.capabilities.input -contains 'image') $Model.capabilities.reasoning
+    New-Model ($Model.name -replace '\)$', ', front door)') $Model.limit.context ($Model.capabilities.input -contains 'image') $Model.capabilities.reasoning $Model.limit.output
 }
 foreach ($id in $router.Keys) { Add-DoorModel 'router' $id (New-DoorModel $router[$id]) }
 foreach ($id in $strata.Keys) {
     if ($strataById[$id].Count -eq 1) { Add-DoorModel 'strata' $id (New-DoorModel $strata[$id]); continue }
     foreach ($s in $strataById[$id]) {
-        $door["strata/$($s.Size)"] = New-Model "$($s.Size) (Strata, front door)" $s.Context $s.Vision $strataEffort
+        $door["strata/$($s.Size)"] = New-Model "$($s.Size) (Strata, front door)" $s.Context $s.Vision $strataEffort $OutputLimits[$id]
     }
 }
 foreach ($id in $ninfer.Keys) { Add-DoorModel 'ninfer' $id (New-DoorModel $ninfer[$id]) }
