@@ -154,8 +154,12 @@ What it does with a request, and what it will not do:
   there is none, at most 256,000 in opencode 2.4.5), and that counts thinking and answer together. Strata keeps a
   quarter of it for the answer, so with no limit the thinking stops at 24,000 (`thinking: N of budget 24000 (max
   32000)` in `logs\strata.log`). `sync-opencode.ps1` gives Qwen4's entries 393,216, from Qwen's model card (262,144
-  of thinking plus 131,072 of answer); opencode cuts that to 256,000, which leaves 192,000 for thinking. Other
-  models keep opencode's default. Added 2026-12-07.
+  of thinking plus 131,072 of answer); opencode cuts that to 256,000, which leaves 192,000 for thinking. Added
+  2026-12-07. The Qwen3.8-27B presets and the ninfer profile (tunes included) get the same 393,216 since 2026-12-08:
+  on one build prompt the Swift MTP, Swift DFlash2 and Qwen DFlash2 runs at `xhigh` each used all 32,000 on the first
+  reply. opencode also trims `max_tokens` to what is left of the context, and the limit does not move where
+  compaction starts (read from opencode 2.4.6). A thinking loop now runs correspondingly longer before it is cut:
+  stop it by hand. Other models keep opencode's default.
 
 Tests: `.\test-switchboard.ps1` runs the proxy against fake engines on loopback ports (no GPU use).
 

@@ -19,7 +19,10 @@ param(
     # Strata model id -> limit.output, the max_tokens opencode sends (thinking and answer together); without one opencode
     # sends 32,000 and Strata keeps a quarter for the answer, so thinking stops at 24,000. opencode caps it at 256,000.
     # Qwen4: its model card's 262,144 reasoning + 131,072 answer (README § Using the front door, "How long a reply may run").
-    [hashtable]$OutputLimits = @{ 'qwen4-35b-a3b-ud-q4_k_xl' = 393216 }
+    [hashtable]$OutputLimits = @{ 'qwen4-35b-a3b-ud-q4_k_xl' = 393216 },
+    # Model file pattern -> limit.output for router presets and ninfer profiles. Qwen3.8-27B and its tunes: the model
+    # card's 262,144 reasoning + 131,072 answer; with 32,000 an xhigh first reply ran out while still thinking.
+    [hashtable]$FileOutputLimits = @{ 'Qwen3[._]8[-_]27B' = 393216 }
 )
 $ErrorActionPreference = 'Stop'
 
@@ -39,6 +42,12 @@ function New-Model([string]$Name, [int]$Context, [bool]$Image, $Effort, $Output)
     [ordered]@{ name = $Name; capabilities = $caps; limit = $limit }
 }
 
+function Get-FileOutputLimit([string]$File) {
+    foreach ($pattern in $FileOutputLimits.Keys) {
+        if ($File -match $pattern) { return $FileOutputLimits[$pattern] }
+    }
+}
+
 . (Join-Path $PSScriptRoot 'model-sources.ps1')
 
 # Router: one model per preset section.
@@ -52,7 +61,7 @@ foreach ($id in $routerPresets.Keys) {
     }
     $fallback = ($id -replace '-', ' ') + ' (router)'
     $name = (Get-OldName 'llama-router' $id) ?? $fallback
-    $router[$id] = New-Model $name ([int]$p['ctx-size']) ([bool]$p['mmproj']) $effort
+    $router[$id] = New-Model $name ([int]$p['ctx-size']) ([bool]$p['mmproj']) $effort (Get-FileOutputLimit $p['model'])
 }
 
 # Strata: one entry per model id; :8411 serves the loaded size (AGENTS.md § Strata). Sizes that share an id (Qwen4's two builds)
@@ -85,7 +94,7 @@ $ninferEffort = [ordered]@{ supported = $true; effort = @('minimal', 'low', 'med
 foreach ($n in Get-NinferProfiles $NinferProfiles) {
     $gpus = if ($n.Gpu1) { 'GPU 1' } else { '2 GPUs' }
     $name = "$($n.Name) (ninfer, $gpus, $($n.Context / 1024)K)"
-    $ninfer[$n.Id] = New-Model $name $n.Context $n.Vision $ninferEffort
+    $ninfer[$n.Id] = New-Model $name $n.Context $n.Vision $ninferEffort (Get-FileOutputLimit $n.File)
 }
 
 # Front door: every id of the three engines on one port, named as the tray's SwitchTarget.Add names them. An id an
