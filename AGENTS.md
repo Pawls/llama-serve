@@ -41,6 +41,11 @@ Clients that consume these servers (none of their configs are in this repo):
 - **opencode**: `~\.config\opencode\opencode.jsonc` has no model discovery, so [sync-opencode.ps1](./sync-opencode.ps1)
   regenerates its three providers (router, Strata, ninfer) from `presets.ini`, `F:\AI\strata\terminal\strata-*.json` and
   `ninfer-profiles.json`. Rerun it after changing any of them and restart opencode.
+- **agentmemory** (opencode's cross-session memory, :3111): global npm install of `@agentmemory/agentmemory` 0.9.35,
+  started at sign-in by the scheduled task `agentmemory`; no LLM provider, so it makes no model calls. Its plugin
+  (`~\.config\opencode\plugins\agentmemory-capture.ts`) carries a `LOCAL PATCH` that fixes the added system prompt for
+  a whole session, compaction included: upstream's per-message refresh breaks the local servers' prompt cache. An
+  upgrade or `agentmemory connect opencode` overwrites it; put the patch back.
 - llama.cpp's own chat page at `http://127.0.0.1:8410/`.
 
 ## The machine
