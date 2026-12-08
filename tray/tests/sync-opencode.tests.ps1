@@ -1,6 +1,7 @@
 # Tests for sync-opencode.ps1: each run writes a temp opencode config and the checks read it back. First on the
-# fixtures (an output limit reaches the Strata entry and each of its front-door sizes, and no other model), then on the
-# real launch files (Qwen4's limit is the model card's). Run by test-model-finder.ps1; exits 1 when a check fails.
+# fixtures (an output limit reaches the entry it names and its front-door entries, and no other model), then on the
+# real launch files (Qwen4's and Qwen3.8-27B's limits are the model cards'). Run by test-model-finder.ps1; exits 1
+# when a check fails.
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path (Split-Path $PSScriptRoot)
 $Script = Join-Path $Root 'sync-opencode.ps1'
@@ -39,6 +40,20 @@ try {
     Sync 'unknown' ($fixtureSources + @{ OutputLimits = @{ 'renamed-model' = 1000 } }) | Out-Null
     Check 'a limit for an id no Strata config has warns' ([bool]($script:Warnings -match 'renamed-model')) $true
 
+    # Router presets and ninfer profiles get a limit by model file. Qwen/Qwen3.8-27B's model card (Best Practices §
+    # Adequate Output Length): 262,144 reasoning + 131,072 answer.
+    $p = Sync 'files' ($fixtureSources + @{ OutputLimits = @{} })
+    Check 'ninfer Qwen3.8-27B carries the limit' $p.ninfer.models['qwen3.8-27b'].limit.output 393216
+    Check 'and its front-door entry' $p.'llama-serve'.models['qwen3.8-27b'].limit.output 393216
+    Check 'another ninfer model gets none' $p.ninfer.models['inkling-2-mini'].limit.Contains('output') $false
+    Check 'a router preset of another model gets none' $p.'llama-router'.models['vision-mtp'].limit.Contains('output') $false
+
+    # The pattern names a model file; a folder on its path (a drafter or distill stored under it) must not match.
+    $script:Warnings = @()
+    $p = Sync 'folder' ($fixtureSources + @{ OutputLimits = @{}; FileOutputLimits = @{ 'inkling2-iq4xs-20261124' = 1000 } })
+    Check 'a folder name gives no limit' $p.ninfer.models['inkling-2-mini'].limit.Contains('output') $false
+    Check 'a file pattern that matches nothing warns' ([bool]($script:Warnings -match 'inkling2-iq4xs-20261124')) $true
+
     # Qwen's model card (Qwen/Qwen4-35B-A3B, Best Practices § Adequate Output Length): 262,144 reasoning + 131,072 answer.
     # Sizes come from the installed configs, so deleting one build does not fail the test.
     Write-Host 'real launch files'
@@ -58,6 +73,26 @@ try {
         }
         Check 'no warning on the real files' $script:Warnings.Count 0
     }
+
+    # As above, a removed model skips its checks instead of failing them.
+    $script:Warnings = @()
+    $p = Sync 'real-27b' @{}
+    $presets = Get-RouterPresets (Join-Path $Root 'presets.ini')
+    $ids = @($presets.Keys | Where-Object { $presets[$_]['model'] -match 'Qwen3\.8-27B' })
+    if (-not $ids) { Write-Host '  skip  no router preset serves Qwen3.8-27B' }
+    foreach ($id in $ids) {
+        Check "$id on the router" $p.'llama-router'.models[$id].limit.output 393216
+        Check "$id on the front door" $p.'llama-serve'.models[$id].limit.output 393216
+    }
+    $profile27b = Get-NinferProfiles (Join-Path $Root 'ninfer-profiles.json') | Where-Object Id -eq 'qwen3.8-27b'
+    if (-not $profile27b) { Write-Host '  skip  no ninfer profile serves qwen3.8-27b' }
+    else {
+        Check 'the ninfer Qwen3.8-27B profile' $p.ninfer.models['qwen3.8-27b'].limit.output 393216
+        # The router preset of the same id takes the bare front-door name.
+        $doorId = if ($ids -contains 'qwen3.8-27b') { 'ninfer/qwen3.8-27b' } else { 'qwen3.8-27b' }
+        Check 'and on the front door' $p.'llama-serve'.models[$doorId].limit.output 393216
+    }
+    if ($ids -or $profile27b) { Check 'no file-pattern warning on the real files' ([bool]($script:Warnings -match 'FileOutputLimits')) $false }
 }
 finally { Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue }
 
