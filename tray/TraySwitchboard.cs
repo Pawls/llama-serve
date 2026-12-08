@@ -405,7 +405,7 @@ sealed partial class TrayApp : ISwitchHost
     // Strata serves `size`: starts it, replaces another size, or loads the model if it is unloaded.
     async Task<string> EnsureStrataAsync(StrataSize size)
     {
-        if (reserveGpu0 && size.BothGpus) return "GPU 0 is reserved for ComfyUI in the tray, and " + size.Label + " needs both cards.";
+        if (reserveGpu0 && size.BothGpus) return "GPU 0 is reserved for ComfyUI in the tray, and " + size.Name + " needs both cards.";
         string waited = await WaitWhileStrataLoadsAsync();
         if (waited != null) return waited;
         DateTime launched = DateTime.Now;

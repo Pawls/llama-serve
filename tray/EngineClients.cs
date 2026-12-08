@@ -2,6 +2,7 @@
 // test-switchboard.ps1 can build them without WinForms.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Text;
 using System.Threading;
@@ -47,10 +48,22 @@ sealed class StrataClient
     // "qwen3.8-flash-next-iq3_xxs"; null while Strata does not answer.
     public string Model { get; private set; }
 
-    // What to call the loaded model: the one build that can be it, else its id (which two builds may share).
-    public static string RunningName(IList<string> runningBuilds, string modelId)
+    // Whether a size is the one serving `reportedId`. Two sizes can share a model id (Qwen4's two builds); then only
+    // the one the tray started is. `trackedId` is that size's id, null when unknown.
+    public static bool Serves(string reportedId, string sizeId, string trackedId, bool isTracked)
     {
-        return runningBuilds.Count == 1 ? runningBuilds[0] : modelId;
+        return reportedId != null && reportedId == sizeId && (trackedId != sizeId || isTracked);
+    }
+
+    // What to call the loaded model. `sizes` are (name, model id) pairs, `tracked` the started one's index or -1.
+    public static string RunningName(IList<KeyValuePair<string, string>> sizes, int tracked, string reportedId)
+    {
+        if (reportedId == null) return tracked < 0 ? "Strata" : sizes[tracked].Key;
+        string trackedId = tracked < 0 ? null : sizes[tracked].Value;
+        List<string> names = sizes.Where((size, i) => Serves(reportedId, size.Value, trackedId, i == tracked))
+            .Select(size => size.Key).ToList();
+        if (names.Count == 1) return names[0];
+        return names.Count == 0 ? reportedId : reportedId + " (build unknown)";
     }
 
     // /health's "loaded", or null when the server is not answering (stopped, or still loading at its start) or
