@@ -1,6 +1,7 @@
 # Tests for sync-opencode.ps1: each run writes a temp opencode config and the checks read it back. First on the
-# fixtures (an output limit reaches the Strata entry and each of its front-door sizes, and no other model), then on the
-# real launch files (Qwen4's limit is the model card's). Run by test-model-finder.ps1; exits 1 when a check fails.
+# fixtures (an output limit reaches the entry it names and its front-door entries, and no other model), then on the
+# real launch files (Qwen4's and Qwen3.8-27B's limits are the model cards'). Run by test-model-finder.ps1; exits 1
+# when a check fails.
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path (Split-Path $PSScriptRoot)
 $Script = Join-Path $Root 'sync-opencode.ps1'
@@ -39,6 +40,14 @@ try {
     Sync 'unknown' ($fixtureSources + @{ OutputLimits = @{ 'renamed-model' = 1000 } }) | Out-Null
     Check 'a limit for an id no Strata config has warns' ([bool]($script:Warnings -match 'renamed-model')) $true
 
+    # Router presets and ninfer profiles get a limit by model file. Qwen/Qwen3.8-27B's model card (Best Practices §
+    # Adequate Output Length): 262,144 reasoning + 131,072 answer.
+    $p = Sync 'files' ($fixtureSources + @{ OutputLimits = @{} })
+    Check 'ninfer Qwen3.8-27B carries the limit' $p.ninfer.models['qwen3.8-27b'].limit.output 393216
+    Check 'and its front-door entry' $p.'llama-serve'.models['qwen3.8-27b'].limit.output 393216
+    Check 'another ninfer model gets none' $p.ninfer.models['inkling-2-mini'].limit.Contains('output') $false
+    Check 'a router preset of another model gets none' $p.'llama-router'.models['vision-mtp'].limit.Contains('output') $false
+
     # Qwen's model card (Qwen/Qwen4-35B-A3B, Best Practices § Adequate Output Length): 262,144 reasoning + 131,072 answer.
     # Sizes come from the installed configs, so deleting one build does not fail the test.
     Write-Host 'real launch files'
@@ -57,6 +66,13 @@ try {
             Check "Qwen4 $($s.Size) on the front door" $entry.limit.output 393216
         }
         Check 'no warning on the real files' $script:Warnings.Count 0
+    }
+
+    $p = Sync 'real-27b' @{}
+    $presets = Get-RouterPresets (Join-Path $Root 'presets.ini')
+    foreach ($id in $presets.Keys | Where-Object { $presets[$_]['model'] -match 'Qwen3\.8-27B' }) {
+        Check "$id on the router" $p.'llama-router'.models[$id].limit.output 393216
+        Check "$id on the front door" $p.'llama-serve'.models[$id].limit.output 393216
     }
 }
 finally { Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue }
