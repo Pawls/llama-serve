@@ -155,14 +155,16 @@ sealed class StrataSize
     public const string StrataDir = @"F:\AI\strata\terminal";   // strata-dir.ps1's $StrataDir
 
     public readonly string Script;       // start-strata.ps1's -Model value
-    public readonly string Label;
+    public readonly string Name;         // short, for the status line and tooltip
+    public readonly string Label;        // the menu item
     public readonly string RamWarning;   // shown when it starts with the memory saver off; null: none
     Dictionary<string, object> config;
 
-    public StrataSize(string script, string label, string ramWarning)
+    public StrataSize(string script, string name, string detail, string ramWarning)
     {
         Script = script;
-        Label = label;
+        Name = name;
+        Label = detail == null ? name : name + " (" + detail + ")";
         RamWarning = ramWarning;
     }
 
@@ -787,12 +789,11 @@ sealed partial class TrayApp : ApplicationContext
     // The first is also start-strata.ps1's default.
     static readonly StrataSize[] StrataSizes =
     {
-        new StrataSize("swift-iq3_s", "Swift 1.5 IQ3_S", null),
-        new StrataSize("qwen4-35b-a3b-custom-ud-q8-k-xl", "Qwen4 35B-A3B UD-Q8_K_XL (1M context, images)", null),
-        new StrataSize("qwen4-35b-a3b-ud-q4_k_xl", "Qwen4 35B-A3B UD-Q4_K_XL on GPU 1 (1M context, images)", null),
-        new StrataSize("iq3_xxs", "Flash-Next IQ3_XXS (fastest)", null),
-        new StrataSize("unsloth-ud-q4_k_xl",
-            "Flash-Next UD-Q4_K_XL (4-bit, more accurate, slower)",
+        new StrataSize("swift-iq3_s", "Swift 1.5 IQ3_S", null, null),
+        new StrataSize("qwen4-35b-a3b-custom-ud-q8-k-xl", "Qwen4 35B-A3B UD-Q8_K_XL", "1M context, images", null),
+        new StrataSize("qwen4-35b-a3b-ud-q4_k_xl", "Qwen4 35B-A3B UD-Q4_K_XL on GPU 1", "1M context, images", null),
+        new StrataSize("iq3_xxs", "Flash-Next IQ3_XXS", "fastest", null),
+        new StrataSize("unsloth-ud-q4_k_xl", "Flash-Next UD-Q4_K_XL", "4-bit, more accurate, slower",
             "UD-Q4_K_XL leaves only ~4 GB of RAM free. Turn on the memory saver if other apps are open."),
     };
 
@@ -1207,8 +1208,15 @@ sealed partial class TrayApp : ApplicationContext
             case StrataState.Stopped: return "Strata stopped";
             case StrataState.Starting: return "Strata starting (1-3 min)...";
             case StrataState.Unloaded: return "Strata ready, model unloaded (loads on use)";
-            default: return "Strata loaded: " + (strata.Model ?? "Qwen3.8-Flash-Next");
+            default: return "Strata loaded: " + StrataModelLabel();
         }
+    }
+
+    // A server started by hand with another model shows its own id.
+    string StrataModelLabel()
+    {
+        var sizes = StrataSizes.Select(s => new KeyValuePair<string, string>(s.Name, s.ModelId)).ToList();
+        return StrataClient.RunningName(sizes, Array.IndexOf(StrataSizes, strataSize), strata.Model);
     }
 
     string NinferStatusText()
@@ -1729,11 +1737,9 @@ sealed partial class TrayApp : ApplicationContext
         }
     }
 
-    // Two sizes can share a model id (Qwen4's two builds); then only the one the tray started is the running one.
     bool IsRunningSize(StrataSize size)
     {
-        return strata.Model != null && strata.Model == size.ModelId
-            && (strataSize == null || strataSize.ModelId != size.ModelId || strataSize == size);
+        return StrataClient.Serves(strata.Model, size.ModelId, strataSize == null ? null : strataSize.ModelId, strataSize == size);
     }
 
     // The size that runs, also while it starts or has no model loaded; null when Strata is stopped or unknown.
