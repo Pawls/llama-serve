@@ -4,8 +4,9 @@
 # (ninfer names carry the file and context, and a Strata id that sizes share names them, so those are always regenerated).
 #   .\sync-opencode.ps1            write ~\.config\opencode\opencode.jsonc (restart opencode to pick it up)
 #   .\sync-opencode.ps1 -WhatIf    print what would change, write nothing
-# Sources: presets.ini (router: ctx-size, mmproj, reasoning, chat-template-kwargs), F:\AI\strata\terminal\strata-*.json
-# (Strata: model_name, --max-context) and ninfer-profiles.json (ninfer: context, GPUs, file).
+# Sources: presets.ini (router: model, ctx-size, mmproj, reasoning, chat-template-kwargs), F:\AI\strata\terminal\strata-*.json
+# (Strata: model_name, --max-context) and ninfer-profiles.json (ninfer: context, GPUs, file). Output limits are the
+# -OutputLimits and -FileOutputLimits defaults below.
 # Run it after editing any of those. Strata's and ninfer's start-up scripts stay the owners of those values.
 # "default" in the effort picker sends no effort: each server pins what it answers then (README § opencode).
 [CmdletBinding(SupportsShouldProcess)]
@@ -20,7 +21,7 @@ param(
     # sends 32,000 and Strata keeps a quarter for the answer, so thinking stops at 24,000. opencode caps it at 256,000.
     # Qwen4: its model card's 262,144 reasoning + 131,072 answer (README § Using the front door, "How long a reply may run").
     [hashtable]$OutputLimits = @{ 'qwen4-35b-a3b-ud-q4_k_xl' = 393216 },
-    # Model file pattern -> limit.output for router presets and ninfer profiles. Qwen3.8-27B and its tunes: the model
+    # Model file name pattern -> limit.output for router presets and ninfer profiles. Qwen3.8-27B and its tunes: the model
     # card's 262,144 reasoning + 131,072 answer; with 32,000 an xhigh first reply ran out while still thinking.
     [hashtable]$FileOutputLimits = @{ 'Qwen3[._]8[-_]27B' = 393216 }
 )
@@ -42,9 +43,13 @@ function New-Model([string]$Name, [int]$Context, [bool]$Image, $Effort, $Output)
     [ordered]@{ name = $Name; capabilities = $caps; limit = $limit }
 }
 
+$usedPatterns = @{}
 function Get-FileOutputLimit([string]$File) {
     foreach ($pattern in $FileOutputLimits.Keys) {
-        if ($File -match $pattern) { return $FileOutputLimits[$pattern] }
+        if ([IO.Path]::GetFileName($File) -match $pattern) {
+            $usedPatterns[$pattern] = $true
+            return $FileOutputLimits[$pattern]
+        }
     }
 }
 
@@ -95,6 +100,9 @@ foreach ($n in Get-NinferProfiles $NinferProfiles) {
     $gpus = if ($n.Gpu1) { 'GPU 1' } else { '2 GPUs' }
     $name = "$($n.Name) (ninfer, $gpus, $($n.Context / 1024)K)"
     $ninfer[$n.Id] = New-Model $name $n.Context $n.Vision $ninferEffort (Get-FileOutputLimit $n.File)
+}
+foreach ($pattern in $FileOutputLimits.Keys) {
+    if (-not $usedPatterns.Contains($pattern)) { Write-Warning "-FileOutputLimits pattern $pattern matches no router preset or ninfer profile: its limit is not written." }
 }
 
 # Front door: every id of the three engines on one port, named as the tray's SwitchTarget.Add names them. An id an
