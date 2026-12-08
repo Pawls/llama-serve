@@ -42,11 +42,14 @@ Clients that consume these servers (none of their configs are in this repo):
   regenerates its three providers (router, Strata, ninfer) from `presets.ini`, `F:\AI\strata\terminal\strata-*.json` and
   `ninfer-profiles.json`. Rerun it after changing any of them and restart opencode.
 - **agentmemory** (opencode's cross-session memory, :3111): global npm install of `@agentmemory/agentmemory` (0.9.35),
-  started at sign-in by the scheduled task `agentmemory`; no LLM provider, so it makes no model calls. Its plugin
-  (`~\.config\opencode\plugins\agentmemory-capture.ts`) is the file shipped in the package's `plugin\opencode\`, copied
-  by hand: neither an npm update nor `agentmemory connect opencode` replaces it, so copy it again after an update.
-  **Do not patch it or any third-party code without asking Paul first.** Known upstream fault: it changes the system
-  prompt between requests, so the local servers re-read the whole conversation (upstream issue #720).
+  started at sign-in by the scheduled task `agentmemory`; no LLM provider, so it makes no model calls. **MCP only since
+  2026-12-08:** opencode reaches it through the `agentmemory` entry under `mcp` in `opencode.jsonc` (tools
+  `memory_recall`, `memory_save`, and the `/recall` and `/remember` commands), so it no longer captures sessions on its
+  own. Its opencode plugin (`plugin\opencode\agentmemory-capture.ts` in the package) was removed because it changes the
+  system prompt between requests (first request only, after attached files, and whenever stored memory changes), so the
+  local servers re-read the whole conversation (upstream issue #720); it has no setting to stop that. Any memory plugin
+  that adds text to the system prompt does the same; tool results land at the end and keep the cache.
+  **Do not patch it or any third-party code without asking Paul first.**
 - llama.cpp's own chat page at `http://127.0.0.1:8410/`.
 
 ## The machine
