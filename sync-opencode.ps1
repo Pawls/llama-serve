@@ -75,6 +75,9 @@ foreach ($id in $strataById.Keys) {
     $context = ($sizes.Context | Measure-Object -Minimum).Minimum
     $strata[$id] = New-Model $name $context (-not ($sizes.Vision -contains $false)) $strataEffort $OutputLimits[$id]
 }
+foreach ($id in $OutputLimits.Keys) {
+    if (-not $strataById.Contains($id)) { Write-Warning "-OutputLimits names $id, which no Strata config serves: its limit is not written." }
+}
 
 # ninfer: every profile.
 $ninfer = [ordered]@{}
