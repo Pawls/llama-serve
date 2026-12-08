@@ -116,4 +116,12 @@ boxes) and PR #50's `strata/<size>` names for sizes sharing an id.
       the token run concurrently (per-stream first tokens within the C2 timings, not one after another).
 - [ ] Pi, VS Code and opencode (`sync-opencode.ps1`, restart opencode) list the size under the `strata` provider;
       the entry's display name says "3 slots".
+- [ ] OpenCode background compaction on for this size only (Paul asked 2026-12-08; it is off globally because on a
+      one-slot model the summary request blocks the live turn). OpenCode 2.4.5 has no per-model switch. From its code,
+      untested: it skips the background summary when the last reply is older than the model's `settings.cache.ttl`
+      minus 30 s, so `"ttl": "1s"` turns it off for one model. `sync-opencode.ps1` sets that on every other model
+      entry and `compaction.background: false` leaves `opencode.jsonc`. Only the front door's `strata/<size>` entry can
+      differ from the other Qwen4 sizes (the direct `strata` provider has one shared id). Check in the server log, past
+      ~163k of context, that a one-slot model gets no second request and this size does. With all 3 slots busy the
+      summary waits for a slot.
 - [ ] AGENTS.md § Strata sizes list and README updated.
