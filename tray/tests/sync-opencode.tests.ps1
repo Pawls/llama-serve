@@ -14,28 +14,50 @@ function Check([string]$Name, $Actual, $Expected) {
 
 $out = Join-Path ([IO.Path]::GetTempPath()) "sync-opencode-test-$PID"
 New-Item -ItemType Directory -Force $out | Out-Null
+$script:Warnings = @()
 function Sync([string]$Name, [hashtable]$Arguments) {
     $config = Join-Path $out "$Name.jsonc"
-    & $Script -Config $config @Arguments | Out-Null
+    & $Script -Config $config @Arguments -WarningVariable +script:Warnings -WarningAction SilentlyContinue | Out-Null
     (Get-Content $config -Raw | ConvertFrom-Json -AsHashtable).providers
+}
+$fixtureSources = @{
+    StrataDir = Join-Path $Fixtures 'strata'; Presets = Join-Path $Fixtures 'presets.ini'
+    NinferProfiles = Join-Path $Fixtures 'ninfer-profiles.json'
 }
 
 try {
     Write-Host 'fixtures'
-    $p = Sync 'fixtures' @{
-        StrataDir = Join-Path $Fixtures 'strata'; Presets = Join-Path $Fixtures 'presets.ini'
-        NinferProfiles = Join-Path $Fixtures 'ninfer-profiles.json'; OutputLimits = @{ 'big-model' = 393216 }
-    }
+    $p = Sync 'fixtures' ($fixtureSources + @{ OutputLimits = @{ 'big-model' = 393216 } })
     Check 'Strata entry carries the output limit' $p.strata.models['big-model'].limit.output 393216
     Check 'front door, first size' $p.'llama-serve'.models['strata/big'].limit.output 393216
     Check 'front door, second size' $p.'llama-serve'.models['strata/big-gpu1'].limit.output 393216
     Check 'a model without a limit gets none' $p.strata.models['blind-model'].limit.Contains('output') $false
+    Check 'no warning when every limit names a Strata id' $script:Warnings.Count 0
+
+    # A renamed id would drop the limit without a word; the script warns instead.
+    $script:Warnings = @()
+    Sync 'unknown' ($fixtureSources + @{ OutputLimits = @{ 'renamed-model' = 1000 } }) | Out-Null
+    Check 'a limit for an id no Strata config has warns' ([bool]($script:Warnings -match 'renamed-model')) $true
 
     # Qwen's model card (Qwen/Qwen4-35B-A3B, Best Practices § Adequate Output Length): 262,144 reasoning + 131,072 answer.
+    # Sizes come from the installed configs, so deleting one build does not fail the test.
     Write-Host 'real launch files'
-    $p = Sync 'real' @{}
-    Check 'Qwen4 on Strata' $p.strata.models['qwen4-35b-a3b-ud-q4_k_xl'].limit.output 393216
-    Check 'Qwen4 Q8 on the front door' $p.'llama-serve'.models['strata/qwen4-35b-a3b-custom-ud-q8-k-xl'].limit.output 393216
+    . (Join-Path $Root 'model-sources.ps1')
+    . (Join-Path $Root 'strata-dir.ps1')
+    $qwen4 = 'qwen4-35b-a3b-ud-q4_k_xl'
+    $sizes = @(Get-StrataConfigs $StrataDir | Where-Object ModelName -eq $qwen4)
+    if (-not $sizes) { Write-Host "  skip  no Strata config serves $qwen4" }
+    else {
+        $script:Warnings = @()
+        $p = Sync 'real' @{}
+        Check 'Qwen4 on Strata' $p.strata.models[$qwen4].limit.output 393216
+        foreach ($s in $sizes) {
+            $door = $p.'llama-serve'.models
+            $entry = if ($door.Contains("strata/$($s.Size)")) { $door["strata/$($s.Size)"] } else { $door[$qwen4] }
+            Check "Qwen4 $($s.Size) on the front door" $entry.limit.output 393216
+        }
+        Check 'no warning on the real files' $script:Warnings.Count 0
+    }
 }
 finally { Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue }
 
