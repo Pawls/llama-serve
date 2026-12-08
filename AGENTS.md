@@ -45,7 +45,8 @@ Clients that consume these servers (none of their configs are in this repo):
   started at sign-in by the scheduled task `agentmemory`; no LLM provider, so it makes no model calls. **MCP only since
   2026-12-08:** opencode reaches it through the `agentmemory` entry under `mcp` in `opencode.jsonc` (tools
   `memory_recall`, `memory_save`, and the `/recall` and `/remember` commands), so it no longer captures sessions on its
-  own. Its opencode plugin (`plugin\opencode\agentmemory-capture.ts` in the package) was removed because it changes the
+  own; when to look and save is in `~\.config\opencode\AGENTS.md` § Memory. With no LLM provider, only the hourly
+  heuristic auto-forget runs; LLM consolidation is off (no background model calls). Its opencode plugin (`plugin\opencode\agentmemory-capture.ts` in the package) was removed because it changes the
   system prompt between requests (first request only, after attached files, and whenever stored memory changes), so the
   local servers re-read the whole conversation (upstream issue #720); it has no setting to stop that. Any memory plugin
   that adds text to the system prompt does the same; tool results land at the end and keep the cache.
