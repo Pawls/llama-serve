@@ -1,0 +1,65 @@
+# Tests for sync-opencode.ps1: each run writes a temp opencode config and the checks read it back. First on the
+# fixtures (an output limit reaches the Strata entry and each of its front-door sizes, and no other model), then on the
+# real launch files (Qwen4's limit is the model card's). Run by test-model-finder.ps1; exits 1 when a check fails.
+$ErrorActionPreference = 'Stop'
+$Root = Split-Path (Split-Path $PSScriptRoot)
+$Script = Join-Path $Root 'sync-opencode.ps1'
+$Fixtures = Join-Path $PSScriptRoot 'fixtures'
+$script:Failures = 0
+
+function Check([string]$Name, $Actual, $Expected) {
+    if ("$Actual" -ceq "$Expected") { Write-Host "  ok    $Name" }
+    else { Write-Host "  FAIL  $Name`n        expected '$Expected'`n        actual   '$Actual'"; $script:Failures++ }
+}
+
+$out = Join-Path ([IO.Path]::GetTempPath()) "sync-opencode-test-$PID"
+New-Item -ItemType Directory -Force $out | Out-Null
+$script:Warnings = @()
+function Sync([string]$Name, [hashtable]$Arguments) {
+    $config = Join-Path $out "$Name.jsonc"
+    & $Script -Config $config @Arguments -WarningVariable +script:Warnings -WarningAction SilentlyContinue | Out-Null
+    (Get-Content $config -Raw | ConvertFrom-Json -AsHashtable).providers
+}
+$fixtureSources = @{
+    StrataDir = Join-Path $Fixtures 'strata'; Presets = Join-Path $Fixtures 'presets.ini'
+    NinferProfiles = Join-Path $Fixtures 'ninfer-profiles.json'
+}
+
+try {
+    Write-Host 'fixtures'
+    $p = Sync 'fixtures' ($fixtureSources + @{ OutputLimits = @{ 'big-model' = 393216 } })
+    Check 'Strata entry carries the output limit' $p.strata.models['big-model'].limit.output 393216
+    Check 'front door, first size' $p.'llama-serve'.models['strata/big'].limit.output 393216
+    Check 'front door, second size' $p.'llama-serve'.models['strata/big-gpu1'].limit.output 393216
+    Check 'a model without a limit gets none' $p.strata.models['blind-model'].limit.Contains('output') $false
+    Check 'no warning when every limit names a Strata id' $script:Warnings.Count 0
+
+    # A renamed id would drop the limit without a word; the script warns instead.
+    $script:Warnings = @()
+    Sync 'unknown' ($fixtureSources + @{ OutputLimits = @{ 'renamed-model' = 1000 } }) | Out-Null
+    Check 'a limit for an id no Strata config has warns' ([bool]($script:Warnings -match 'renamed-model')) $true
+
+    # Qwen's model card (Qwen/Qwen4-35B-A3B, Best Practices § Adequate Output Length): 262,144 reasoning + 131,072 answer.
+    # Sizes come from the installed configs, so deleting one build does not fail the test.
+    Write-Host 'real launch files'
+    . (Join-Path $Root 'model-sources.ps1')
+    . (Join-Path $Root 'strata-dir.ps1')
+    $qwen4 = 'qwen4-35b-a3b-ud-q4_k_xl'
+    $sizes = @(Get-StrataConfigs $StrataDir | Where-Object ModelName -eq $qwen4)
+    if (-not $sizes) { Write-Host "  skip  no Strata config serves $qwen4" }
+    else {
+        $script:Warnings = @()
+        $p = Sync 'real' @{}
+        Check 'Qwen4 on Strata' $p.strata.models[$qwen4].limit.output 393216
+        foreach ($s in $sizes) {
+            $door = $p.'llama-serve'.models
+            $entry = if ($door.Contains("strata/$($s.Size)")) { $door["strata/$($s.Size)"] } else { $door[$qwen4] }
+            Check "Qwen4 $($s.Size) on the front door" $entry.limit.output 393216
+        }
+        Check 'no warning on the real files' $script:Warnings.Count 0
+    }
+}
+finally { Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue }
+
+if ($script:Failures) { Write-Host "$($script:Failures) check(s) failed"; exit 1 }
+Write-Host 'All sync-opencode checks passed.'

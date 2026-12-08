@@ -150,6 +150,12 @@ What it does with a request, and what it will not do:
   (`inkling2-mini-2gpu`, three rounds, one sample per arm each) the default tracked `high`, not `low`. Chat settings
   saved in Strata's web app replace the config's value for every client (`strata-<size>.shared-settings.json` beside
   the config; delete it to undo).
+- **How long a reply may run in opencode.** opencode sends `max_tokens` from a model's `limit.output` (32,000 when
+  there is none, at most 256,000 in opencode 2.4.5), and that counts thinking and answer together. Strata keeps a
+  quarter of it for the answer, so with no limit the thinking stops at 24,000 (`thinking: N of budget 24000 (max
+  32000)` in `logs\strata.log`). `sync-opencode.ps1` gives Qwen4's entries 393,216, from Qwen's model card (262,144
+  of thinking plus 131,072 of answer); opencode cuts that to 256,000, which leaves 192,000 for thinking. Other
+  models keep opencode's default. Added 2026-12-07.
 
 Tests: `.\test-switchboard.ps1` runs the proxy against fake engines on loopback ports (no GPU use).
 
