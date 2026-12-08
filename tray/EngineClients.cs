@@ -47,6 +47,12 @@ sealed class StrataClient
     // "qwen3.8-flash-next-iq3_xxs"; null while Strata does not answer.
     public string Model { get; private set; }
 
+    // What to call the loaded model: the one build that can be it, else its id (which two builds may share).
+    public static string RunningName(IList<string> runningBuilds, string modelId)
+    {
+        return runningBuilds.Count == 1 ? runningBuilds[0] : modelId;
+    }
+
     // /health's "loaded", or null when the server is not answering (stopped, or still loading at its start) or
     // answers a body of another shape. A body without "loaded" means unloaded.
     public async Task<bool?> GetLoadedAsync()
