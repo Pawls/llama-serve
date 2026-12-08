@@ -112,10 +112,9 @@
   .desc { color: var(--muted); font-size: 0.86rem; margin-top: 0.15rem; max-width: 62ch; }
   .muted { color: var(--faint); }
   td.path { color: var(--muted); font-size: 0.86rem; }
-  .loaded {
-    font-size: 0.72rem; font-weight: 600; color: var(--ok);
-    border: 1px solid color-mix(in srgb, var(--ok) 45%, transparent); border-radius: 999px; padding: 0 0.5rem;
-  }
+  .loaded, .no-refusals { font-size: 0.72rem; font-weight: 600; border: 1px solid; border-radius: 999px; padding: 0 0.5rem; white-space: nowrap; }
+  .loaded { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+  .no-refusals { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
   .code-only .id::after { content: "code only"; font-size: 0.72rem; font-weight: 500; color: var(--muted); }
   .reason { color: var(--warn); font-size: 0.82rem; margin-top: 0.2rem; }
   td a { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
@@ -173,6 +172,11 @@
 </header>
 <main>
   <aside>
+    <fieldset>
+      <legend>Refusals</legend>
+      <label class="check"><input id="no-refusals" type="checkbox"> Only no-refusal (uncensored) models</label>
+    </fieldset>
+
     <fieldset>
       <legend>Context you need</legend>
       <div class="context-row">

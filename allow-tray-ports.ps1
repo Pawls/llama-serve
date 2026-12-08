@@ -26,4 +26,4 @@ foreach ($Port in $Ports.Keys) {
         -RemoteAddress 192.168.1.0/24, 100.64.0.0/10 -Action Allow -Profile Any | Out-Null
     Write-Host "Reserved $Url for $($Me.Name) and allowed TCP $Port from 192.168.1.0/24 and 100.64.0.0/10."
 }
-Write-Host 'In the tray, tick "Share router on the network" (or untick and tick it) to rebind the front door and the model finder.'
+Write-Host 'In the tray, tick Settings, "Share router on the network" (or untick and tick it) to rebind the front door and the model finder.'

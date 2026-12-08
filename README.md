@@ -30,21 +30,22 @@ The llama icon's color shows the state: grey stopped, blue ready with no model, 
 
 | Menu item | Does |
 |---|---|
-| Status line, GPU memory | What's loaded, and each card's VRAM use when the menu opens |
-| Load model | Loads a preset, replacing the current one; a notification says when it's ready or if it failed |
-| Unload model | Frees the GPUs, keeps the router running |
+| GPU memory | Each card's VRAM use when the menu opens |
+| **Router**, **Strata**, **ninfer** | One row per engine: its state in words and a dot in the icon's colors, bold while it holds the GPUs. Each opens that engine's models and actions (the next three rows) |
+| Router submenu | Click a preset to load it, replacing the current one (a notification says when it's ready or if it failed); **Unload model** frees the GPUs and keeps the router running; **Restart router** after editing `presets.ini`; **Stop / Start router** |
+| Strata submenu | Click a size to start Strata with it (the running size is ticked); **Unload model**, **Stop Strata**, **Open Strata app**; see [Strata](#strata-qwen38-flash-next-125b-moe). **Memory saver** closes the background apps you tick to give Strata more RAM; click again to reopen them ([Memory saver](#memory-saver)) |
+| ninfer submenu | One model through ninfer-all: Qwen3.8-27B on GPU 1, Swift Inkling 2 Mini on GPU 1 or Inkling 2 Mini Q8 on both GPUs, and **Stop ninfer**. Starting one stops the router and Strata, and stopping it starts the router again. Picking another profile while one runs stops ninfer and starts that one (the router stays down); the running profile is ticked. See [ninfer-3090](#ninfer-3090-measured-2026-10-18) and [Inkling 2 Mini](#inkling-2-mini-measured-2026-11-21) |
+| Model finder | The page that says which models fit ([Using the model finder](#using-the-model-finder)) |
 | Open chat in browser | llama.cpp's built-in chat page at `http://127.0.0.1:8410/` |
-| Open server log, Edit presets.ini, Open llama-serve folder | Opens them |
-| Stop / Start router, Restart router | Restart after editing `presets.ini` |
 | Reserve GPU 0 for ComfyUI | Serves only presets pinned to CUDA1, stops two-GPU Strata sizes and the two-GPU Inkling Q8 profile and blocks them from starting; restarts the router. Saved as `ReserveGpu0` in `tray-settings.json`, which `start-router.ps1` reads into `logs\presets.run.ini` |
-| Share router on the network | Listens on every interface instead of only this PC, so the laptop can use it; restarts the router. Saved as `ShareOnNetwork`. See [Using it from another machine](#using-it-from-another-machine) |
-| Front door on :8409, Open front-door token | One port that starts whatever engine serves the model a request names. Off by default. See [Using the front door](#using-the-front-door) |
-| Strata status, Start / Stop Strata, Unload Strata model, Open Strata app / log | Qwen3.8-Flash-Next on its own server; see [Strata](#strata-qwen38-flash-next-125b-moe) |
-| Memory saver | Closes the background apps you tick to give Strata more RAM; click again to reopen them. See [Memory saver](#memory-saver) |
-| ninfer status, Start ninfer, Stop ninfer, Open ninfer log | One model through ninfer-all: Qwen3.8-27B on GPU 1, Swift Inkling 2 Mini on GPU 1 or Inkling 2 Mini Q8 on both GPUs. Starting it stops the router and Strata, and stopping it starts the router again. The model list stays while ninfer runs: picking another profile stops ninfer and starts that one (the router stays down), and the running profile is ticked. See [ninfer-3090](#ninfer-3090-measured-2026-10-18) and [Inkling 2 Mini](#inkling-2-mini-measured-2026-11-21) |
-| Router models: free GPUs when idle, Strata: unload when idle | How long a model sits unused before it frees the GPUs: never, 15 / 30 minutes, 1 / 2 / 4 hours. Defaults: router never, Strata 15 minutes. Saved in `tray-settings.json` and used at the next router or Strata start |
-| Start with Windows | Turns the logon task on or off |
+| Settings: Share router on the network | Listens on every interface instead of only this PC, so the laptop can use it; restarts the router. Saved as `ShareOnNetwork`. See [Using it from another machine](#using-it-from-another-machine) |
+| Settings: Front door on :8409, Open front-door token | One port that starts whatever engine serves the model a request names. Off by default. See [Using the front door](#using-the-front-door) |
+| Settings: Router models: free GPUs when idle, Strata: unload when idle | How long a model sits unused before it frees the GPUs: never, 15 / 30 minutes, 1 / 2 / 4 hours. Defaults: router never, Strata 15 minutes. Saved in `tray-settings.json` and used at the next router or Strata start |
+| Settings: Start with Windows | Turns the logon task on or off |
+| Logs and files | The router, Strata and ninfer logs, `presets.ini` and the llama-serve folder |
 | Quit | Stops the router, Strata and ninfer, and closes the tray |
+
+A model that refuses nothing (uncensored or abliterated, as its publisher ships it) is tagged **no refusals**, in this menu and in the model finder. The tag is `"noRefusals": true` on the model's row in `model-catalog.json`.
 
 If the router is already running when the tray starts (for example in a window), the tray uses it instead of starting another.
 
@@ -60,7 +61,7 @@ On its own, Pi treats llama.cpp thinking as on/off and never sends an effort, so
 
 ### Using it from another machine
 
-1. Tick **Share router on the network** in the tray. The router restarts on `0.0.0.0:8410`.
+1. Tick **Settings → Share router on the network** in the tray. The router restarts on `0.0.0.0:8410`.
 2. The firewall decides who gets in. When `llama-server.exe` first listened, Windows created Allow rules for that program on the Private profile from **any** address. Once, in an admin PowerShell, narrow them to the home network and Tailscale:
    `Get-NetFirewallApplicationFilter -Program "*llama-server*" | Get-NetFirewallRule | Set-NetFirewallRule -EdgeTraversalPolicy Block -RemoteAddress 192.168.1.0/24,100.64.0.0/10`
    (Windows makes these rules "Defer to user" for edge traversal, which refuses any address condition; Block is fine, since Tailscale and the LAN are not edge traversal.)
@@ -75,7 +76,7 @@ The router, Strata and ninfer are separate servers on 8410, 8411 and 8412, and o
 is a fourth port, **8409**, that hides that: send any OpenAI-style request, name a model, and the tray starts or swaps
 whatever engine serves it, waits until it answers, and forwards the request. Nothing else changes; 8410-8412 still work.
 
-1. Tick **Front door on :8409** in the tray. It is off by default. `GET /v1/models` then lists every router preset, every
+1. Tick **Settings → Front door on :8409** in the tray. It is off by default. `GET /v1/models` then lists every router preset, every
    Strata model id and every ninfer id, whether or not that engine is running.
 2. **Token.** Every request needs it, from the local PC too (a reverse proxy such as `tailscale serve` arrives from
    loopback, so loopback gets no pass). The tray makes it on first use in `logs\switchboard-token`; **Open front-door
@@ -157,7 +158,8 @@ Tests: `.\test-switchboard.ps1` runs the proxy against fake engines on loopback 
 Tray menu: **Model finder (which models fit)** opens `http://127.0.0.1:8407/`, a page that lists every router
 preset, Strata size and ninfer profile and drops the ones that miss what you need: the context (a slider from 8K to
 1M, or type `32k`, `262144` or `1M`), images, GPU 1 only (ticked by itself while Reserve GPU 0 is on), engine,
-thinking, code-only drafter lanes and a minimum speed. Click a column heading to sort by it (numbers start largest
+thinking, code-only drafter lanes and a minimum speed. Models tagged **no refusals** (uncensored) carry that badge
+beside their name, and **Only no-refusal (uncensored) models** lists just those. Click a column heading to sort by it (numbers start largest
 first, text A to Z; click again to reverse; a missing value stays last either way). **Columns** shows or hides each
 column and moves it up or down; dragging a heading onto another also moves it, just before that one. The search field
 filters both lists: every word must match, either as letters in order in the id, model id, family or location
@@ -665,10 +667,10 @@ Engine 0.1.76 with the new drafter, one round each: two GPUs code 182.7 / 176.4,
 
 ninfer-3090 is a third engine: a Windows build of ninfer for RTX 3090s, installed in `F:\AI\ninfer-3090` with its own `.ninfer` weights (not GGUF) and one GPU per model. Don-Chad's v0.16.1 and ashalliants's v0.17.1 (both measured below) were deleted on 2026-11-23. Installed there now: only ninfer-all, the successor of ashalliants's v0.18.0 (added 2026-11-12, [below](#ashalliants-v0180-on-windows-measured-2026-11-12), since deleted) (`$InklingBuild`; [below](#inkling-2-mini-measured-2026-11-21)). **Since 2026-12-06 `start-ninfer.ps1` runs Qwen3.8-27B on ninfer-all at 262K instead** ([below](#qwen38-27b-on-ninfer-all-2026-12-062-measured-2026-12-06)); v0.18.0 was its rollback until it was deleted; there is no rollback build now. Pi, VS Code chat and opencode list it as `qwen3.8-27b` under their ninfer provider, beside [Inkling 2 Mini](#inkling-2-mini-measured-2026-11-21). Nothing starts it at login.
 
-**Start it** from the tray (**Start ninfer → Qwen3.8-27B on GPU 1**) or with `F:\AI\llama-serve\start-ninfer.ps1`; stop it with **Stop ninfer** or `stop-ninfer.ps1`. Only one engine holds the GPUs at a time:
+**Start it** from the tray (**ninfer → Qwen3.8-27B on GPU 1**) or with `F:\AI\llama-serve\start-ninfer.ps1`; stop it with **Stop ninfer** or `stop-ninfer.ps1`. Only one engine holds the GPUs at a time:
 
 - Starting ninfer stops Strata and the router. Unloading the router's model is not enough: any request from Pi or VS Code would load a two-GPU preset onto GPU 1 beside ninfer, and both would slow down. While ninfer runs, the router's clients get no answer.
-- Starting the router (`start-router.ps1`, or the tray's **Start router (stops ninfer)**) or Strata (`start-strata.ps1`) stops ninfer first.
+- Starting the router (`start-router.ps1`, or the tray's **Router → Start router (stops ninfer)**) or Strata (`start-strata.ps1`) stops ninfer first.
 - When the tray stopped the router for ninfer, it starts the router again once ninfer stops, whether from the menu or because ninfer exited by itself. A tray restarted while ninfer runs adopts it, but leaves the router stopped after **Stop ninfer**; use **Start router**.
 
 The script sets `CUDA_DEVICE_ORDER=PCI_BUS_ID`, `CUDA_VISIBLE_DEVICES=1` (`0,1` for the two-GPU Inkling profile), `NINFER_PORT=8412` (the default, 8080, belongs to signal-cli), `NINFER_GRAFTS=off` (stops the downloader from fetching a private graft through the Hugging Face login) and `NINFER_MODEL_DIR`, for its own process only, and logs to `logs\ninfer.log` (the previous run's in `ninfer.prev.log`). The server is ready in 10-15 s (`/health` answers 200), speaks the OpenAI API at `http://127.0.0.1:8412/v1`, and returns llama.cpp-style `timings`, so `bench-depth.ps1 -BaseUrl http://127.0.0.1:8412` works unchanged.
@@ -1126,7 +1128,7 @@ To try it on another model, add its preset, then run `.\bench-thinking.ps1 -Mode
 | A model is suddenly very slow (several times slower than usual) | It didn't fit in VRAM and Windows spilled into system RAM. Run `nvidia-smi`: a card near 24,576 MiB used is the culprit. Close other GPU programs, or lower `ctx-size` for that model. |
 | Speeds or memory look off after changing a preset | `Select-String -Path F:\AI\llama-serve\logs\server.log -Pattern 'retrying without pipeline'`. Any hit means the model loaded in a degraded mode; the preset needs less context or a different `tensor-split`. |
 | A model fails to load | Read the end of `F:\AI\llama-serve\logs\server.log`. The previous boot's log is `server.prev.log`. |
-| A router model fails to load while Strata is running | The tray wasn't running to unload Strata. Use **Unload Strata model** in the tray, or `stop-strata.ps1`, and retry. Strata's own log: `logs\strata.log`; engine log: `F:\AI\strata\terminal\strata-<size>.log`. |
+| A router model fails to load while Strata is running | The tray wasn't running to unload Strata. Use **Strata → Unload model** in the tray, or `stop-strata.ps1`, and retry. Strata's own log: `logs\strata.log`; engine log: `F:\AI\strata\terminal\strata-<size>.log`. |
 | Port 8410 is busy | Another router is already running (for example one started in a window). Stop it first. |
 
 ## Files

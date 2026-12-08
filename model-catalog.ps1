@@ -1,6 +1,6 @@
 # Builds the model finder's catalog (README.md § Using the model finder): one entry per router preset, Strata size and ninfer
 # profile, with context, images, GPUs, thinking and drafter read from the launch files (model-sources.ps1), the
-# description, family, measured speed and code-only flag from model-catalog.json, and its files on disk
+# description, family, measured speed, code-only and no-refusals flags from model-catalog.json, and its files on disk
 # (model-files.ps1): location, files, bytes (each file once) and freeBytes (files no other entry uses). Beside the
 # entries: unused (folders and files under the model roots no entry uses) and caches (each ninfer profile's context
 # cache). The tray runs
@@ -43,6 +43,7 @@ function New-Entry([string]$Id, [string]$Engine, [string]$ModelId, [int]$Context
         thinking    = if ($Thinking) { $Thinking } else { $row.thinking ?? 'none' }
         drafter     = if ($Drafter) { $Drafter } else { $null }
         codeOnly    = [bool]$row.codeOnly
+        noRefusals  = [bool]$row.noRefusals
         speed       = $row.speed
     }
 }

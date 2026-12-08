@@ -6,13 +6,14 @@ export const ENGINES = ['router', 'strata', 'ninfer'];
 
 export function defaultFilters() {
   return { minContext: 0, vision: false, gpu1Only: false, engines: [...ENGINES],
-    thinking: 'any', hideCodeOnly: false, minSpeed: 0 };
+    thinking: 'any', hideCodeOnly: false, minSpeed: 0, noRefusalsOnly: false };
 }
 
 const THINKS = new Set(['on', 'always']);
 
 // The first filter an entry fails, or null when it fits. The order is the order of the filter panel.
 export function whyHidden(e, filters) {
+  if (filters.noRefusalsOnly && !e.noRefusals) return 'noRefusals';
   if (e.context < filters.minContext) return 'context';
   if (filters.vision && !e.vision) return 'images';
   if (filters.gpu1Only && e.gpus !== 'gpu1') return 'gpus';
@@ -236,9 +237,9 @@ export function doorUrl(where) {
 // front_door field leaves it undefined, and the buttons are then tried rather than blocked.
 export function doorBlocker(status, hostname) {
   if (!status) return null;
-  if (status.front_door === null) return 'The front door is off. Tick "Front door on :8409" in the tray.';
+  if (status.front_door === null) return 'The front door is off. Tick Settings, "Front door on :8409" in the tray.';
   if (status.front_door === 'local' && !LOOPBACK_HOSTS.has(hostname)) {
-    return 'The front door listens on the PC only. Tick "Share router on the network" in the tray.';
+    return 'The front door listens on the PC only. Tick Settings, "Share router on the network" in the tray.';
   }
   return null;
 }
@@ -302,6 +303,7 @@ const LOAD_POLL_MS = 2000;
 const COLUMNS_KEY = 'model-finder.columns';   // {v: 1, order, hidden, sort, dir}; see mergeColumnState
 const CONTEXT_MIN_LOG = 13, CONTEXT_MAX_LOG = 20;   // the slider runs 8K to 1M on a log2 scale
 const HIDDEN_REASONS = {
+  noRefusals: () => 'can refuse requests',
   context: e => 'context ' + formatContext(e.context),
   images: () => 'no images',
   gpus: () => 'needs both GPUs',
@@ -571,6 +573,7 @@ function startPage() {
     const name = cell('td', null, 'name');
     const title = cell('div', null, 'id');
     title.append(cell('span', e.id));
+    if (e.noRefusals) title.append(cell('span', 'no refusals', 'no-refusals'));
     if (state.loaded.has(e.id)) title.append(cell('span', 'loaded', 'loaded'));
     else title.append(loadButton(e));
     title.append(deleteButton(e));
@@ -599,6 +602,7 @@ function startPage() {
     for (const engine of ENGINES) $('engine-' + engine).checked = f.engines.includes(engine);
     $('thinking-' + f.thinking).checked = true;
     $('code-only').checked = f.hideCodeOnly;
+    $('no-refusals').checked = f.noRefusalsOnly;
     $('min-speed').value = f.minSpeed || '';
     $('reserved').hidden = !state.status?.reserve_gpu0;
     const door = doorBlocker(state.status, location.hostname);
@@ -656,6 +660,7 @@ function startPage() {
   for (const value of ['any', 'thinks', 'direct']) {
     $('thinking-' + value).addEventListener('change', () => update(f => { f.thinking = value; }));
   }
+  $('no-refusals').addEventListener('change', ev => update(f => { f.noRefusalsOnly = ev.target.checked; }));
   $('code-only').addEventListener('change', ev => update(f => { f.hideCodeOnly = ev.target.checked; }));
   $('min-speed').addEventListener('input', ev => update(f => { f.minSpeed = Math.max(0, Number(ev.target.value) || 0); }));
   $('search').addEventListener('input', ev => { state.query = ev.target.value; render(); });

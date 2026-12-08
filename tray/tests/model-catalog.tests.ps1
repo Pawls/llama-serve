@@ -69,6 +69,7 @@ Check 'ninfer: Qwen3.8-27B, text, GPU 1, 188416' (Pick $fx 'qwen38-27b') ([order
     context = 188416; vision = $false; gpus = 'gpu1'; thinking = 'on'; drafter = $null; codeOnly = $false })
 Check 'metadata: description, family and speed carried' (($fx.entries | Where-Object id -eq 'vision-mtp') |
     ForEach-Object { @($_.family, $_.description, $_.speed.code, $_.speed.prose) }) @('fam-a', 'A vision model with MTP.', 57, 50)
+Check 'noRefusals comes from the JSON row, false without it' @($fx.entries | Where-Object noRefusals | ForEach-Object id) @('short-dflash')
 Check 'an id with no metadata row is listed under missing, family = its id' (@($fx.missing) + @(($fx.entries |
     Where-Object id -eq 'not-in-json').family)) @('not-in-json', 'not-in-json')
 Check 'families and benchmarks reach the built catalog whole, down to a score and its setting' @(
@@ -320,6 +321,13 @@ $ninferFiles = (Get-NinferProfiles (Join-Path $Root 'ninfer-profiles.json')).Fil
 Check 'ninfer-profiles.json names files' ($ninferFiles.Count -gt 0) $true
 Check 'every .ninfer file ninfer-profiles.json names is on disk' @($ninferFiles | Where-Object { -not (Test-Path (Join-Path 'F:\AI\ninfer-3090' $_)) }) @()
 Check 'every real entry has a model-catalog.json row' (@($real.missing)) @()
+# The tag is written by hand, so a lane whose file names say it refuses nothing must not slip in without it.
+$unrestrictedName = 'uncensor|ablitera|heretic|decensor'
+Check 'the pattern catches publishers'' names for such models' @('A-Uncensored-GGUF', 'B-abliterated', 'C-Heretic', 'D-decensored' |
+    Where-Object { $_ -notmatch $unrestrictedName }) @()
+$unrestricted = @($real.entries | Where-Object { ($_.files.path -join ' ') -match $unrestrictedName })
+Check 'every real entry whose file names say uncensored, abliterated or heretic is tagged noRefusals' @($unrestricted |
+    Where-Object { -not $_.noRefusals } | ForEach-Object id) @()
 
 if ($script:Failures) { Write-Host "$script:Failures check(s) failed."; exit 1 }
 Write-Host 'All catalog checks passed.'

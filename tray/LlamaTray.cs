@@ -649,6 +649,31 @@ static class ServerProcesses
     }
 }
 
+// The models model-catalog.json marks "noRefusals", by preset id, Strata size or ninfer profile; the menu tags them.
+static class NoRefusals
+{
+    public const string Tag = "no refusals";
+
+    // Empty when the file is missing or unreadable: the menu then tags nothing.
+    public static HashSet<string> Load(string root)
+    {
+        try
+        {
+            string text = File.ReadAllText(Path.Combine(root, "model-catalog.json"));
+            var catalog = (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(text);
+            var rows = (Dictionary<string, object>)catalog["entries"];
+            return new HashSet<string>(rows.Where(row => IsMarked((Dictionary<string, object>)row.Value)).Select(row => row.Key));
+        }
+        catch (Exception) { return new HashSet<string>(); }
+    }
+
+    static bool IsMarked(Dictionary<string, object> row)
+    {
+        object value;
+        return row.TryGetValue("noRefusals", out value) && true.Equals(value);
+    }
+}
+
 // The logon task that starts this tray; the menu's "Start with Windows" toggles it.
 static class LogonTask
 {
@@ -741,10 +766,19 @@ sealed partial class TrayApp : ApplicationContext
     readonly System.Windows.Forms.Timer pollTimer;
     readonly SynchronizationContext uiContext;
 
-    ToolStripMenuItem statusItem, gpuItem, modelsMenu, unloadItem, chatItem;
+    // One top-level row per engine, naming its state; the submenu holds its models and actions.
+    ToolStripMenuItem gpuItem, routerMenu, unloadItem, chatItem;
     ToolStripMenuItem startStopItem, restartItem, reserveGpuItem, shareItem, autostartItem;
-    ToolStripMenuItem strataStatusItem, strataModelsMenu, strataStopItem, strataUnloadItem, strataAppItem;
-    ToolStripMenuItem ninferStatusItem, ninferModelsMenu, ninferStopItem;
+    ToolStripMenuItem strataMenu, strataStopItem, strataUnloadItem, strataAppItem;
+    ToolStripMenuItem ninferMenu, ninferHintItem, ninferStopItem;
+    ToolStripSeparator routerModelsEnd;          // router models are listed above it
+    readonly List<ToolStripMenuItem> routerModelItems = new List<ToolStripMenuItem>();
+    readonly List<ToolStripMenuItem> strataSizeItems = new List<ToolStripMenuItem>();
+    readonly List<ToolStripMenuItem> ninferModelItems = new List<ToolStripMenuItem>();
+    readonly Dictionary<RouterState, Image> stateDots = new Dictionary<RouterState, Image>();
+    Font regularFont, boldFont;                  // an engine row's two styles
+    ToolStripSeparator strataSizesEnd, ninferModelsEnd;
+    HashSet<string> noRefusals;                  // re-read each time the menu opens
     ToolStripMenuItem memorySaverItem, memorySaverReapplyItem, routerIdleMenu, strataIdleMenu;
     bool memorySaverSwitching;
     bool reserveGpu0;   // tray-settings.json's ReserveGpu0; only this tray writes it
@@ -847,79 +881,116 @@ sealed partial class TrayApp : ApplicationContext
     ContextMenuStrip BuildMenu()
     {
         var strip = new ContextMenuStrip();
+        foreach (RouterState each in Enum.GetValues(typeof(RouterState)))
+            stateDots[each] = TrayIcons.CreateDot(TrayIcons.ColorFor(each));
+        noRefusals = NoRefusals.Load(root);
+        regularFont = strip.Font;
+        boldFont = new Font(regularFont, FontStyle.Bold);
 
-        statusItem = new ToolStripMenuItem { Enabled = false };
-        statusItem.Font = new Font(statusItem.Font, FontStyle.Bold);
         gpuItem = new ToolStripMenuItem("GPU memory...") { Enabled = false };
+        BuildRouterMenu();
+        BuildStrataMenu();
+        BuildNinferMenu();
 
-        modelsMenu = new ToolStripMenuItem("Load model");
-        unloadItem = new ToolStripMenuItem("Unload model (free GPUs)", null, (s, e) => RunAction(UnloadAsync));
-
-        chatItem = new ToolStripMenuItem("Open chat in browser", null, (s, e) => OpenPath(RouterClient.BaseUrl + "/"));
         var finderItem = new ToolStripMenuItem("Model finder (which models fit)", null, (s, e) => OpenPath(ModelFinderUrl));
-        var logItem = new ToolStripMenuItem("Open server log", null, (s, e) => OpenPath(Path.Combine(root, "logs", "server.log")));
-        var presetsItem = new ToolStripMenuItem("Edit presets.ini", null, (s, e) => OpenPath(Path.Combine(root, "presets.ini")));
-        var folderItem = new ToolStripMenuItem("Open llama-serve folder", null, (s, e) => OpenPath(root));
-
-        startStopItem = new ToolStripMenuItem("Start router", null, (s, e) => RunAction(StartOrStopAsync));
-        restartItem = new ToolStripMenuItem("Restart router (reload presets.ini)", null, (s, e) => RunAction(RestartAsync));
-
+        chatItem = new ToolStripMenuItem("Open chat in browser", null, (s, e) => OpenPath(RouterClient.BaseUrl + "/"));
         reserveGpuItem = new ToolStripMenuItem("Reserve GPU 0 for ComfyUI (single-GPU models only)", null,
             (s, e) => RunAction(ToggleReserveGpuAsync));
+        var quitItem = new ToolStripMenuItem("Quit (stops the router, Strata and ninfer)", null, (s, e) => Quit());
+
+        strip.Items.AddRange(new ToolStripItem[]
+        {
+            gpuItem,
+            new ToolStripSeparator(),
+            routerMenu, strataMenu, ninferMenu,
+            new ToolStripSeparator(),
+            finderItem, chatItem,
+            new ToolStripSeparator(),
+            reserveGpuItem, BuildSettingsMenu(), BuildFilesMenu(),
+            new ToolStripSeparator(),
+            quitItem,
+        });
+        strip.Opening += (s, e) => OnMenuOpening();
+        UpdateMenu();
+        return strip;
+    }
+
+    static ToolStripMenuItem Submenu(string title, params ToolStripItem[] items)
+    {
+        var menuItem = new ToolStripMenuItem(title);
+        menuItem.DropDownItems.AddRange(items);
+        return menuItem;
+    }
+
+    void BuildRouterMenu()
+    {
+        routerModelsEnd = new ToolStripSeparator();
+        unloadItem = new ToolStripMenuItem("Unload model (free GPUs)", null, (s, e) => RunAction(UnloadAsync));
+        restartItem = new ToolStripMenuItem("Restart router (reload presets.ini)", null, (s, e) => RunAction(RestartAsync));
+        startStopItem = new ToolStripMenuItem("Start router", null, (s, e) => RunAction(StartOrStopAsync));
+        routerMenu = Submenu("Router", routerModelsEnd, unloadItem, restartItem, startStopItem);
+    }
+
+    void BuildStrataMenu()
+    {
+        foreach (StrataSize size in StrataSizes)
+            strataSizeItems.Add(new ToolStripMenuItem(size.Label, null, (s, e) => RunAction(() => StrataSelectAsync(size))) { Tag = size });
+        strataUnloadItem = new ToolStripMenuItem("Unload model (free GPUs)", null, (s, e) => RunAction(() => UnloadStrataAsync(null)));
+        strataStopItem = new ToolStripMenuItem("Stop Strata", null,
+            (s, e) => RunAction(() => StopStrataAsync(StrataStopFailure)));
+        strataAppItem = new ToolStripMenuItem("Open Strata app", null, (s, e) => OpenPath(StrataClient.BaseUrl + "/"));
+        memorySaverItem = new ToolStripMenuItem("Memory saver", null, (s, e) => RunAction(ToggleMemorySaverAsync));
+        memorySaverReapplyItem = new ToolStripMenuItem("Memory saver: close apps again...", null,
+            (s, e) => RunAction(ReapplyMemorySaverAsync));
+        strataMenu = Submenu("Strata", strataSizeItems.ToArray());
+        strataSizesEnd = new ToolStripSeparator();
+        strataMenu.DropDownItems.AddRange(new ToolStripItem[]
+        {
+            strataSizesEnd,
+            strataUnloadItem, strataStopItem, strataAppItem,
+            new ToolStripSeparator(),
+            memorySaverItem, memorySaverReapplyItem,
+        });
+    }
+
+    void BuildNinferMenu()
+    {
+        ninferHintItem = new ToolStripMenuItem("Starting one stops the router and Strata") { Enabled = false };
+        ninferStopItem = new ToolStripMenuItem("Stop ninfer", null, (s, e) => RunAction(StopNinferAsync));
+        ninferModelsEnd = new ToolStripSeparator();
+        ninferMenu = Submenu("ninfer", ninferModelsEnd, ninferHintItem, ninferStopItem);
+        FillNinferMenu();
+    }
+
+    ToolStripMenuItem BuildSettingsMenu()
+    {
         shareItem = new ToolStripMenuItem("Share router on the network (LAN and Tailscale)", null,
             (s, e) => RunAction(ToggleShareAsync));
         switchboardItem = new ToolStripMenuItem("Front door on :" + Switchboard.Port + " (loads any model on request)", null,
             (s, e) => RunAction(ToggleSwitchboardAsync));
         switchboardTokenItem = new ToolStripMenuItem("Open front-door token", null, (s, e) => OpenPath(SwitchboardTokenPath()));
-        strataStatusItem = new ToolStripMenuItem { Enabled = false };
-        strataModelsMenu = new ToolStripMenuItem("Start Strata");
-        foreach (StrataSize size in StrataSizes)
-        {
-            strataModelsMenu.DropDownItems.Add(new ToolStripMenuItem(size.Label, null, (s, e) => RunAction(() => StrataSelectAsync(size))) { Tag = size });
-        }
-        strataStopItem = new ToolStripMenuItem("Stop Strata", null,
-            (s, e) => RunAction(() => StopStrataAsync(StrataStopFailure)));
-        strataUnloadItem = new ToolStripMenuItem("Unload Strata model (free GPUs)", null, (s, e) => RunAction(() => UnloadStrataAsync(null)));
-        strataAppItem = new ToolStripMenuItem("Open Strata app", null, (s, e) => OpenPath(StrataClient.BaseUrl + "/"));
-        var strataLogItem = new ToolStripMenuItem("Open Strata log", null, (s, e) => OpenPath(Path.Combine(root, "logs", "strata.log")));
-        memorySaverItem = new ToolStripMenuItem("Memory saver", null, (s, e) => RunAction(ToggleMemorySaverAsync));
-        memorySaverReapplyItem = new ToolStripMenuItem("Memory saver: close apps again...", null,
-            (s, e) => RunAction(ReapplyMemorySaverAsync));
-        ninferStatusItem = new ToolStripMenuItem { Enabled = false };
-        ninferModelsMenu = new ToolStripMenuItem("Start ninfer (stops the router and Strata)");
-        FillNinferMenu();
-        ninferStopItem = new ToolStripMenuItem("Stop ninfer", null, (s, e) => RunAction(StopNinferAsync));
-        var ninferLogItem = new ToolStripMenuItem("Open ninfer log", null, (s, e) => OpenPath(Path.Combine(root, "logs", "ninfer.log")));
         routerIdleMenu = BuildIdleMenu("Router models: free GPUs when idle", TraySettings.RouterIdleKey, 0, "router");
         strataIdleMenu = BuildIdleMenu("Strata: unload when idle", TraySettings.StrataIdleKey, 15, "Strata");
-
         autostartItem = new ToolStripMenuItem("Start with Windows", null, (s, e) => ToggleAutostart());
-        var quitItem = new ToolStripMenuItem("Quit (stops the router, Strata and ninfer)", null, (s, e) => Quit());
-
-        strip.Items.AddRange(new ToolStripItem[]
-        {
-            statusItem, gpuItem,
-            new ToolStripSeparator(),
-            modelsMenu, unloadItem,
-            new ToolStripSeparator(),
-            chatItem, finderItem, logItem, presetsItem, folderItem,
-            new ToolStripSeparator(),
-            startStopItem, restartItem, reserveGpuItem, shareItem,
-            switchboardItem, switchboardTokenItem,
-            new ToolStripSeparator(),
-            strataStatusItem, strataModelsMenu, strataStopItem,
-            strataUnloadItem, strataAppItem, strataLogItem, memorySaverItem,
-            memorySaverReapplyItem,
-            new ToolStripSeparator(),
-            ninferStatusItem, ninferModelsMenu, ninferStopItem, ninferLogItem,
+        return Submenu("Settings",
+            shareItem, switchboardItem, switchboardTokenItem,
             new ToolStripSeparator(),
             routerIdleMenu, strataIdleMenu,
             new ToolStripSeparator(),
-            autostartItem, quitItem,
-        });
-        strip.Opening += (s, e) => OnMenuOpening();
-        UpdateMenu();
-        return strip;
+            autostartItem);
+    }
+
+    ToolStripMenuItem BuildFilesMenu()
+    {
+        Func<string, string[], ToolStripMenuItem> open = (title, path) =>
+            new ToolStripMenuItem(title, null, (s, e) => OpenPath(Path.Combine(root, Path.Combine(path))));
+        return Submenu("Logs and files",
+            open("Router log", new[] { "logs", "server.log" }),
+            open("Strata log", new[] { "logs", "strata.log" }),
+            open("ninfer log", new[] { "logs", "ninfer.log" }),
+            new ToolStripSeparator(),
+            open("Edit presets.ini", new[] { "presets.ini" }),
+            open("llama-serve folder", new string[0]));
     }
 
     static readonly int[] IdleChoicesMinutes = { 0, 15, 30, 60, 120, 240 };
@@ -956,13 +1027,34 @@ sealed partial class TrayApp : ApplicationContext
             item.Checked = (int)item.Tag == current;
     }
 
+    // The profiles sit above the separator; the hint and Stop below it stay when the list is read again.
     void FillNinferMenu()
     {
-        ninferModelsMenu.DropDownItems.Clear();
+        foreach (ToolStripMenuItem item in ninferModelItems) item.Dispose();
+        ninferModelItems.Clear();
         foreach (NinferModel model in NinferModels)
         {
-            ninferModelsMenu.DropDownItems.Add(new ToolStripMenuItem(model.Label, null, (s, e) => RunAction(() => NinferSelectAsync(model))) { Tag = model });
+            var item = new ToolStripMenuItem(model.Label, null, (s, e) => RunAction(() => NinferSelectAsync(model))) { Tag = model };
+            ninferMenu.DropDownItems.Insert(ninferModelItems.Count, item);
+            ninferModelItems.Add(item);
         }
+    }
+
+    // The right-hand column of a model's menu item.
+    void TagNoRefusals(ToolStripMenuItem item, string catalogKey)
+    {
+        item.ShortcutKeyDisplayString = noRefusals.Contains(catalogKey) ? NoRefusals.Tag : null;
+    }
+
+    // An engine's top-level row: its state in words and as a colored dot, bold while it holds the GPUs.
+    void ShowEngineRow(ToolStripMenuItem row, string text, RouterState dot, string runningKey)
+    {
+        if (runningKey != null && noRefusals.Contains(runningKey)) text += " (" + NoRefusals.Tag + ")";
+        row.Text = text;
+        row.Image = stateDots[dot];
+        bool holdsGpus = dot == RouterState.Loading || dot == RouterState.Loaded;
+        row.Font = holdsGpus ? boldFont : regularFont;
+        row.DropDown.Font = regularFont;   // it would otherwise inherit the row's bold
     }
 
     // Reads ninfer-profiles.json into NinferModels; the reason it could not, or null.
@@ -997,6 +1089,8 @@ sealed partial class TrayApp : ApplicationContext
         autostartItem.Visible = autostart.HasValue;
         autostartItem.Checked = autostart == true;
 
+        noRefusals = NoRefusals.Load(root);
+        UpdateMenu();
         gpuItem.Text = "GPU memory...";
         string gpus = await Task.Run(() => Gpus.QueryMemory());
         gpuItem.Text = gpus ?? "GPU memory unavailable (nvidia-smi failed)";
@@ -1004,11 +1098,10 @@ sealed partial class TrayApp : ApplicationContext
 
     void UpdateMenu()
     {
-        bool answering = state == RouterState.Idle || state == RouterState.Loading || state == RouterState.Loaded;
+        bool answering = IsAnswering(state);
 
-        statusItem.Text = StatusText();
-        RebuildModelItems();
-        modelsMenu.Enabled = answering;
+        RebuildModelItems(answering);
+        ShowEngineRow(routerMenu, RouterRowText(), state, activeModel == null ? null : activeModel.Id);
         unloadItem.Enabled = answering && activeModel != null;
         chatItem.Enabled = answering;
 
@@ -1024,26 +1117,31 @@ sealed partial class TrayApp : ApplicationContext
         shareItem.Enabled = reserveGpuItem.Enabled;
         switchboardItem.Checked = switchboardEnabled;
 
-        strataStatusItem.Text = StrataStatusText();
         // Strata stops answering as soon as it is killed, so the poll says Stopped while stop-strata.ps1 still waits.
         bool strataStopped = strataState == StrataState.Stopped && !strataStopping;
-        UpdateStrataModelsMenu(strataStopped, reserved);
+        UpdateStrataSizeItems(strataStopped, reserved);
+        strataSizesEnd.Visible = StrataSizes.Any(size => size.Installed);
+        StrataSize runningSize = strataStopped ? null : RunningStrataSize();
+        ShowEngineRow(strataMenu, StrataStatusText(), StrataDot(), runningSize == null ? null : runningSize.Script);
         strataStopItem.Visible = !strataStopped;
         strataStopItem.Enabled = !strataStopping;
         strataUnloadItem.Enabled = strataState == StrataState.Loaded && !strataUnloading;
         strataAppItem.Enabled = strataState == StrataState.Loaded || strataState == StrataState.Unloaded;
 
-        ninferStatusItem.Text = NinferStatusText();
+        NinferModel runningModel = ninferStopped ? null : RunningNinferModel();
+        ShowEngineRow(ninferMenu, NinferStatusText(), NinferDot(), runningModel == null ? null : runningModel.Script);
+        ninferModelsEnd.Visible = ninferModelItems.Count > 0;
+        ninferHintItem.Visible = ninferStopped && ninferModelItems.Count > 0;
         // The list stays while ninfer runs: picking another profile replaces it (Strata's menu works the same way).
-        ninferModelsMenu.Text = ninferStopped ? "Start ninfer (stops the router and Strata)" : "ninfer model";
-        ninferModelsMenu.Enabled = !ninferLaunching && !ninferStopping && ninferState != NinferState.Starting;
-        foreach (ToolStripMenuItem item in ninferModelsMenu.DropDownItems)
+        bool canPick = !ninferLaunching && !ninferStopping && ninferState != NinferState.Starting;
+        foreach (ToolStripMenuItem item in ninferModelItems)
         {
             var model = (NinferModel)item.Tag;
             bool running = !ninferStopped && ninfer.Model == model.ModelId;
             item.Checked = running;
             item.Text = model.Label + (running ? "  (running)" : "");
-            item.Enabled = !(reserved && model.BothGpus);
+            item.Enabled = canPick && !(reserved && model.BothGpus);
+            TagNoRefusals(item, model.Script);
         }
         ninferStopItem.Visible = !ninferStopped;
         ninferStopItem.Text = routerYieldedToNinfer ? "Stop ninfer and restart the router" : "Stop ninfer";
@@ -1058,28 +1156,51 @@ sealed partial class TrayApp : ApplicationContext
         memorySaverReapplyItem.Enabled = !memorySaverSwitching;
     }
 
-    // Stopped: "Start Strata" lists the sizes. Running: "Strata model" marks the size that runs, and a click on
-    // another size restarts Strata with it. While GPU 0 is reserved, only the sizes on GPU 1 alone can be picked.
-    void UpdateStrataModelsMenu(bool strataStopped, bool reserved)
+    // A click on a size starts Strata with it, replacing a size that runs, which is ticked. While GPU 0 is reserved,
+    // only the sizes on GPU 1 alone can be picked.
+    void UpdateStrataSizeItems(bool strataStopped, bool reserved)
     {
-        strataModelsMenu.Text = strataStopped ? "Start Strata" : "Strata model";
-        strataModelsMenu.Enabled = !strataStopping && !strataLaunching && !StrataIsLoading();
-        foreach (ToolStripMenuItem item in strataModelsMenu.DropDownItems)
+        bool canPick = !strataStopping && !strataLaunching && !StrataIsLoading();
+        foreach (ToolStripMenuItem item in strataSizeItems)
         {
             var size = (StrataSize)item.Tag;
             bool running = !strataStopped && IsRunningSize(size);
             item.Checked = running;
             item.Visible = size.Installed;
-            item.Enabled = !(reserved && size.BothGpus);
+            item.Enabled = canPick && !(reserved && size.BothGpus);
+            TagNoRefusals(item, size.Script);
             string suffix = "";
             if (running) suffix = strataState == StrataState.Loaded ? "  (loaded)" : "  (unloaded, click to load)";
             item.Text = size.Label + suffix;
         }
     }
 
+    string RouterRowText()
+    {
+        if (state == RouterState.Idle) return "Router ready, no model loaded";
+        bool hasModel = state == RouterState.Loading || state == RouterState.Loaded;
+        return hasModel ? "Router: " + StatusText() : StatusText();
+    }
+
+    RouterState StrataDot()
+    {
+        if (strataStopping) return RouterState.Stopping;
+        if (strataLaunching || StrataIsLoading()) return RouterState.Loading;
+        if (strataState == StrataState.Loaded) return RouterState.Loaded;
+        return strataState == StrataState.Unloaded ? RouterState.Idle : RouterState.Stopped;
+    }
+
+    RouterState NinferDot()
+    {
+        if (ninferStopping) return RouterState.Stopping;
+        if (ninferLaunching || ninferState == NinferState.Starting) return RouterState.Starting;
+        return ninferState == NinferState.Ready ? RouterState.Loaded : RouterState.Stopped;
+    }
+
     string StrataStatusText()
     {
         if (strataStopping) return "Strata stopping...";
+        if (strataLaunching) return "Strata starting: stopping ninfer first...";
         if (strataState != StrataState.Starting && (strataLoading || strataEngineLoading)) return "Strata loading the model (1-3 min)...";
         switch (strataState)
         {
@@ -1113,27 +1234,35 @@ sealed partial class TrayApp : ApplicationContext
         return ninfer.Model ?? "ninfer";
     }
 
-    void RebuildModelItems()
+    static bool IsAnswering(RouterState state)
+    {
+        return state == RouterState.Idle || state == RouterState.Loading || state == RouterState.Loaded;
+    }
+
+    void RebuildModelItems(bool answering)
     {
         List<string> ids = models.Select(m => m.Id).ToList();
-        bool sameList = modelsMenu.DropDownItems.Count == ids.Count
-            && modelsMenu.DropDownItems.Cast<ToolStripItem>().Select(item => (string)item.Tag).SequenceEqual(ids);
-        if (!sameList)
+        if (!routerModelItems.Select(item => (string)item.Tag).SequenceEqual(ids))
         {
-            modelsMenu.DropDownItems.Clear();
+            foreach (ToolStripMenuItem item in routerModelItems) item.Dispose();
+            routerModelItems.Clear();
             foreach (string id in ids)
             {
                 string target = id;
                 var item = new ToolStripMenuItem(id, null, (s, e) => RunAction(() => LoadAsync(target))) { Tag = id };
-                modelsMenu.DropDownItems.Add(item);
+                routerMenu.DropDownItems.Insert(routerModelItems.Count, item);
+                routerModelItems.Add(item);
             }
         }
 
-        foreach (ToolStripMenuItem item in modelsMenu.DropDownItems)
+        routerModelsEnd.Visible = ids.Count > 0;
+        foreach (ToolStripMenuItem item in routerModelItems)
         {
             string id = (string)item.Tag;
             bool active = activeModel != null && activeModel.Id == id;
             item.Checked = active;
+            item.Enabled = answering;
+            TagNoRefusals(item, id);
             item.Text = active && activeModel.Status != "loaded" ? id + "  (" + activeModel.Status + "...)" : id;
             ModelInfo info = models.First(m => m.Id == id);
             if (info.Status == "sleeping") item.Text = id + "  (asleep, wakes on use)";
@@ -1206,8 +1335,7 @@ sealed partial class TrayApp : ApplicationContext
         state = Classify(latest);
 
         FollowRequestedLoad();
-        bool wasAnswering = previous == RouterState.Idle || previous == RouterState.Loading || previous == RouterState.Loaded;
-        if (wasAnswering && state == RouterState.Stopped)
+        if (IsAnswering(previous) && state == RouterState.Stopped)
             Notify("The router stopped. Start it again from this menu.", ToolTipIcon.Warning);
 
         ShowState(state);
@@ -1639,6 +1767,7 @@ sealed partial class TrayApp : ApplicationContext
         // Holds the menu until Starting is set: stopping ninfer takes several seconds, and a second click would
         // launch a second start script.
         strataLaunching = true;
+        UpdateMenu();
         try
         {
             // start-strata.ps1 would stop ninfer too; stopping it here first brings back the router it displaced.
@@ -1922,6 +2051,19 @@ static class TrayIcons
             case RouterState.Loaded: return Color.FromArgb(0x16, 0xA3, 0x4A);     // green
             default: return Color.FromArgb(0xD9, 0x77, 0x06);                     // amber: in transition
         }
+    }
+
+    // The state color beside an engine's menu row.
+    public static Bitmap CreateDot(Color color)
+    {
+        var bitmap = new Bitmap(16, 16, PixelFormat.Format32bppArgb);
+        using (Graphics g = Graphics.FromImage(bitmap))
+        using (var brush = new SolidBrush(color))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.FillEllipse(brush, 3, 3, 10, 10);
+        }
+        return bitmap;
     }
 
     public static Bitmap Render(int size, Color tile)
