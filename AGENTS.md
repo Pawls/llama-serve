@@ -43,7 +43,7 @@ Clients that consume these servers (none of their configs are in this repo):
   `ninfer-profiles.json`. Rerun it after changing any of them and restart opencode.
 - **agentmemory** (opencode's cross-session memory, :3111): global npm install of `@agentmemory/agentmemory` (0.9.35),
   started at sign-in by the scheduled task `agentmemory`; no LLM provider, so it makes no model calls. Its plugin
-  (`~\.config\opencode\pluginsgentmemory-capture.ts`) is the file shipped in the package's `plugin\opencode\`, copied
+  (`~\.config\opencode\plugins\agentmemory-capture.ts`) is the file shipped in the package's `plugin\opencode\`, copied
   by hand: neither an npm update nor `agentmemory connect opencode` replaces it, so copy it again after an update.
   **Do not patch it or any third-party code without asking Paul first.** Known upstream fault: it changes the system
   prompt between requests, so the local servers re-read the whole conversation (upstream issue #720).
