@@ -772,6 +772,15 @@ static class Tests
             }
         });
 
+        // Qwen4's two builds report one model id, so the status line names the build the tray knows is running.
+        await Run("Strata's status line names the running build, not a shared id", rig =>
+        {
+            Check("one running build is named", StrataClient.RunningName(new[] { "Q8 build" }, "shared-id") == "Q8 build");
+            Check("two candidates fall back to the id", StrataClient.RunningName(new[] { "Q8 build", "Q4 build" }, "shared-id") == "shared-id");
+            Check("an unknown build falls back to the id", StrataClient.RunningName(new string[0], "shared-id") == "shared-id");
+            return Task.FromResult(0);
+        });
+
         await Run("a removal is refused while the engine may be serving the entry", rig =>
         {
             Check("a stopped engine serves nothing", !RemovalGuard.MayServe(false, true, "m", "m"));
