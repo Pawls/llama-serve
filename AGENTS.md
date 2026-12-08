@@ -96,7 +96,7 @@ Between the router and Strata, two hooks enforce it:
 
 Other moving parts (usage is in README.md):
 
-- **Idle unload.** [tray-settings.ps1](./tray-settings.ps1) reads `tray-settings.json` (`RouterIdleMinutes`,
+- **Idle unload.** Off: Paul wants no model unloaded unless the PC would otherwise crash (`StrataIdleMinutes` 0). [tray-settings.ps1](./tray-settings.ps1) reads `tray-settings.json` (`RouterIdleMinutes`,
   `StrataIdleMinutes`; untracked, a missing key means never). `start-router.ps1` writes `logs\presets.run.ini`, a copy of
   `presets.ini` with `sleep-idle-seconds` added to `[*]` (the router's own flag does not reach its children).
   `start-strata.ps1` writes `idle_unload_s` into the Strata config JSON (keeping a `.bak`). Both apply at the next start.
@@ -159,7 +159,7 @@ Other moving parts (usage is in README.md):
   on a remote request, by design; a session of yours must not call it to test.)
 - **Hand-added config keys.** `setup.py` writes the config; these are ours and must survive an update (the 0.2.9+ setup
   keeps unknown keys and carries `args` into `user_args`; after any setup run, diff them):
-  - every config: `idle_unload_s`, `before_load`, `"reasoning_effort": "high"` (Strata rejects `xhigh`), and a
+  - every config: `before_load`, `"reasoning_effort": "high"` (Strata rejects `xhigh`), and a
     `"sampling": {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0}` block (without it a request that sends
     no temperature decodes greedy, and greedy loops on tool calls; a request's own fields win);
   - `--conversation-cache-mib 0` (Paul runs one conversation at a time; the default cache costs RAM and ~1 s per reply
