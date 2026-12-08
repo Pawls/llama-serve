@@ -775,9 +775,21 @@ static class Tests
         // Qwen4's two builds report one model id, so the status line names the build the tray knows is running.
         await Run("Strata's status line names the running build, not a shared id", rig =>
         {
-            Check("one running build is named", StrataClient.RunningName(new[] { "Q8 build" }, "shared-id") == "Q8 build");
-            Check("two candidates fall back to the id", StrataClient.RunningName(new[] { "Q8 build", "Q4 build" }, "shared-id") == "shared-id");
-            Check("an unknown build falls back to the id", StrataClient.RunningName(new string[0], "shared-id") == "shared-id");
+            // Name and model id of each size; the third argument is the index of the size the tray started.
+            var sizes = new[]
+            {
+                new KeyValuePair<string, string>("Q8 build", "shared-id"),
+                new KeyValuePair<string, string>("Q4 build", "shared-id"),
+                new KeyValuePair<string, string>("Swift", "swift-id"),
+            };
+            Func<int, string, string> name = (tracked, model) => StrataClient.RunningName(sizes, tracked, model);
+            Check("the tracked build is named", name(0, "shared-id") == "Q8 build" && name(1, "shared-id") == "Q4 build", name(0, "shared-id"));
+            Check("an untracked shared id says the build is unknown", name(-1, "shared-id") == "shared-id (build unknown)", name(-1, "shared-id"));
+            Check("an untracked id of one size names it", name(-1, "swift-id") == "Swift", name(-1, "swift-id"));
+            Check("another model than the tracked size's is named by what answers", name(0, "swift-id") == "Swift", name(0, "swift-id"));
+            Check("a model no size has shows its id", name(-1, "by-hand") == "by-hand", name(-1, "by-hand"));
+            Check("no reported model shows the tracked size", name(1, null) == "Q4 build", name(1, null));
+            Check("no reported model and no tracked size still says something", name(-1, null) == "Strata", name(-1, null));
             return Task.FromResult(0);
         });
 
