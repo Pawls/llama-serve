@@ -274,6 +274,10 @@ profile's `gpus` says otherwise.
   "Overthinking logit bias"). Restart the router after editing.
 - **Upgrading llama.cpp:** unzip the new build next to the old one, A/B it with `start-router.ps1 -Build <folder>` (one
   boot; the tray passes none), rerun the checks below, then change the `$Build` default and delete the old build.
+  The new `llama-server.exe` path gets a Windows firewall prompt on its first listen, and approving it adds Allow
+  rules from **any** address: rerun README § Using it from another machine's narrowing command as admin, and remove
+  the old build's rules (`Get-NetFirewallApplicationFilter -Program "*<old build>*" | Get-NetFirewallRule |
+  Remove-NetFirewallRule`).
 - **README conventions:** measurements carry a date and what they were measured on ("Measured 2026-10-04, both GPUs,
   262k context"). Do not state a speed you did not measure; label estimates as estimates. Change one variable at a time,
   at least 3 runs per arm, interleaved, with a settle before each (a cold arm fakes a regression).
