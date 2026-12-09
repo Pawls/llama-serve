@@ -269,7 +269,6 @@ Every model below was loaded and checked on 2026-09-14: correct answer, image te
 | `qwen3.8-27b` | Default. Best all-rounder, the most-validated config | 262k | yes | on | ~60 code / ~50 prose | both |
 | `qwen3.8-27b-dflash2` | Same model, DFlash2 speed-up drafter; faster than the default on code, most at long context, slightly slower on prose | 262k | yes | on | ~71 code / ~47 prose (~42 at 128k, 2026-09-14) | both |
 | `swift-qwen3.8-27b-dflash2` | Swift 1.5: Qwen3.8 retrained to think less (1.0 used about a quarter fewer thinking tokens, same answers in our tests) | 262k | yes | on | ~79 code / ~51 prose (~52 / ~32 at 128k, 2026-09-28) | both |
-| `swift-qwen3.8-27b` | Swift 1.5 with the built-in MTP drafter; was faster for short prose chats on b10951, slower than the DFlash2 lane everywhere on b12977 (below) | 262k | yes | on | ~66 code / ~53 prose (~38 / ~31 at 128k, 2026-09-28) | both |
 | `qwen3.8-27b-nopreserve` | Same as default, but earlier turns' thinking is dropped (BoxelBuilder) | 262k | yes | on | ~62 code / ~50 prose | both |
 | `qwen3.8-fable-q5` | Qwen3.8 fine-tune tuned for coding (uncensored) | 262k | yes | on | ~58 code / ~47 prose | both |
 | `qwen3-coder-30b` | Coding-only, never thinks | 262k | no | n/a | ~133 code / ~134 prose | both |
@@ -281,7 +280,7 @@ Every model below was loaded and checked on 2026-09-14: correct answer, image te
 | `gemma4-26b-a4b-dflash` | Same, with a DFlash drafter: much faster on code, slower on prose | 262k | yes | off | ~163 code / ~66 prose | both |
 | `muse-glimmer-30b` | Strong reasoner with a DFlash drafter | 262k | yes | always reasons | ~65 code / ~44 prose | GPU1 only |
 
-The text-only one-card lanes `qwen3.8-27b-single` and `gemma4-26b-a4b-single` were removed on 2026-12-05 (Paul's call: a lane goes only when a member of its own family bests it; the Qwen one freed 17.6 GB, the Gemma one shared its file with `gemma4-26b-a4b`). On GPU 1 alone use `muse-glimmer-30b`, ninfer's Inkling 2 Mini profiles, or ninfer's Qwen3.8-27B.
+The text-only one-card lanes `qwen3.8-27b-single` and `gemma4-26b-a4b-single` were removed on 2026-12-05 (Paul's call: a lane goes only when a member of its own family bests it; the Qwen one freed 17.6 GB, the Gemma one shared its file with `gemma4-26b-a4b`). On GPU 1 alone use `muse-glimmer-30b`, ninfer's Inkling 2 Mini profiles, or ninfer's Qwen3.8-27B. Swift 1.5's MTP lane `swift-qwen3.8-27b` was removed on 2026-12-09: on b12977 its DFlash2 sibling was faster on code and prose at every depth (below). It shared its model file with `swift-qwen3.8-27b-dflash2`, so nothing was freed on disk.
 
 **Keeping GPU 0 for ComfyUI:** tick **Reserve GPU 0 for ComfyUI** in the tray. The router restarts and lists only the GPU1-only presets (those whose `device` and `spec-draft-device` lines all say `CUDA1` in `presets.ini`; now only `muse-glimmer-30b`). With `muse-glimmer-30b` loaded and its image projector, GPU 0's memory did not change (4,289 to 4,276 MiB, 2026-10-31). Ticking it also stops a two-GPU Strata size, and those cannot start (from the tray, the front door or `start-strata.ps1`) while it is ticked; a size whose config says `"gpu": 1` (the single-card Qwen4) keeps running and can start. Untick it to get the full list back. Clients that name a hidden preset get an error until then.
 
@@ -295,12 +294,12 @@ The router moved from b10951 to b12977 (release v1.1.1, 2026-12-04, CUDA 13.5 bu
 |---|---|---|---|---|
 | `swift-qwen3.8-27b-dflash2` | code | 77.0 → 95.1 (+24%) | 65.3 → 76.6 (+17%) | 52.3 → 57.7 (+10%) |
 | | essay | 48.4 → 61.4 (+27%) | 40.2 → 47.3 (+18%) | 32.9 → 36.6 (+11%) |
-| `swift-qwen3.8-27b` | code | 66.0 → 69.8 (+6%) | 51.3 → 53.7 (+5%) | 38.7 → 39.9 (+3%) |
+| `swift-qwen3.8-27b` (MTP, since removed) | code | 66.0 → 69.8 (+6%) | 51.3 → 53.7 (+5%) | 38.7 → 39.9 (+3%) |
 | | essay | 52.7 → 56.3 (+7%) | 42.2 → 42.9 (+2%) | 31.1 → 32.1 (+3%) |
 | `gemma4-26b-a4b-dflash` | code | 156.7 → 173.4 (+11%) | 130.2 → 143.3 (+10%) | 105.5 → 111.0 (+5%) |
 | | essay | 64.7 → 70.1 (+8%) | 54.5 → 57.9 (+6%) | 42.6 → 44.8 (+5%) |
 
-Prompt reads (median of 6 per cell) were 5-29% faster (29% for Gemma at 2k, 2,371 → 3,061 tok/s): at 52k, 973 → 1,097 tok/s for the DFlash2 lane, 968 → 1,062 for the MTP lane, 2,343 → 2,733 for Gemma. Drafter acceptance and peak VRAM did not change (within ~200 MiB per card). The DFlash2 gain is the largest, so DFlash2 now leads the MTP lane on prose too. No boot on either build hit `retrying without pipeline`. `test-tool-calls.ps1` passed 3/3 on all 14 presets on b12977, every one loaded without a spill (highest card 23,206 MiB, `gemma4-31b-mtp`). The other rows in the table above were not remeasured. Logs: `logs\upgrade-20261209-1034\` (`summary.txt`, per-arm bench and tool-call output, server logs).
+Prompt reads (median of 6 per cell) were 5-29% faster (29% for Gemma at 2k, 2,371 → 3,061 tok/s): at 52k, 973 → 1,097 tok/s for the DFlash2 lane, 968 → 1,062 for the MTP lane (`swift-qwen3.8-27b`), 2,343 → 2,733 for Gemma. Drafter acceptance and peak VRAM did not change (within ~200 MiB per card). The DFlash2 gain is the largest, so DFlash2 now leads the MTP lane on prose too. No boot on either build hit `retrying without pipeline`. `test-tool-calls.ps1` passed 3/3 on all 14 presets on b12977, every one loaded without a spill (highest card 23,206 MiB, `gemma4-31b-mtp`). The other rows in the table above were not remeasured. Logs: `logs\upgrade-20261209-1034\` (`summary.txt`, per-arm bench and tool-call output, server logs).
 
 "Thinking by default" is the preset's setting. **Pi overrides it** on the Qwen3.8 models: Pi sends its own thinking level, and Pi's choice wins. Press `Shift+Tab` to change it (off for fast answers); that also sets the effort (low / medium / xhigh). On the other presets Pi sends nothing and the preset decides (see the pins above). In Hermes, `hermes --provider llama-router` with `/reasoning low|medium|xhigh` sends a top-level `reasoning_effort`, which the router passes to the template like the kwarg (checked 2026-10-19 with `/apply-template`; the Hermes request itself was read from its code, not captured). The template rejects any other value with an HTTP 500; the local `pawl-patches` Hermes plugin lowers other levels to the nearest one the provider declares (`high` becomes `medium`). `qwen3-coder-30b` has no thinking mode, and Muse-Glimmer always reasons.
 
@@ -1129,7 +1128,7 @@ The MXFP8 cache costs about 22 KiB per token on this build (5,690 MiB at 262,144
 
 Pi's agent works by calling tools, and each model writes tool calls in its own format that llama.cpp has to recognize. `test-tool-calls.ps1` checks every preset (or `-Model <name>`, `-Runs <n>`): the model must call a `read_file` tool with valid JSON arguments, with no raw tool markup leaking into the reply, and then answer using the tool's result. Run it after editing `presets.ini` or upgrading the llama.cpp build. It is a one-off check, not something that runs on normal requests. Results go to `logs\tool-calls-*.json`; exit code 1 means some run failed.
 
-On 2026-12-09 (build b12977) all 14 presets passed 3/3, including the thinking and drafter lanes. If a model fails, the usual fix is a corrected chat template for that preset (`chat-template-file = <path to .jinja>`), or a newer llama.cpp build.
+On 2026-12-09 (build b12977) all 14 presets of that day (13 since the MTP lane `swift-qwen3.8-27b` was removed) passed 3/3, including the thinking and drafter lanes. If a model fails, the usual fix is a corrected chat template for that preset (`chat-template-file = <path to .jinja>`), or a newer llama.cpp build.
 
 Keys are llama-server's command-line flags without the leading `--`. Settings under `[*]` apply to every model. **Never put sampler settings (`temp`, `presence-penalty`, ...) in `[*]`**: thinking and non-thinking modes need different values.
 
