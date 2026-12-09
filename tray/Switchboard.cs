@@ -113,8 +113,14 @@ static class UsageFile
             if (file.Exists && file.Length > limitBytes)
             {
                 string older = Path.ChangeExtension(path, ".1.jsonl");
-                File.Delete(older);
-                File.Move(path, older);
+                // A program reading either file blocks the roll: keep the record, and roll on a later write.
+                try
+                {
+                    File.Delete(older);
+                    File.Move(path, older);
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
             }
             File.AppendAllText(path, line);
         }
@@ -650,13 +656,19 @@ sealed class Switchboard
         try { await SwitchAndForwardAsync(context, target, body, info, entry); }
         catch (Exception)
         {
-            if (!"client_left".Equals(entry.Status)) entry.Status = 500;   // what HandleSafelyAsync answers, if it still can
+            // A failure already named (client_left, switch_failed, the engine's error status) is the cause: keep it.
+            if (entry.Status == null || 200.Equals(entry.Status)) entry.Status = 500;
             throw;
         }
         finally
         {
-            try { usage(entry.Record(target, info.Stream)); }
-            catch (Exception ex) { log("could not record the usage of " + target.ModelId + ": " + ex.Message); }
+            // Written off this path: a chunked reply ends only when HandleSafelyAsync closes it.
+            Dictionary<string, object> record = entry.Record(target, info.Stream);
+            var ignored = Task.Run(() =>
+            {
+                try { usage(record); }
+                catch (Exception ex) { log("could not record the usage of " + target.ModelId + ": " + ex.Message); }
+            });
         }
     }
 

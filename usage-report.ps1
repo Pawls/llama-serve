@@ -3,7 +3,7 @@
 # came without token counts, and the median wait and decode speed.
 #
 #   .\usage-report.ps1                       # the last 7 days, by client
-#   .\usage-report.ps1 -Days 30 -By model    # by client, model or day (local dates)
+#   .\usage-report.ps1 -Days 30 -By model    # by client, model or day (local dates, whole days)
 #
 # -PassThru gives the rows as objects instead of a table. -LogDir reads another folder.
 [CmdletBinding()]
@@ -22,7 +22,8 @@ if (-not $files) {
     return
 }
 
-$since = [datetime]::UtcNow.AddDays(-$Days)
+# By day the window starts at a local midnight, so the oldest row is a whole day.
+$since = if ($By -eq 'day') { (Get-Date).Date.AddDays(1 - $Days).ToUniversalTime() } else { [datetime]::UtcNow.AddDays(-$Days) }
 $records = foreach ($file in $files) {
     $number = 0
     foreach ($line in Get-Content -LiteralPath $file) {
@@ -47,7 +48,7 @@ $records = foreach ($file in $files) {
 # The middle value, or the mean of the middle two; null when no record has one.
 function Get-Median($Values) {
     $sorted = @($Values | Where-Object { $null -ne $_ } | Sort-Object)
-    if (-not $sorted) { return $null }
+    if ($sorted.Count -eq 0) { return $null }   # not -not: @(0) is false
     ($sorted[[math]::Floor(($sorted.Count - 1) / 2)] + $sorted[[math]::Floor($sorted.Count / 2)]) / 2
 }
 

@@ -54,14 +54,10 @@ Design (decided):
 - [x] Rotation box: the writer is a static `UsageFile.Append(string path, Dictionary<string, object> record, long
       limitBytes)` in `Switchboard.cs` (the tests compile that file, not `TraySwitchboard.cs`); the tray's callback
       calls it with 10 MiB. A test with a 200-byte limit shows the roll to `.1.jsonl` and the fresh file.
-- [x] Per-engine check: for each engine that is already loaded, one non-streamed and one streamed request straight
-      to its port (`max_tokens` 8) shows whether it sends `usage` and `timings`; record the answer per engine in
-      README. Skip unloaded engines and say which.
-      (2026-12-09: none was loaded, so all of router, Strata and ninfer were skipped; no answer recorded.)
+- Not done: the per-engine check (which of router, Strata and ninfer send `usage` and `timings`). No engine was
+  loaded on 2026-12-09; moved to [usage-log-engine-check.md](../handoffs/usage-log-engine-check.md).
 - [x] `test-switchboard.ps1` and `test-model-finder.ps1` pass; `install-tray.ps1` run; README § Using the front door
       and AGENTS.md (front door bullet) name the file, its fields and that it holds no prompt text.
-
-Cancel if Paul decides against it; nothing else depends on this plan.
 
 ## S2 — usage-report.ps1 {#s2}
 
