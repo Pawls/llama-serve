@@ -272,8 +272,8 @@ profile's `gpus` says otherwise.
   `presence-penalty`, ...) in `[*]`**: thinking and non-thinking modes need different values. A `logit-bias` value keeps
   only its first entry (b10951 and b12977) and a repeated key keeps the last, so bias lists cannot go here (README
   "Overthinking logit bias"). Restart the router after editing.
-- **Upgrading llama.cpp:** unzip the new build next to the old one and change `$Build` in `start-router.ps1`; rerun the
-  checks below; delete the old build.
+- **Upgrading llama.cpp:** unzip the new build next to the old one, A/B it with `start-router.ps1 -Build <folder>` (one
+  boot; the tray passes none), rerun the checks below, then change the `$Build` default and delete the old build.
 - **README conventions:** measurements carry a date and what they were measured on ("Measured 2026-10-04, both GPUs,
   262k context"). Do not state a speed you did not measure; label estimates as estimates. Change one variable at a time,
   at least 3 runs per arm, interleaved, with a settle before each (a cold arm fakes a regression).

@@ -5,7 +5,9 @@
 param([string]$Build = 'b12977')
 $ErrorActionPreference = 'Stop'
 
-$Exe    = "F:\AI\llama.cpp\$Build\llama-server.exe"
+$Exe     = "F:\AI\llama.cpp\$Build\llama-server.exe"
+# Before anything stops ninfer or rotates server.log, the previous boot's evidence in an A/B.
+if (-not (Test-Path $Exe)) { throw "No llama-server.exe in F:\AI\llama.cpp\$Build" }
 $Root    = $PSScriptRoot
 $Presets = Join-Path $Root 'presets.ini'
 $LogDir  = Join-Path $Root 'logs'
