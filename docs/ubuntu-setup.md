@@ -217,7 +217,7 @@ change (use `curl` when not on Windows) first. That change is part of the plan's
 ## 6. Optional: the llama.cpp router on Linux
 
 Only worth doing if the Strata numbers make Linux interesting enough to run the 27B lanes there too. Build the same
-llama.cpp version (b10951) with CUDA, copy `presets.ini` to a Linux copy with `/mnt/f/...` (or ext4) model paths,
+llama.cpp version (b12977) with CUDA, copy `presets.ini` to a Linux copy with `/mnt/f/...` (or ext4) model paths,
 and start it on port 8410 the way `start-router.ps1` does. See the plan's router slice.
 
 ## Undoing it

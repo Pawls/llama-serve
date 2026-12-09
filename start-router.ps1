@@ -2,7 +2,7 @@
 # After every boot, a hit here means a degraded load that still passes functional checks:
 #   Select-String -Path F:\AI\llama-serve\logs\server.log -Pattern 'retrying without pipeline'
 # -Build <folder under F:\AI\llama.cpp> runs another build for one boot (an upgrade A/B); the tray passes none.
-param([string]$Build = 'b10951')
+param([string]$Build = 'b12977')
 $ErrorActionPreference = 'Stop'
 
 $Exe    = "F:\AI\llama.cpp\$Build\llama-server.exe"

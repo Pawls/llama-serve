@@ -116,7 +116,7 @@ one. 26.04 needs CUDA 13.x and g++-14 installed by hand (guide §4). This slice 
 **Touches:** `~/llama.cpp`, a Linux copy of `presets.ini`, a `start-router.sh`, port 8410
 **After:** U4
 
-- [ ] llama.cpp b10951 built with `-DGGML_CUDA=ON` (same build as Windows, so the comparison is fair)
+- [ ] llama.cpp b12977 built with `-DGGML_CUDA=ON` (same build as Windows, so the comparison is fair)
 - [ ] Linux presets file with Linux model paths, kept next to `presets.ini` and generated from it, not hand-copied
 - [ ] Router starts on 8410. Verify: `pwsh ./test-tool-calls.ps1` passes on `qwen3.8-27b` and
       `qwen3.8-27b-dflash2`
