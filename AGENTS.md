@@ -14,7 +14,7 @@ configs, launch scripts and a tray app. It does not contain any inference engine
 |---|---|---|---|
 | What | llama.cpp's `llama-server` in router mode, serving [presets.ini](./presets.ini) | A separate engine for Qwen3.8-Flash-Next (125B MoE) and variants, Swift 1.5, Unsloth 4-bit, and Qwen4-35B-A3B | iamwavecut/ninfer-all (the ninfer-3090 line): Swift Inkling 2 Mini, Inkling Q8, Qwen3.8-27B |
 | Port | `http://127.0.0.1:8410` | `http://127.0.0.1:8411` | `http://127.0.0.1:8412` |
-| Where | `F:\AI\llama.cpp\b10951\llama-server.exe` (`$Build` in [start-router.ps1](./start-router.ps1)) | `F:\AI\strata` (code), `F:\AI\Strata-data` (`models\`, `packs\`, `mtp\`) | `F:\AI\ninfer-3090\<build>` (`$InklingBuild` in [start-ninfer.ps1](./start-ninfer.ps1)), `.ninfer` weights in its `models\` |
+| Where | `F:\AI\llama.cpp\b12977\llama-server.exe` (`$Build` in [start-router.ps1](./start-router.ps1)) | `F:\AI\strata` (code), `F:\AI\Strata-data` (`models\`, `packs\`, `mtp\`) | `F:\AI\ninfer-3090\<build>` (`$InklingBuild` in [start-ninfer.ps1](./start-ninfer.ps1)), `.ninfer` weights in its `models\` |
 | Loading | On demand, one model at a time (`--models-max 1`), 15-60 s | One model, ~30-60 s, ~40 GB RAM pinned | 8-15 s |
 | Autostart | Yes, through the tray | No, on purpose (below) | No |
 
@@ -270,10 +270,10 @@ profile's `gpus` says otherwise.
   leave a model loaded or expect an idle GPU.
 - **`presets.ini`:** keys are `llama-server` flags without the leading `--`. **Never put sampler settings (`temp`,
   `presence-penalty`, ...) in `[*]`**: thinking and non-thinking modes need different values. A `logit-bias` value keeps
-  only its first entry on build b10951 and a repeated key keeps the last, so bias lists cannot go here (README
+  only its first entry (b10951 and b12977) and a repeated key keeps the last, so bias lists cannot go here (README
   "Overthinking logit bias"). Restart the router after editing.
-- **Upgrading llama.cpp:** unzip the new build next to the old one and change `$Build` in `start-router.ps1`; rerun the
-  checks below; delete the old build.
+- **Upgrading llama.cpp:** unzip the new build next to the old one, A/B it with `start-router.ps1 -Build <folder>` (one
+  boot; the tray passes none), rerun the checks below, then change the `$Build` default and delete the old build.
 - **README conventions:** measurements carry a date and what they were measured on ("Measured 2026-10-04, both GPUs,
   262k context"). Do not state a speed you did not measure; label estimates as estimates. Change one variable at a time,
   at least 3 runs per arm, interleaved, with a settle before each (a cold arm fakes a regression).

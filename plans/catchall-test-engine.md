@@ -119,7 +119,7 @@ Strike when the real tree yields one entry per loadable unused row and every fix
 endpoint on the port.
 
 Style per AGENTS.md § Working in this repo: header comment with usage and what it needs, `$ErrorActionPreference =
-'Stop'`, paths from `$PSScriptRoot`. `$Build = 'b10951'` with a comment to keep it in step with `start-router.ps1`
+'Stop'`, paths from `$PSScriptRoot`. `$Build = 'b12977'` with a comment to keep it in step with `start-router.ps1`
 (the llama.cpp upgrade note lands in S5).
 
 Flags, exactly (mirroring `presets.ini` `[*]` and `[qwen3.8-27b]`, minus the per-model samplers):
@@ -128,7 +128,7 @@ Flags, exactly (mirroring `presets.ini` `[*]` and `[qwen3.8-27b]`, minus the per
   `--flash-attn on`, `-ngl 999`, `--cache-type-k q8_0 --cache-type-v q8_0`, `--ctx-size <Context>` (default
   16384), `--batch-size 2048`, `--ubatch-size 512`, `--parallel 1`, `--tensor-split 0.45,0.55`.
 - `$env:CUDA_DEVICE_ORDER = 'PCI_BUS_ID'` before launch (the router's two-identical-cards rule).
-- `--sleep-idle-seconds`: check `llama-server --help` for the flag on b10951 first. If it exists, pass
+- `--sleep-idle-seconds`: check `llama-server --help` for the flag on b12977 first. If it exists, pass
   `$IdleSeconds = (Get-TraySetting 'RouterIdleMinutes') * 60` when > 0 (same source as the router's); if not,
   omit and say so in the header comment (the server then stays loaded until stopped).
 - Stop `ninfer` first via `stop-ninfer.ps1` (as `start-router.ps1` does; confirm it no-ops when ninfer is stopped).
@@ -141,7 +141,7 @@ Flags, exactly (mirroring `presets.ini` `[*]` and `[qwen3.8-27b]`, minus the per
 
 - [ ] The script exists in the repo style; `pwsh -NoProfile -File start-test-server.ps1 -Model <missing>` throws
       the clear message.
-- [ ] `--sleep-idle-seconds` present or absent on b10951 is recorded in the header comment (and in the S5 README
+- [ ] `--sleep-idle-seconds` present or absent on b12977 is recorded in the header comment (and in the S5 README
       text if absent).
 - [ ] Manual, GPUs idle (`nvidia-smi` first): pick the smallest chat-capable entry from the S1 catch-all list
       (prefer a Qwen3.8-family file, whose template is known). Run the script; `curl http://127.0.0.1:8413/health`

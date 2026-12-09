@@ -18,7 +18,7 @@
       for the first picture instead of 41 s, 1,484 MiB still free); the single card stays on the CPU (38 s).
 - [x] Single card: UD-Q4_K_XL on GPU 1 (`strata-qwen4-35b-a3b-ud-q4_k_xl`, 1M context) loads with 590 MiB of VRAM free,
       8,296 of 10,240 experts on the card, 17.5 GB of RAM free; tool calls 3/3; net tok/s code 192 / 176 / 166, essay
-      159 / 147 / 139 (`logsench-depth-20261205-0121.txt`); needle found at 798,299 tokens (499 s).
+      159 / 147 / 139 (`logs\bench-depth-20261205-0121.txt`); needle found at 798,299 tokens (499 s).
 - [x] Code for it: `start-strata.ps1` and the tray let a GPU 1 model run while GPU 0 is reserved, and tell two sizes with
       one model id apart (both Qwen4 builds share `qwen4-35b-a3b-ud-q4_k_xl`). Compiles; `test-switchboard.ps1` 97/97.
 - [x] Needle found at 377,083 tokens (96 s) and 798,299 tokens (261 s); peak VRAM 23,472 / 21,010 MiB.
