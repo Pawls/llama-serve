@@ -1,5 +1,5 @@
 # Decode-speed bench at context depth, for comparing drafter lanes of the same model family.
-#   .\bench-depth.ps1 -Model swift-qwen3.8-27b,swift-qwen3.8-27b-dflash2
+#   .\bench-depth.ps1 -Model qwen3.8-27b,qwen3.8-27b-dflash2
 # Per model x depth x kind (code 800 tok / essay 1000 tok, forced to full length): 1 prefill, 2 warm, 5 measured.
 # Thinking is off so every token is answer text. -Temperature 0 decodes greedy; without it the server's default applies. Writes logs\bench-depth-<stamp>.jsonl and .txt (medians).
 # Needs the router on :8410 (or Strata / ninfer through -BaseUrl) with nothing else using the GPUs. Leaves the last model loaded.

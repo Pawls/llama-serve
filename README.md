@@ -269,7 +269,6 @@ Every model below was loaded and checked on 2026-09-14: correct answer, image te
 | `qwen3.8-27b` | Default. Best all-rounder, the most-validated config | 262k | yes | on | ~60 code / ~50 prose | both |
 | `qwen3.8-27b-dflash2` | Same model, DFlash2 speed-up drafter; faster than the default on code, most at long context, slightly slower on prose | 262k | yes | on | ~71 code / ~47 prose (~42 at 128k, 2026-09-14) | both |
 | `swift-qwen3.8-27b-dflash2` | Swift 1.5: Qwen3.8 retrained to think less (1.0 used about a quarter fewer thinking tokens, same answers in our tests) | 262k | yes | on | ~79 code / ~51 prose (~52 / ~32 at 128k, 2026-09-28) | both |
-| `swift-qwen3.8-27b` | Swift 1.5 with the built-in MTP drafter; was faster for short prose chats on b10951, slower than the DFlash2 lane everywhere on b12977 (below) | 262k | yes | on | ~66 code / ~53 prose (~38 / ~31 at 128k, 2026-09-28) | both |
 | `qwen3.8-27b-nopreserve` | Same as default, but earlier turns' thinking is dropped (BoxelBuilder) | 262k | yes | on | ~62 code / ~50 prose | both |
 | `qwen3.8-fable-q5` | Qwen3.8 fine-tune tuned for coding (uncensored) | 262k | yes | on | ~58 code / ~47 prose | both |
 | `qwen3-coder-30b` | Coding-only, never thinks | 262k | no | n/a | ~133 code / ~134 prose | both |
@@ -281,7 +280,7 @@ Every model below was loaded and checked on 2026-09-14: correct answer, image te
 | `gemma4-26b-a4b-dflash` | Same, with a DFlash drafter: much faster on code, slower on prose | 262k | yes | off | ~163 code / ~66 prose | both |
 | `muse-glimmer-30b` | Strong reasoner with a DFlash drafter | 262k | yes | always reasons | ~65 code / ~44 prose | GPU1 only |
 
-The text-only one-card lanes `qwen3.8-27b-single` and `gemma4-26b-a4b-single` were removed on 2026-12-05 (Paul's call: a lane goes only when a member of its own family bests it; the Qwen one freed 17.6 GB, the Gemma one shared its file with `gemma4-26b-a4b`). On GPU 1 alone use `muse-glimmer-30b`, ninfer's Inkling 2 Mini profiles, or ninfer's Qwen3.8-27B.
+The text-only one-card lanes `qwen3.8-27b-single` and `gemma4-26b-a4b-single` were removed on 2026-12-05 (Paul's call: a lane goes only when a member of its own family bests it; the Qwen one freed 17.6 GB, the Gemma one shared its file with `gemma4-26b-a4b`). On GPU 1 alone use `muse-glimmer-30b`, ninfer's Inkling 2 Mini profiles, or ninfer's Qwen3.8-27B. Swift 1.5's MTP lane `swift-qwen3.8-27b` was removed on 2026-12-09: on b12977 its DFlash2 sibling was faster on code and prose at every depth (below). It shared its model file with `swift-qwen3.8-27b-dflash2`, so nothing was freed on disk.
 
 **Keeping GPU 0 for ComfyUI:** tick **Reserve GPU 0 for ComfyUI** in the tray. The router restarts and lists only the GPU1-only presets (those whose `device` and `spec-draft-device` lines all say `CUDA1` in `presets.ini`; now only `muse-glimmer-30b`). With `muse-glimmer-30b` loaded and its image projector, GPU 0's memory did not change (4,289 to 4,276 MiB, 2026-10-31). Ticking it also stops a two-GPU Strata size, and those cannot start (from the tray, the front door or `start-strata.ps1`) while it is ticked; a size whose config says `"gpu": 1` (the single-card Qwen4) keeps running and can start. Untick it to get the full list back. Clients that name a hidden preset get an error until then.
 
@@ -295,7 +294,7 @@ The router moved from b10951 to b12977 (release v1.1.1, 2026-12-04, CUDA 13.5 bu
 |---|---|---|---|---|
 | `swift-qwen3.8-27b-dflash2` | code | 77.0 → 95.1 (+24%) | 65.3 → 76.6 (+17%) | 52.3 → 57.7 (+10%) |
 | | essay | 48.4 → 61.4 (+27%) | 40.2 → 47.3 (+18%) | 32.9 → 36.6 (+11%) |
-| `swift-qwen3.8-27b` | code | 66.0 → 69.8 (+6%) | 51.3 → 53.7 (+5%) | 38.7 → 39.9 (+3%) |
+| `swift-qwen3.8-27b` (MTP, since removed) | code | 66.0 → 69.8 (+6%) | 51.3 → 53.7 (+5%) | 38.7 → 39.9 (+3%) |
 | | essay | 52.7 → 56.3 (+7%) | 42.2 → 42.9 (+2%) | 31.1 → 32.1 (+3%) |
 | `gemma4-26b-a4b-dflash` | code | 156.7 → 173.4 (+11%) | 130.2 → 143.3 (+10%) | 105.5 → 111.0 (+5%) |
 | | essay | 64.7 → 70.1 (+8%) | 54.5 → 57.9 (+6%) | 42.6 → 44.8 (+5%) |
