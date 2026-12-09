@@ -138,6 +138,9 @@ What it does with a request, and what it will not do:
   | `prompt_tokens`, `completion_tokens` | From the reply's `usage`, null when the engine sends none |
   | `decode_tps` | The reply's `timings.predicted_per_second`, null when there is none |
 
+  `.\usage-report.ps1 [-Days 7] [-By client|model|day]` sums the file and its `.1`: requests, errors (any status but
+  200), prompt and completion tokens, requests without token counts, and the median `wait_s` and `decode_tps`.
+
 - **Equal ids.** ninfer's `qwen3.8-27b` is also a router preset, so the list shows the second one as
   `ninfer/qwen3.8-27b`; the front door sends the engine its own id. Ids match exactly first, then ignoring case.
   Qwen4's two Strata builds share `qwen4-35b-a3b-ud-q4_k_xl`: that id goes to whichever build runs, otherwise to

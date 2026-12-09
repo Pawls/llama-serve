@@ -62,3 +62,23 @@ Design (decided):
       and AGENTS.md (front door bullet) name the file, its fields and that it holds no prompt text.
 
 Cancel if Paul decides against it; nothing else depends on this plan.
+
+## S2 — usage-report.ps1 {#s2}
+
+**Status:** shipped 2026-12-09.
+- **Ruling:** the rows are objects behind `-PassThru` and a table without it; days are local dates; `-LogDir` points
+  the tests at a fixture. Why: not decided above. If wrong: a few lines of the script.
+**Touches:** usage-report.ps1 (new), tray/tests/usage-report.tests.ps1 (new), test-model-finder.ps1 (runs it),
+README.md
+**After:** S1
+**Seam:** `usage-report.ps1` on a fixture `.jsonl`.
+
+- `.\usage-report.ps1 [-Days 7] [-By client|model|day]` reads `logs\switchboard-usage.jsonl` and its `.1` file and
+  prints one row per group: requests, errors (any non-200 `status`), prompt and completion tokens summed (null
+  counted as 0, with a count of rows missing usage), median `wait_s`, median `decode_tps`. Default `-By client`.
+- Script style per AGENTS.md § Working in this repo (header with usage, `$ErrorActionPreference = 'Stop'`).
+
+- [x] Red tests first on a fixture with two clients, two models, one record without usage and one `client_left`,
+      expected sums worked out by hand in the test.
+- [x] A malformed line is skipped with a warning naming its line number, not a failure.
+- [x] `test-model-finder.ps1` runs the new tests; README documents the command.
