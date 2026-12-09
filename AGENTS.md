@@ -127,7 +127,9 @@ Other moving parts (usage is in README.md):
   (`logs\switchboard-token`, Bearer or `x-api-key`, no loopback exemption) may use it. `POST /switchboard/free` unloads
   everything. With `ShareOnNetwork` it needs [allow-tray-ports.ps1](./allow-tray-ports.ps1) once, as admin (else it
   falls back to loopback with a notice). Tests: `.\test-switchboard.ps1` (fake engines, no GPUs). Log:
-  `logs\switchboard.log`. Usage: README § Using the front door; plan: [dev-notes/archive/switchboard.md](./dev-notes/archive/switchboard.md).
+  `logs\switchboard.log`. One line per forwarded request goes to `logs\switchboard-usage.jsonl` (client, agent, model,
+  engine, status, timings, tokens; never prompt or reply text, or the token). Usage and fields: README § Using the front
+  door; plan: [dev-notes/archive/switchboard.md](./dev-notes/archive/switchboard.md).
 - **Model finder, port 8407.** A read-only page the tray serves ([tray/ModelFinder.cs](./tray/ModelFinder.cs),
   [tray/TrayModelFinder.cs](./tray/TrayModelFinder.cs), `web\`) listing every router preset, Strata size and ninfer
   profile. Its Load and Delete buttons run in the browser against the front door (token kept in `localStorage`).
@@ -308,7 +310,7 @@ Open handoffs live in [dev-notes/handoffs/](./dev-notes/handoffs/), one file per
 `dev-notes/archive/` when its work is done.
 
 [plans/front-door-usage-log.md](./plans/front-door-usage-log.md): one JSON line per front-door reply (client, model,
-tokens, timings) and a summary script. Not approved: start S1 only on Paul's go.
+tokens, timings) and a summary script. S1 (the log) is built; S2 (the script) is next.
 
 [plans/catchall-test-engine.md](./plans/catchall-test-engine.md): a Load button per unused model in the finder's
 unused list, starting a throwaway loopback test engine (:8413) the front door serves once loaded; finder-only

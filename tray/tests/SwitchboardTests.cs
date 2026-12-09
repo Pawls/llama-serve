@@ -276,6 +276,31 @@ static class Tests
         return Equals(Field(record, name), expected);
     }
 
+    // A streaming request on a bare socket, reset once the reply contains `until`. HttpClient drains a reply it is
+    // told to drop, which is not a client that left.
+    static async Task LeaveAfter(Rig rig, string model, string until)
+    {
+        var uri = new Uri(rig.Url);
+        string body = "{\"model\":\"" + model + "\",\"stream\":true}";
+        byte[] request = Encoding.ASCII.GetBytes("POST /v1/chat/completions HTTP/1.1\r\nHost: " + uri.Authority + "\r\nAuthorization: Bearer "
+            + Token + "\r\nContent-Type: application/json\r\nContent-Length: " + body.Length + "\r\n\r\n" + body);
+        using (var client = new TcpClient())
+        {
+            await client.ConnectAsync(uri.Host, uri.Port);
+            NetworkStream stream = client.GetStream();
+            await stream.WriteAsync(request, 0, request.Length);
+            var seen = new StringBuilder();
+            var buffer = new byte[4096];
+            while (!seen.ToString().Contains(until))
+            {
+                int read = await stream.ReadAsync(buffer, 0, buffer.Length);
+                if (read == 0) break;
+                seen.Append(Encoding.ASCII.GetString(buffer, 0, read));
+            }
+            client.LingerState = new LingerOption(true, 0);
+        }
+    }
+
     // An event stream of the given data lines, one every gapMs.
     static Func<HttpListenerContext, Task> EventStream(int gapMs, params string[] data)
     {
@@ -422,9 +447,7 @@ static class Tests
         await Run("usage: a client that leaves mid-stream", async rig =>
         {
             rig.A.Handler = EventStream(100, Enumerable.Repeat(new string('z', 4096), 40).ToArray());
-            using (var response = await rig.Http.SendAsync(rig.Post("model-a", true), HttpCompletionOption.ResponseHeadersRead))
-            using (var reader = new StreamReader(await response.Content.ReadAsStreamAsync()))
-                await reader.ReadLineAsync();
+            await LeaveAfter(rig, "model-a", "data: ");
             var record = await WaitUsage(rig);
             Check("client_left", Has(record, "status", "client_left"), Show(record));
         });
@@ -432,16 +455,7 @@ static class Tests
         await Run("usage: a client that leaves while waiting for the switch", async rig =>
         {
             rig.Host.Ensure = async t => { await Task.Delay(2000); return null; };
-            using (var leaver = new HttpClient { Timeout = TimeSpan.FromMilliseconds(400) })
-            {
-                await leaver.SendAsync(rig.Post("model-b", true), HttpCompletionOption.ResponseHeadersRead)
-                    .ContinueWith(async t =>
-                    {
-                        if (t.Status != TaskStatus.RanToCompletion) return;
-                        using (var reader = new StreamReader(await t.Result.Content.ReadAsStreamAsync())) await reader.ReadLineAsync();
-                        t.Result.Dispose();
-                    }).Unwrap();
-            }
+            await LeaveAfter(rig, "model-b", ": waiting");
             var record = await WaitUsage(rig);
             Check("client_left", Has(record, "status", "client_left") && Has(record, "wait_s", null), Show(record));
         });

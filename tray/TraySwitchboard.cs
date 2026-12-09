@@ -61,7 +61,7 @@ sealed partial class TrayApp : ISwitchHost
         StopSwitchboard();
         if (!switchboardEnabled) return null;
         if (switchTargets == null) switchTargets = BuildSwitchTargets();
-        var board = new Switchboard(this, ReadOrCreateSwitchboardToken(), WriteSwitchLog);
+        var board = new Switchboard(this, ReadOrCreateSwitchboardToken(), WriteSwitchLog, WriteUsage);
         if (previous != null) board.CopyLoadsFrom(previous);   // a page may still be following a load
         string bound = RequestLoop.BindListener(board.Start, Switchboard.Prefixes, shareOnNetwork,
             "The front door (port " + Switchboard.Port + ")", Notify);
@@ -113,6 +113,12 @@ sealed partial class TrayApp : ISwitchHost
                 File.AppendAllText(Path.Combine(root, "logs", "switchboard.log"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + line + "\r\n");
         }
         catch (Exception) { }   // a log that cannot be written never fails a request
+    }
+
+    // The Switchboard logs a failure here and sends the reply all the same.
+    void WriteUsage(Dictionary<string, object> record)
+    {
+        UsageFile.Append(Path.Combine(root, "logs", "switchboard-usage.jsonl"), record, 10 * 1024 * 1024);
     }
 
     // ---- ISwitchHost: everything below runs on the tray's UI thread, like the menu actions ----
