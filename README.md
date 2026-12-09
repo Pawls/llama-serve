@@ -827,7 +827,7 @@ Logs: `logs\inkling-bench-ninfer-all.console.txt`, `logs\inkling-bench-llama-b12
 - Over both GPUs, `-sm layer` decoded 14 tok/s (2026-11-20), because the second and third passes of a looped layer keep their state on the other card (#32718, open). Tensor split for Inkling is #32751 (open).
 - Experts on the CPU (`--n-cpu-moe`) give garbage output on looped layers (#32710, #32755). Full GPU offload, as here, is not affected.
 
-Adding it to the router means moving every preset to the new build. b12613 is unpacked in `F:\AI\llama.cpp\b12613` for that; the GGUF that was in `F:\AI\models\llm\unsloth\Inkling-2-Mini-GGUF` (`Inkling-2-Mini-UD-Q4_K_XL.gguf`, renamed from the repo's `Mainline_Support\*.gguf_file`, and `mmproj-F16.gguf`) was deleted on 2026-12-05. Do it once #32740 and #32752 have landed, and then rerun the checks for every preset. Status on 2026-11-23: #32740 merged that day (no release build named as containing it yet); #32752, #32718 and #32751 are still open. The source build of #32704 and its source tree, superseded by b12613, were deleted on 2026-11-23.
+Adding it to the router means moving every preset to the new build. b12613 is unpacked in `F:\AI\llama.cpp\b12613` for that; the GGUF that was in `F:\AI\models\llm\unsloth\Inkling-2-Mini-GGUF` (`Inkling-2-Mini-UD-Q4_K_XL.gguf`, renamed from the repo's `Mainline_Support\*.gguf_file`, and `mmproj-F16.gguf`) was deleted on 2026-12-05. Do it once #32740 and #32752 have landed, and then rerun the checks for every preset. Status on 2026-12-08: #32740 is in b12977 (release v1.1.1); #32752 was closed unmerged on 2026-11-24 in favor of #32883, itself closed unmerged, so #32740 is what is left to shrink the buffer (unmeasured); #32718 and #32751 are still open. The source build of #32704 and its source tree, superseded by b12613, were deleted on 2026-11-23.
 
 **Other engines (checked 2026-11-21).**
 
@@ -1126,7 +1126,7 @@ Unsloth Studio stores downloads in `F:\AI\models\llm\hub`. Run `F:\AI\llama-serv
 
 A -2 logit bias on "wait", "maybe", "however" and similar words (arXiv 2606.00206) shortens thinking. `bench-thinking.ps1` measured it at medium effort on 30 math and 20 coding tasks. On `qwen3.8-27b-dflash2` the paper's 49-token list cut math thinking by 13% (median) and 42% (mean) and kept every answer; coding was unchanged. On the Swift lanes it saved nothing, and unbiased Swift 1.5 already thinks as little as the biased base model. For less thinking, use Swift.
 
-It can't go in `presets.ini` on build b10951: a `logit-bias` value keeps only its first entry (`466-2,694-2` biases only 466), and a repeated key keeps only the last. A client can still send `logit_bias` per request (OpenAI format), which applies every entry.
+It can't go in `presets.ini` (b10951, and still on b12977, checked 2026-12-08): a `logit-bias` value keeps only its first entry (`466-2,694-2` biases only 466; the `--logit-bias` parser reads one `ID±BIAS` per value, unchanged between the two builds), and a repeated key keeps only the last (the router passes only `694-2` to the child). A client can still send `logit_bias` per request (OpenAI format), which applies every entry.
 
 To try it on another model, add its preset, then run `.\bench-thinking.ps1 -Model <name> -ListTokens` to see which of its tokens would be biased (the words are resolved to that model's own token ids), then `.\bench-thinking.ps1 -Model <name>` for the full A/B (about 1-2 hours for a 27B model).
 

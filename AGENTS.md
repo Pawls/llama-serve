@@ -270,7 +270,7 @@ profile's `gpus` says otherwise.
   leave a model loaded or expect an idle GPU.
 - **`presets.ini`:** keys are `llama-server` flags without the leading `--`. **Never put sampler settings (`temp`,
   `presence-penalty`, ...) in `[*]`**: thinking and non-thinking modes need different values. A `logit-bias` value keeps
-  only its first entry on build b10951 and a repeated key keeps the last, so bias lists cannot go here (README
+  only its first entry (b10951 and b12977) and a repeated key keeps the last, so bias lists cannot go here (README
   "Overthinking logit bias"). Restart the router after editing.
 - **Upgrading llama.cpp:** unzip the new build next to the old one and change `$Build` in `start-router.ps1`; rerun the
   checks below; delete the old build.

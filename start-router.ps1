@@ -1,10 +1,11 @@
 # Starts the llama.cpp router on 127.0.0.1:8410 (0.0.0.0:8410 with the tray's ShareOnNetwork) with presets.ini.
 # After every boot, a hit here means a degraded load that still passes functional checks:
 #   Select-String -Path F:\AI\llama-serve\logs\server.log -Pattern 'retrying without pipeline'
+# -Build <folder under F:\AI\llama.cpp> runs another build for one boot (an upgrade A/B); the tray passes none.
+param([string]$Build = 'b10951')
 $ErrorActionPreference = 'Stop'
 
-$Build   = 'b10951'
-$Exe     = "F:\AI\llama.cpp\$Build\llama-server.exe"
+$Exe    = "F:\AI\llama.cpp\$Build\llama-server.exe"
 $Root    = $PSScriptRoot
 $Presets = Join-Path $Root 'presets.ini'
 $LogDir  = Join-Path $Root 'logs'
