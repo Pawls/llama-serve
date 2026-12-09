@@ -123,7 +123,7 @@ $summary = $rows | Where-Object phase -eq 'measured' | Group-Object model, depth
     }
 }
 # server.log is the router's; its count says nothing about Strata or ninfer.
-$fallbacks = if ($BaseUrl -match ':8410') { @(Select-String -Path (Join-Path $LogDir 'server.log') -Pattern 'retrying without pipeline' -ErrorAction SilentlyContinue).Count } else { 'n/a (not the router)' }
+$fallbacks = if ($BaseUrl -match ':8410\b') { @(Select-String -Path (Join-Path $LogDir 'server.log') -Pattern 'retrying without pipeline' -ErrorAction SilentlyContinue).Count } else { 'n/a (not the router)' }
 $errors = @($rows | Where-Object phase -eq 'error')
 $report = @(
     "bench-depth $Stamp  models: $($Model -join ', ')  calibration: $([math]::Round($CharsPerToken, 2)) chars/token  temperature: $(if ($null -ne $Temperature) { $Temperature } else { 'server default' })"
