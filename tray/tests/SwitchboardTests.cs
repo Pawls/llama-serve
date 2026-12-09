@@ -147,7 +147,7 @@ static class Tests
             Host.TargetList.Add(new SwitchTarget("strata", "model-b", B.BaseUrl));
             int port = FreePort();
             Url = "http://127.0.0.1:" + port;
-            Board = new Switchboard(Host, Token, line => Console.WriteLine("       [board] " + line),
+            Board = new Switchboard(Host, Token, line => Console.WriteLine("       [board] " + (line.Length > 200 ? line.Substring(0, 200) : line)),
                 record => { lock (Usage) Usage.Add(record); OnUsage(record); });
             Board.KeepAliveInterval = TimeSpan.FromMilliseconds(150);
             Board.BusyWait = TimeSpan.FromSeconds(10);
@@ -415,6 +415,25 @@ static class Tests
             Check("and the slot was released", next.StatusCode == HttpStatusCode.OK);
         });
 
+        await Run("usage: a slow write does not hold the end of a stream", async rig =>
+        {
+            rig.OnUsage = record => Thread.Sleep(2000);
+            rig.A.Handler = EventStream(0, "{}", "[DONE]");
+            var clock = Stopwatch.StartNew();
+            await (await rig.Http.SendAsync(rig.Post("model-a", true))).Content.ReadAsStringAsync();
+            Check("the stream ends while the record is still being written", clock.ElapsedMilliseconds < 1500, clock.ElapsedMilliseconds + " ms");
+        });
+
+        await Run("usage: a client that leaves before an error can be written", async rig =>
+        {
+            rig.Board.KeepAliveInterval = TimeSpan.FromSeconds(10);
+            // Long enough that writing the error to the departed client fails; a few bytes would be buffered.
+            rig.Host.Ensure = async t => { await Task.Delay(800); return new string('e', 1024 * 1024); };
+            await LeaveAfter(rig, "model-b", ": waiting");
+            var record = await WaitUsage(rig);
+            Check("the cause is kept", Has(record, "status", "switch_failed"), Show(record));
+        });
+
         await Run("usage: errors from the engine", async rig =>
         {
             rig.A.Handler = JsonReply("{\"error\":\"bad\"}", 400);
@@ -478,6 +497,13 @@ static class Tests
             UsageFile.Append(path, record(4), 200);
             UsageFile.Append(path, record(5), 200);
             Check("the next roll replaces the older .1", File.Exists(old) && File.ReadAllText(old).Contains("\"n\":3") && !File.ReadAllText(old).Contains("\"n\":1"));
+            UsageFile.Append(path, record(6), 200);
+            using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                try { UsageFile.Append(path, record(7), 200); }
+                catch (IOException) { }
+            }
+            Check("a roll blocked by a reader still keeps the record", File.ReadAllText(path).Contains("\"n\":7"));
         }
         finally { Directory.Delete(folder, true); }
     }

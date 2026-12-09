@@ -66,6 +66,18 @@ try {
     $table = & $Script -LogDir $logs -WarningAction SilentlyContinue | Out-String -Width 200
     Check 'without -PassThru it prints one row per group' ([regex]::Matches($table, '(?m)^10\.0\.0\.').Count) 2
 
+    $edge = Join-Path $logs 'edge'
+    New-Item -ItemType Directory $edge | Out-Null
+    $lastNight = (Get-Date).Date.AddSeconds(-1).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+    Set-Content (Join-Path $edge 'switchboard-usage.jsonl') @(
+        Line 0 '10.0.0.3' 'model-a' 200 0.0 1 1 0
+        "{`"time`":`"$lastNight`",`"client`":`"10.0.0.4`",`"status`":200}"
+    )
+    $rows = @(& $Script -LogDir $edge -PassThru)
+    Check 'a median of zero is zero' (Numbers $rows client '10.0.0.3') '1 | 0 | 1 | 1 | 0 | 0 | 0'
+    $rows = @(& $Script -LogDir $edge -By day -Days 1 -PassThru)
+    Check 'by day, -Days counts whole days from midnight' (($rows.day) -join ',') $today
+
     $empty = Join-Path $logs 'none'
     $warnings = @()
     $rows = @(& $Script -LogDir $empty -PassThru -WarningVariable +warnings -WarningAction SilentlyContinue)
