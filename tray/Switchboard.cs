@@ -96,6 +96,11 @@ static class RemovalGuard
     }
 }
 
+static class UsageFile
+{
+    public static void Append(string path, Dictionary<string, object> record, long limitBytes) { }
+}
+
 sealed class Switchboard
 {
     public const int Port = 8409;
@@ -128,7 +133,7 @@ sealed class Switchboard
     int activeCount;
     readonly RequestLoop loop;
 
-    public Switchboard(ISwitchHost host, string token, Action<string> log)
+    public Switchboard(ISwitchHost host, string token, Action<string> log, Action<Dictionary<string, object>> usage)
     {
         this.host = host;
         this.token = token;

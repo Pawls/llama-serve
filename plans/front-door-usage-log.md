@@ -15,9 +15,11 @@
 > body or the bearer token reaching the file (S1: privacy box) · a client that leaves mid-stream leaving no record
 > (S1: aborted box).
 >
-> **Next:** S1 — usage records for every front-door reply (waits on Paul's go)
+> **Next:** S1 — usage records for every front-door reply (go given 2026-12-09)
 >
-> **Branch:** not cut yet (`feat/front-door-usage-log`, one PR for the arc)
+> **Branch:** `feat/front-door-usage-log`, one PR for the arc
+>
+> **Flow:** lean
 
 - [S1 — Usage records for every front-door reply](#s1)
 - [S2 — usage-report.ps1](#s2)
