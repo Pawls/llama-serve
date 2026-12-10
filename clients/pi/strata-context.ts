@@ -11,7 +11,8 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 const PROVIDER = "strata";
-const HEALTH_TIMEOUT_MS = 1500;
+// Every prompt waits for this read; Strata is on loopback and answers /health from its own thread.
+const HEALTH_TIMEOUT_MS = 500;
 
 interface Health {
 	model?: string;

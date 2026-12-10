@@ -20,7 +20,9 @@ $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force (Split-Path $Record) | Out-Null
 Set-Content -Path $Record -Value $Size -Encoding utf8NoBOM
 if (Test-Path $OpencodeConfig) {
-    & (Join-Path $PSScriptRoot 'sync-opencode.ps1') -Config $OpencodeConfig -StrataDir $StrataDir -StrataSize $Size
+    # One client's file failing must not keep the other on the previous size.
+    try { & (Join-Path $PSScriptRoot 'sync-opencode.ps1') -Config $OpencodeConfig -StrataDir $StrataDir -StrataSize $Size }
+    catch { Write-Warning "opencode's config was not updated: $_" }
 }
 
 if (-not (Test-Path $VsCodeModels)) { return }
@@ -43,7 +45,7 @@ $patched = [regex]::Replace($text, '\{[^{}]*\}', {
         $input_ = $started.Context - [int]$Matches[1]
         $body -replace '("maxInputTokens"\s*:\s*)\d+', "`${1}$input_"
     })
-if ($patched -cne $text) {
-    [IO.File]::WriteAllText($VsCodeModels, $patched, $encoding)
+. (Join-Path $PSScriptRoot 'replace-file.ps1')
+if (Set-FileText $VsCodeModels $patched $encoding) {
     "Set $($started.ModelName) to the context of $Size in $VsCodeModels"
 }

@@ -158,15 +158,16 @@ What it does with a request, and what it will not do:
     slots, so the 3-slot size also gets background compaction) and sets `maxInputTokens` on VS Code's entry (context
     less the entry's `maxOutputTokens`: 229,376 or 1,015,808). Both clients reload their file by themselves: opencode
     2.4.5's running service showed the new limit within 2 s of the write, both ways (`opencode api GET /api/model`,
-    2026-12-10); VS Code watches `chatLanguageModels.json` (read from its code, not watched in the picker). A failed
-    write is a warning and Strata still starts.
+    2026-12-10); VS Code watches `chatLanguageModels.json` (read from its code, not watched in the picker). A file is
+    written only when its text changes, and replaced in one step. A failed write is a warning and Strata still
+    starts.
   - Pi reads the limit itself: `clients\pi\strata-context.ts`, loaded from `extensions` in
     `~\.pi\agent\settings.json`, asks Strata's `/health` at session start, on `/model` and before each prompt, and when
     the loaded model is the active one sets its context window to `max_context` (through `pi.registerProvider`, so
     Pi's own compaction uses it). `models.json` keeps 1M. Checked against a fake `/health`
     (`tray\tests\pi-strata-context.tests.ps1`), not yet on a loaded 3-slot size.
-  - Not covered: Strata started by hand from `run-<size>.bat`. opencode and VS Code then keep the last started size's
-    limit, and past 262K on the 3-slot size Strata answers 400 "request exceeds the context window"; Pi 1.6.0 and
+  - Not covered: Strata started by hand from `run-<size>.bat`, and a start that fails after the clients were told
+    (they name the size until the next start). opencode and VS Code then keep the last started size's limit, and past 262K on the 3-slot size Strata answers 400 "request exceeds the context window"; Pi 1.6.0 and
     opencode 2.4.5 each compacted and resent by themselves (tried 2026-12-10 with two attached files of ~170k tokens
     each, with the 1M entries of that day; VS Code not tried). Near the limit Strata also shortens `max_tokens`
     without a word, which the lower limit avoids.
