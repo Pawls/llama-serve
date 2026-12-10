@@ -165,7 +165,13 @@ What it does with a request, and what it will not do:
     `~\.pi\agent\settings.json`, asks Strata's `/health` at session start, on `/model` and before each prompt, and when
     the loaded model is the active one sets its context window to `max_context` (through `pi.registerProvider`, so
     Pi's own compaction uses it). `models.json` keeps 1M. Checked against a fake `/health`
-    (`tray\tests\pi-strata-context.tests.ps1`), not yet on a loaded 3-slot size.
+    (`tray\tests\pi-strata-context.tests.ps1`).
+  - Checked on the loaded sizes 2026-12-10 (Pi 1.6.0, opencode 2.4.5, two turns of generated text, ~124k then
+    ~105k tokens). On the 3-slot size Pi compacted after the second turn at 229,150 tokens (its line is 262,144 less
+    `reserveTokens` 62,144), and opencode, its second turn ending at 241,776, compacted before a small third turn,
+    which went out at 123,562 tokens. Neither got a 400. After a switch to the 1M Q8 size, opencode's `strata` entry
+    was back at 1,048,576, VS Code's at 1,015,808, and Pi ran the same two turns to 229,239 without compacting. VS
+    Code's picker was not looked at.
   - Not covered: Strata started by hand from `run-<size>.bat`, and a start that fails after the clients were told
     (they name the size until the next start). opencode and VS Code then keep the last started size's limit, and past 262K on the 3-slot size Strata answers 400 "request exceeds the context window"; Pi 1.6.0 and
     opencode 2.4.5 each compacted and resent by themselves (tried 2026-12-10 with two attached files of ~170k tokens
