@@ -17,14 +17,14 @@
 >
 > **Flow:** lean
 >
-> **Next:** C4's last box: Paul picks Q4 split, Q8 at 3 or Q8 at 2 (README § Q8 with every expert in VRAM), then C3
+> **Next:** C3: wire `qwen4-35b-a3b-q8-par3` (Paul's pick in C4) into the tray, catalog and every client
 >
 > **Branch:** `feat/qwen4-parallel`
 
 - ~~[C1 — A Qwen4 size with 3 slots that keeps every expert in VRAM](#c1)~~
 - ~~[C2 — Concurrency bench and the keep-or-drop numbers](#c2)~~
 - [C3 — The new size in the tray, the catalog and every client](#c3)
-- [C4 — Q8 with several conversations: what fits with every expert in VRAM](#c4)
+- ~~[C4 — Q8 with several conversations: what fits with every expert in VRAM](#c4)~~
 
 ## Traps
 
@@ -149,17 +149,17 @@ boxes) and PR #50's `strata/<size>` names for sizes sharing an id.
 **After:** C4 (it wires the size Paul picks there; only if he keeps one)
 **Seam:** `.\test-model-finder.ps1`, `.\test-switchboard.ps1`, the tray menu
 
-- [ ] `StrataSizes` gets `new StrataSize("qwen4-35b-a3b-q4-split-par3", "Qwen4 35B-A3B UD-Q4_K_XL, 3 conversations at
-      262K", null)` after the two Qwen4 rows (the label names the build C1 chose); `install-tray.ps1` rerun, and the
+- [ ] `StrataSizes` gets `new StrataSize("qwen4-35b-a3b-q8-par3", "Qwen4 35B-A3B UD-Q8_K_XL, 3 conversations at
+      262K", null)` after the two Qwen4 rows (the label names the build C4 picked); `install-tray.ps1` rerun, and the
       reply says the tray restarted.
-- [ ] `model-catalog.json` row (C1 added it without `speed`): add the C2 speeds; `.\test-model-finder.ps1` passes.
+- [ ] `model-catalog.json` row (C1 added it without `speed`): add C4's speeds (`q8x3-gpuvis1`); `.\test-model-finder.ps1` passes.
 - [ ] Red test first in `tray\tests` (run by `.\test-switchboard.ps1`): a third Strata size sharing
       `qwen4-35b-a3b-ud-q4_k_xl` gets its own `strata/<size>` name. If it passes before any change, PR #50's
       `SwitchTarget.Add` already covers it: say so and change no code. GPU 0 reservation needs nothing new:
       `Test-StrataGpu1` already refuses a two-GPU config.
-- [ ] `.\test-switchboard.ps1` passes, and the front door lists `strata/<the size C2 kept>`.
+- [ ] `.\test-switchboard.ps1` passes, and the front door lists `strata/qwen4-35b-a3b-q8-par3`.
 - [ ] **Parallel through the front door:** 3 streams of `bench-concurrent.py` against `http://127.0.0.1:8409` with
-      the token run concurrently (per-stream first tokens within the C2 timings, not one after another).
+      the token run concurrently (per-stream first tokens within the C4 timings, not one after another).
 - [ ] Pi, VS Code and opencode (`sync-opencode.ps1`, restart opencode) list the size under the `strata` provider;
       the entry's display name says "3 slots".
 - [ ] OpenCode background compaction on for this size only (Paul asked 2026-12-08; it is off globally because on a
@@ -172,9 +172,9 @@ boxes) and PR #50's `strata/<size>` names for sizes sharing an id.
       summary waits for a slot.
 - [ ] AGENTS.md § Strata sizes list and README updated.
 
-### C4 — Q8 with several conversations: what fits with every expert in VRAM · Opus 5.5 / medium {#c4}
+### ~~C4 — Q8 with several conversations: what fits with every expert in VRAM~~ · Opus 5.5 / medium — SHIPPED 2026-12-10 {#c4}
 
-**Status:** measured 2026-12-10 (README § Q8 with every expert in VRAM); waits on Paul's pick. Q8 at 3 × 262,144
+**Status:** done 2026-12-10 (README § Q8 with every expert in VRAM). **Paul picked `qwen4-35b-a3b-q8-par3`.** Q8 at 3 × 262,144
 holds all 10,240 experts only with the picture reader on the CPU; with it on GPU 1 (the config now) 9,851 and 62 tok/s
 per stream at 3, against the Q4 split's 85.
 Paul asked 2026-12-10: some users report Qwen4 answering inconsistently at Q4, so he wants
@@ -213,5 +213,7 @@ of 10,240 experts in VRAM, the slot sessions taking 1.26 GiB per card from the e
       pinned with `"vision"."cuda_device": 1` and `--vram-reserve-later-mib 1728`: 9,851 experts (96%), 4.2 s a
       screenshot against ~40 s on the CPU, 62 tok/s per stream at 3 against 66. Unpinned, it started on GPU 0 once in
       four starts. The on-demand reader (`"elastic"`) cannot help: the engine turns `--vram-elastic` off on a split.
-- [ ] Paul picks Q4 split, Q8 at 2, or Q8 at 3; the size not picked is deleted with its catalog row, and C3 wires the
+- [x] Paul picks Q4 split, Q8 at 2, or Q8 at 3; the size not picked is deleted with its catalog row, and C3 wires the
       pick.
+      Result: **Paul picked Q8 at 3 with the reader on GPU 1** (2026-12-10). The Q4 split's config pair, log and
+      catalog row are deleted.
