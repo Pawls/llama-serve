@@ -91,7 +91,8 @@ foreach ($id in $strataById.Keys) {
     $name = if ($sizes.Count -gt 1) { "$id (Strata: $($sizes.Size -join ' or '), whichever runs)" }
             elseif ($oldName -and $oldName -notmatch $sharedName) { $oldName }
             else { "$id (Strata)" }
-    $context = ($sizes.Context | Measure-Object -Minimum).Minimum
+    # The largest, so a 1M size stays whole; on a smaller one the server's overflow error makes opencode compact.
+    $context = ($sizes.Context | Measure-Object -Maximum).Maximum
     # On :8411 the id cannot say which size runs, so one one-slot size among them turns background compaction off.
     $strata[$id] = New-Model $name $context (-not ($sizes.Vision -contains $false)) $strataEffort $OutputLimits[$id] -Background:(($sizes.Slots | Measure-Object -Minimum).Minimum -gt 1)
 }

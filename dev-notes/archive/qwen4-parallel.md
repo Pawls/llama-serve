@@ -17,13 +17,13 @@
 >
 > **Flow:** lean
 >
-> **Next:** C3: wire `qwen4-35b-a3b-q8-par3` (Paul's pick in C4) into the tray, catalog and every client
+> **Closed 2026-12-10:** every slice shipped; `qwen4-35b-a3b-q8-par3` is the kept size.
 >
 > **Branch:** `feat/qwen4-parallel`
 
 - ~~[C1 — A Qwen4 size with 3 slots that keeps every expert in VRAM](#c1)~~
 - ~~[C2 — Concurrency bench and the keep-or-drop numbers](#c2)~~
-- [C3 — The new size in the tray, the catalog and every client](#c3)
+- ~~[C3 — The new size in the tray, the catalog and every client](#c3)~~
 - ~~[C4 — Q8 with several conversations: what fits with every expert in VRAM](#c4)~~
 
 ## Traps
@@ -140,9 +140,9 @@ Cancel if no build holds 2 slots of 262,144 with every expert in VRAM: record th
 
 Cancel (archive the plan, delete the C1 config) if Paul drops it.
 
-### C3 — The new size in the tray, the catalog and every client · Sonnet 5.5 / medium {#c3}
+### ~~C3 — The new size in the tray, the catalog and every client~~ · Sonnet 5.5 / medium — SHIPPED 2026-12-10 {#c3}
 
-**Status:** wired 2026-12-10; the two checks that load Strata wait for Paul's go. Follows the Qwen4 install (`dev-notes/archive/qwen4-35b-a3b_SHIPPED.md`, client and catalog
+**Status:** done 2026-12-10. Follows the Qwen4 install (`dev-notes/archive/qwen4-35b-a3b_SHIPPED.md`, client and catalog
 boxes) and PR #50's `strata/<size>` names for sizes sharing an id.
 **Touches:** `tray/LlamaTray.cs` (`StrataSizes`), `model-catalog.json`, `~\.pi\agent\models.json`,
 `%APPDATA%\Code\User\chatLanguageModels.json`, `sync-opencode.ps1` output, README.md, AGENTS.md
@@ -163,15 +163,17 @@ boxes) and PR #50's `strata/<size>` names for sizes sharing an id.
       `Test-StrataGpu1` already refuses a two-GPU config.
       Result: it passed before any change; the check stays as a pin and no switchboard code changed.
 - [x] `.\test-switchboard.ps1` passes, and the front door lists `strata/qwen4-35b-a3b-q8-par3`.
-- [ ] **Parallel through the front door:** 3 streams of `bench-concurrent.py` against `http://127.0.0.1:8409` with
+- [x] **Parallel through the front door:** 3 streams of `bench-concurrent.py` against `http://127.0.0.1:8409` with
       the token run concurrently (per-stream first tokens within the C4 timings, not one after another).
+      Result (Paul's go, task #107): first tokens at 1.1 / 2.3 / 3.4 s (C4: ~2.1), all three decoding at once, median
+      57 tok/s per stream and 174 total against 62 / 189 direct; one round, no errors.
 - [x] Pi, VS Code and opencode (`sync-opencode.ps1`, restart opencode) list the size under the `strata` provider;
       the entry's display name says "3 slots".
       **Ruling:** Pi, VS Code and the direct `strata` provider have one entry per model id, so there is no separate
       3-slot entry: Pi's and VS Code's shared entry is renamed "Qwen4 35B-A3B (Strata: 1M, or 3 slots of 262K)" and
       keeps 1M. opencode's `strata` entry takes the smallest context of the three, 262K. Only the front door's
       `strata/qwen4-35b-a3b-q8-par3` names the size alone. opencode still needs a restart to read the new file.
-- [ ] OpenCode background compaction on for this size only (Paul asked 2026-12-08; it is off globally because on a
+- [x] OpenCode background compaction on for this size only (Paul asked 2026-12-08; it is off globally because on a
       one-slot model the summary request blocks the live turn). OpenCode 2.4.5 has no per-model switch. From its code,
       untested: it skips the background summary when the last reply is older than the model's `settings.cache.ttl`
       minus 30 s, so `"ttl": "1s"` turns it off for one model. `sync-opencode.ps1` sets that on every other model
@@ -180,7 +182,14 @@ boxes) and PR #50's `strata/<size>` names for sizes sharing an id.
       ~163k of context, that a one-slot model gets no second request and this size does. With all 3 slots busy the
       summary waits for a slot.
       **Note:** config written and tested (`sync-opencode.tests.ps1` § slots): `Get-StrataConfigs` now reports
-      `Slots` from `--batch`, and only multi-slot entries go without the ttl. The server-log check has not run.
+      `Slots` from `--batch`, and only multi-slot entries go without the ttl.
+      Result: two-turn sessions to ~180k tokens on the loaded 3-slot size. Its own front-door entry sent a summary
+      request while the second prompt was still being read, and another after the reply. The direct `strata` entry
+      (ttl 1s, same server) sent the reply request alone.
+      **Ruling (Paul, task #108: keep 1M):** the shared entries keep 1M in Pi, VS Code and, from this slice's last
+      commit, opencode (`sync-opencode.ps1` takes the largest context of the sizes sharing an id; it took the
+      smallest). Past 262K on the 3-slot size Strata answers 400; Pi 1.6.0 and opencode 2.4.5 each compacted and
+      resent by themselves, tried with two ~170k-token attachments. VS Code not tried.
 - [x] AGENTS.md § Strata sizes list and README updated.
 
 ### ~~C4 — Q8 with several conversations: what fits with every expert in VRAM~~ · Opus 5.5 / medium — SHIPPED 2026-12-10 {#c4}

@@ -148,8 +148,11 @@ What it does with a request, and what it will not do:
   1M UD-Q8_K_XL (to the single-card UD-Q4_K_XL while GPU 0 is reserved); `strata/qwen4-35b-a3b-custom-ud-q8-k-xl`,
   `strata/qwen4-35b-a3b-ud-q4_k_xl` and `strata/qwen4-35b-a3b-q8-par3` (3 conversations at 262K each) always mean that
   size, and are the three entries opencode's front-door provider lists. On :8411 itself the id cannot pick a size, so
-  opencode's `strata` provider has one entry naming all three, at the smallest context (262K), and Pi and VS Code have
-  one entry for it ("1M, or 3 slots of 262K").
+  opencode's `strata` provider has one entry naming all three, and Pi and VS Code have one for it ("1M, or 3 slots of
+  262K"). Those shared entries keep the largest context, 1M. While the 3-slot size runs, a conversation past 262K gets
+  Strata's 400 "request exceeds the context window"; Pi and opencode then compact and resend by themselves (both tried
+  2026-12-10 with two attached files of ~170k tokens each; VS Code not tried). The newest message is summarized too
+  when it alone is that large. opencode's front-door `strata/<size>` entries each carry their own size's context.
 - Toggling **Share router on the network** moves the front door's listener, but waits until its running replies
   have ended (closing a listener aborts them).
 - Clients keep their current configs; to use the front door, point their base URL at 8409 and give them the token
@@ -165,8 +168,10 @@ What it does with a request, and what it will not do:
   background as a session nears its limit; on a one-slot server that request blocks the live turn. The global switch
   (`compaction.background`) is not per model, so `sync-opencode.ps1` removes it and gives every one-slot entry
   `"settings": { "cache": { "ttl": "1s" } }`: opencode skips the summary when the last reply is older than the ttl less
-  30 s (read from opencode 2.4.5's code; not yet seen in a server log). Only `strata/qwen4-35b-a3b-q8-par3` goes
-  without, so with all 3 slots busy its summary waits for one.
+  30 s (read from opencode 2.4.5's code). Only `strata/qwen4-35b-a3b-q8-par3` goes without, so with all 3 slots busy
+  its summary waits for one. Seen in Strata's log 2026-12-10, on a session of ~180k tokens: the 3-slot size's entry
+  sent a summary request beside the reply, a one-slot entry on the same server sent only the reply. Compaction at the
+  limit itself is unchanged on every model.
 - **What "default" means in opencode's effort picker.** Picking no variant sends no effort, so the server's own default
   applies. Each is pinned since 2026-11-30: router Qwen3.8 presets `xhigh` (`chat-template-kwargs` in `presets.ini`),
   every Strata config `high` (`"reasoning_effort"` in each `strata-*.json`; Strata accepts only none, low, medium and
@@ -716,6 +721,10 @@ Net tok/s from `bench-depth.ps1 -Depth 2000,52000`, thinking off, both GPUs unde
 Engine 0.1.76 with the new drafter, one round each: two GPUs code 182.7 / 176.4, essay 146.5 / 139.8 (within the rounds above); single card code 200.0 / 185.5, essay 159.8 / 149.4 against 192.4 / 175.8 and 158.6 / 147.1 on 2026-12-05 (0.1.74, old drafter). Both: no VRAM LOW in the start log (two GPUs 1,472 / 1,922 MiB free, single card 590 MiB on GPU 1), tool calls 3/3, screenshot 23/24 codes (two GPUs 4.1 s, single card 39 s).
 
 ### Qwen4 with three slots (measured 2026-12-10)
+
+The size kept is `qwen4-35b-a3b-q8-par3` (below). Through the front door three streams run side by side at a median 57
+tok/s each, 174 total, first tokens after 1.1-3.4 s (one round, `logs\bench-concurrent-c3-door.jsonl`; 62 and 189
+direct on :8411).
 
 `qwen4-35b-a3b-q4-split-par3` (a trial size, deleted 2026-12-10 when Paul picked Q8 with 3 slots, below) served three conversations at once, each with its own 262,144-token context: UD-Q4_K_XL on both GPUs (`"layer_split": "20"`), `--batch 3`, `--batch-groups 1`, `"env": {"STRATA_BATCH_MTP": "1"}`. All 10,240 experts stay in VRAM (8,620 / 5,742 MiB free after load, 22.8 GB RAM free), tool calls 3/3. The engine's flag is `--batch N`; `--parallel` is refused (`unknown argument`), and `--max-context` is per slot. Strata's launcher drops `--batch-mtp` from a Qwen4 config's `args`, so the drafters per slot come from the environment variable. `"layer_split": "auto"` put only layers 0-7 on GPU 0 and kept 90% of the experts in VRAM.
 
