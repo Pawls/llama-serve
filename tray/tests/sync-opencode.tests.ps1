@@ -64,8 +64,14 @@ try {
     Copy-Item (Join-Path $Fixtures 'strata') $slotDir -Recurse
     Set-Content (Join-Path $slotDir 'strata-big-par3.json') '{ "model_name": "big-model", "gpu": [0, 1], "args": ["--max-context", "262144", "--vision", "--batch", "3"] }'
     Set-Content (Join-Path $slotDir 'run-big-par3.bat') ''
+    # The engine also spells it --slots (Strata's BATCHING.md); a value that is not a number counts as one slot.
+    Set-Content (Join-Path $slotDir 'strata-big-par2.json') '{ "model_name": "big-model", "gpu": 1, "args": ["--max-context", "131072", "--slots", "2"] }'
+    Set-Content (Join-Path $slotDir 'strata-big-auto.json') '{ "model_name": "big-model", "gpu": 1, "args": ["--max-context", "131072", "--batch", "auto"] }'
+    Set-Content (Join-Path $slotDir 'run-big-par2.bat') ''
+    Set-Content (Join-Path $slotDir 'run-big-auto.bat') ''
     $seed = Join-Path $out 'slots.jsonc'
     Set-Content $seed '{ "compaction": { "background": false }, "mcp": { "kept": true } }'
+    $script:Warnings = @()
     $slotSources = $fixtureSources.Clone()
     $slotSources.StrataDir = $slotDir
     $p = Sync 'slots' ($slotSources + @{ OutputLimits = @{} })
@@ -80,6 +86,12 @@ try {
     Check 'a router preset has the ttl' (Ttl $p.'llama-router'.models['vision-mtp']) '1s'
     Check 'and its front-door entry' (Ttl $door['vision-mtp']) '1s'
     Check 'a ninfer profile has the ttl' (Ttl $p.ninfer.models['inkling-2-mini']) '1s'
+    Check 'a size spelled --slots counts too' (Ttl $door['strata/big-par2']) ''
+    Check 'and is named by its slots' $door['strata/big-par2'].name 'big-par2, 2 slots (Strata, front door)'
+    Check 'a slot count that is not a number is one slot' (Ttl $door['strata/big-auto']) '1s'
+    Check 'and warns' ([bool]($script:Warnings -match 'big-auto')) $true
+    # The 1 s ttl would also set opencode's keep-alive interval, so warming is pinned off beside it.
+    Check 'a ttl entry never warms its cache' $p.ninfer.models['inkling-2-mini'].settings.cache.warming $false
     Check 'the global background switch is gone' ($written.Contains('compaction')) $false
     Check 'other keys are kept' $written.mcp.kept $true
 
