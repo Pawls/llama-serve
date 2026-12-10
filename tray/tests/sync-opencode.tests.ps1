@@ -32,6 +32,9 @@ try {
     Check 'Strata entry carries the output limit' $p.strata.models['big-model'].limit.output 393216
     Check 'front door, first size' $p.'llama-serve'.models['strata/big'].limit.output 393216
     Check 'front door, second size' $p.'llama-serve'.models['strata/big-gpu1'].limit.output 393216
+    # :8411 cannot say which size runs. The largest keeps a 1M size usable; the client compacts on the server's overflow error.
+    Check 'a shared id gets the largest context of its sizes' $p.strata.models['big-model'].limit.context 262144
+    Check 'and each size on the front door its own' $p.'llama-serve'.models['strata/big-gpu1'].limit.context 131072
     Check 'a model without a limit gets none' $p.strata.models['blind-model'].limit.Contains('output') $false
     Check 'no warning when every limit names a Strata id' $script:Warnings.Count 0
 
