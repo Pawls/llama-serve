@@ -17,12 +17,12 @@
 >
 > **Flow:** lean
 >
-> **Next:** C2's last box: Paul's keep-or-drop call on the Q4 split (README § Qwen4 with three slots), then C4
+> **Next:** C4: Q8 with 2 and 3 slots (needs Paul's go to load Strata on both GPUs; check `nvidia-smi` first)
 >
 > **Branch:** `feat/qwen4-parallel`
 
 - ~~[C1 — A Qwen4 size with 3 slots that keeps every expert in VRAM](#c1)~~
-- [C2 — Concurrency bench and the keep-or-drop numbers](#c2)
+- ~~[C2 — Concurrency bench and the keep-or-drop numbers](#c2)~~
 - [C3 — The new size in the tray, the catalog and every client](#c3)
 - [C4 — Q8 with several conversations: what fits with every expert in VRAM](#c4)
 
@@ -80,9 +80,9 @@ fallback `...-q4-split-par3` pair), both GPUs, Strata on :8411
 
 Cancel if no build holds 2 slots of 262,144 with every expert in VRAM: record the numbers in README and archive.
 
-### C2 — Concurrency bench and the keep-or-drop numbers · Opus 5.5 / high {#c2}
+### ~~C2 — Concurrency bench and the keep-or-drop numbers~~ · Opus 5.5 / high — SHIPPED 2026-12-10 {#c2}
 
-**Status:** measured 2026-12-10 (README § Qwen4 with three slots); waits on Paul's keep-or-drop call. Kept arm:
+**Status:** done 2026-12-10 (README § Qwen4 with three slots). **Paul kept the Q4 split** (2026-12-10). Kept arm:
 `STRATA_BATCH_MTP=1` + `--batch-groups 1`, 85 tok/s per stream at 3 streams (259 total), 228 alone.
 **Touches:** `bench-concurrent.py` (new), `logs\bench-concurrent-*`, README.md, Strata on :8411
 **After:** C1
@@ -132,10 +132,11 @@ Cancel if no build holds 2 slots of 262,144 with every expert in VRAM: record th
       more than the writers gain.
 - [x] Best arm's flags in the config; README section "Qwen4 with three slots" with the table, the date, both GPUs
       undervolted, and the arms.
-- [ ] Paul's keep-or-drop call in the Status line. Recommendation to give him: keep if 3 streams each hold ≥ 60
+- [x] Paul's keep-or-drop call in the Status line. Recommendation to give him: keep if 3 streams each hold ≥ 60
       tok/s and the writers' floor during the read is ≥ 10 tok/s.
       Recommendation given 2026-12-10: keep. 85 tok/s per stream passes; the 1 s floor misses, but the writers'
       longest pause during a 50k read is 1.1 s and they average 43.5 tok/s through it.
+      Result: Paul chose keep, 2026-12-10. C4 may still replace it with a Q8 size.
 
 Cancel (archive the plan, delete the C1 config) if Paul drops it.
 
