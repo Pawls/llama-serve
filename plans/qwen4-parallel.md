@@ -17,9 +17,10 @@
 >
 > **Flow:** lean
 >
-> **Next:** C1, start Q8 with 3 slots and read the start log (needs Paul's go: it loads Strata on both GPUs)
+> **Next:** C1, from its second box: start Q8 with 3 slots and read the start log (needs Paul's go: it loads Strata on
+> both GPUs)
 >
-> **Branch:** `feat/qwen4-parallel` (not cut yet)
+> **Branch:** `feat/qwen4-parallel`
 
 - [C1 — A Qwen4 size with 3 slots that keeps every expert in VRAM](#c1)
 - [C2 — Concurrency bench and the keep-or-drop numbers](#c2)
@@ -36,15 +37,15 @@
 
 ### C1 — A Qwen4 size with 3 slots that keeps every expert in VRAM · Opus 5.5 / medium {#c1}
 
-**Status:** not started. Q8 is tried first because it is the more accurate build and already holds all 10,240
-experts in VRAM with 2,568 / 1,400 MiB free at 1M; three 262K slots may fit in that room. The Q4 split is built only
-if Q8 does not fit.
+**Status:** config pair written 2026-12-10; nothing loaded yet. Q8 is tried first because it is the more accurate
+build and already holds all 10,240 experts in VRAM with 2,568 / 1,400 MiB free at 1M; three 262K slots may fit in that
+room. The Q4 split is built only if Q8 does not fit.
 **Touches:** `F:\AI\strata\terminal\strata-qwen4-35b-a3b-q8-par3.json` and `run-qwen4-35b-a3b-q8-par3.bat` (new; the
 fallback `...-q4-split-par3` pair), both GPUs, Strata on :8411
 **After:** none
 **Seam:** `start-strata.ps1 -Model <size>`, the engine start log, `GET http://127.0.0.1:8411/slots`
 
-- [ ] `qwen4-35b-a3b-q8-par3`: copies of `strata-qwen4-35b-a3b-custom-ud-q8-k-xl.json` and its `run-*.bat`. Rename
+- [x] `qwen4-35b-a3b-q8-par3`: copies of `strata-qwen4-35b-a3b-custom-ud-q8-k-xl.json` and its `run-*.bat`. Rename
       the size in the bat's `title` and `--config` path and in the JSON's `"log"`; set `"display_name"` to
       `UD-Q8_K_XL, 3 slots`; leave `args_written` (setup's record), packs, `before_load`, `idle_unload_s` and every
       other key as copied. Add `"--parallel", "3"` to `args` (the form `setup.py` writes, line ~967) and set
@@ -52,6 +53,9 @@ fallback `...-q4-split-par3` pair), both GPUs, Strata on :8411
       the total (QWEN4_35B.md §6 against §7); start with 262144, and if `/slots` shows `n_ctx` 87,381 per slot, change
       it to 786432 and redo the VRAM box. `--kv-resident 32768` (the VRAM window, per slot), `--spec`, `--prefill`
       and the VRAM reserves stay as copied; a `LOW` line is fixed only by the reserve value the log asks for.
+      **Ruling:** the `model-catalog.json` row for `qwen4-35b-a3b-q8-par3` lands in C1, not C3: once the config pair
+      exists, `test-model-finder.ps1`'s real-launch-files check fails without a row. The row has no `speed` until C2
+      measures one. If C2 drops the size, delete the row with the config.
 - [ ] Started with `start-strata.ps1 -Model qwen4-35b-a3b-q8-par3`; `GET /slots` lists 3 slots, each `n_ctx` ≥ 262,144.
 - [ ] Start log: all 10,240 experts in VRAM, no `LOW` line, no `page-locking refused`. Record VRAM free per card and
       free RAM after load, memory saver off (pass: ≥ 8 GB free).
