@@ -144,10 +144,12 @@ What it does with a request, and what it will not do:
 
 - **Equal ids.** ninfer's `qwen3.8-27b` is also a router preset, so the list shows the second one as
   `ninfer/qwen3.8-27b`; the front door sends the engine its own id. Ids match exactly first, then ignoring case.
-  Qwen4's two Strata builds share `qwen4-35b-a3b-ud-q4_k_xl`: that id goes to whichever build runs, otherwise to
-  UD-Q8_K_XL (to the single-card UD-Q4_K_XL while GPU 0 is reserved); `strata/qwen4-35b-a3b-custom-ud-q8-k-xl` and
-  `strata/qwen4-35b-a3b-ud-q4_k_xl` always mean that build, and are the two entries opencode's front-door provider
-  lists. On :8411 itself the id cannot pick a build, so opencode's `strata` provider has one entry naming both.
+  Qwen4's three Strata sizes share `qwen4-35b-a3b-ud-q4_k_xl`: that id goes to whichever size runs, otherwise to the
+  1M UD-Q8_K_XL (to the single-card UD-Q4_K_XL while GPU 0 is reserved); `strata/qwen4-35b-a3b-custom-ud-q8-k-xl`,
+  `strata/qwen4-35b-a3b-ud-q4_k_xl` and `strata/qwen4-35b-a3b-q8-par3` (3 conversations at 262K each) always mean that
+  size, and are the three entries opencode's front-door provider lists. On :8411 itself the id cannot pick a size, so
+  opencode's `strata` provider has one entry naming all three, at the smallest context (262K), and Pi and VS Code have
+  one entry for it ("1M, or 3 slots of 262K").
 - Toggling **Share router on the network** moves the front door's listener, but waits until its running replies
   have ended (closing a listener aborts them).
 - Clients keep their current configs; to use the front door, point their base URL at 8409 and give them the token
@@ -159,6 +161,12 @@ What it does with a request, and what it will not do:
   `headers.Authorization` is `Bearer {file:F:/AI/llama-serve/logs/switchboard-token}`, which opencode reads when it loads
   the config. (`settings.apiKey` with `{file:}` sent no request at all in opencode 2.4.1; the header does.) The front
   door must be ticked in the tray. Add `--archived` to `opencode run` for scripted runs.
+- **Background compaction in opencode: only on the 3-slot size.** opencode writes the compaction summary in the
+  background as a session nears its limit; on a one-slot server that request blocks the live turn. The global switch
+  (`compaction.background`) is not per model, so `sync-opencode.ps1` removes it and gives every one-slot entry
+  `"settings": { "cache": { "ttl": "1s" } }`: opencode skips the summary when the last reply is older than the ttl less
+  30 s (read from opencode 2.4.5's code; not yet seen in a server log). Only `strata/qwen4-35b-a3b-q8-par3` goes
+  without, so with all 3 slots busy its summary waits for one.
 - **What "default" means in opencode's effort picker.** Picking no variant sends no effort, so the server's own default
   applies. Each is pinned since 2026-11-30: router Qwen3.8 presets `xhigh` (`chat-template-kwargs` in `presets.ini`),
   every Strata config `high` (`"reasoning_effort"` in each `strata-*.json`; Strata accepts only none, low, medium and

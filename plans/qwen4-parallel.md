@@ -142,26 +142,35 @@ Cancel (archive the plan, delete the C1 config) if Paul drops it.
 
 ### C3 — The new size in the tray, the catalog and every client · Sonnet 5.5 / medium {#c3}
 
-**Status:** not started. Follows the Qwen4 install (`dev-notes/archive/qwen4-35b-a3b_SHIPPED.md`, client and catalog
+**Status:** wired 2026-12-10; the two checks that load Strata wait for Paul's go. Follows the Qwen4 install (`dev-notes/archive/qwen4-35b-a3b_SHIPPED.md`, client and catalog
 boxes) and PR #50's `strata/<size>` names for sizes sharing an id.
 **Touches:** `tray/LlamaTray.cs` (`StrataSizes`), `model-catalog.json`, `~\.pi\agent\models.json`,
 `%APPDATA%\Code\User\chatLanguageModels.json`, `sync-opencode.ps1` output, README.md, AGENTS.md
 **After:** C4 (it wires the size Paul picks there; only if he keeps one)
 **Seam:** `.\test-model-finder.ps1`, `.\test-switchboard.ps1`, the tray menu
 
-- [ ] `StrataSizes` gets `new StrataSize("qwen4-35b-a3b-q8-par3", "Qwen4 35B-A3B UD-Q8_K_XL, 3 conversations at
+- [x] `StrataSizes` gets `new StrataSize("qwen4-35b-a3b-q8-par3", "Qwen4 35B-A3B UD-Q8_K_XL, 3 conversations at
       262K", null)` after the two Qwen4 rows (the label names the build C4 picked); `install-tray.ps1` rerun, and the
       reply says the tray restarted.
-- [ ] `model-catalog.json` row (C1 added it without `speed`): add C4's speeds (`q8x3-gpuvis1`); `.\test-model-finder.ps1` passes.
-- [ ] Red test first in `tray\tests` (run by `.\test-switchboard.ps1`): a third Strata size sharing
+      Note: the constructor takes four arguments; the row is name "Qwen4 35B-A3B UD-Q8_K_XL, 3 slots", detail "3
+      conversations at 262K, images".
+- [x] `model-catalog.json` row (C1 added it without `speed`): add C4's speeds (`q8x3-gpuvis1`); `.\test-model-finder.ps1` passes.
+      **Ruling:** `"speed": {"code": 187}` (one stream of `bench-concurrent.py`, not `bench-depth.ps1`) and no prose
+      figure; the 62 tok/s per stream is in the description.
+- [x] Red test first in `tray\tests` (run by `.\test-switchboard.ps1`): a third Strata size sharing
       `qwen4-35b-a3b-ud-q4_k_xl` gets its own `strata/<size>` name. If it passes before any change, PR #50's
       `SwitchTarget.Add` already covers it: say so and change no code. GPU 0 reservation needs nothing new:
       `Test-StrataGpu1` already refuses a two-GPU config.
-- [ ] `.\test-switchboard.ps1` passes, and the front door lists `strata/qwen4-35b-a3b-q8-par3`.
+      Result: it passed before any change; the check stays as a pin and no switchboard code changed.
+- [x] `.\test-switchboard.ps1` passes, and the front door lists `strata/qwen4-35b-a3b-q8-par3`.
 - [ ] **Parallel through the front door:** 3 streams of `bench-concurrent.py` against `http://127.0.0.1:8409` with
       the token run concurrently (per-stream first tokens within the C4 timings, not one after another).
-- [ ] Pi, VS Code and opencode (`sync-opencode.ps1`, restart opencode) list the size under the `strata` provider;
+- [x] Pi, VS Code and opencode (`sync-opencode.ps1`, restart opencode) list the size under the `strata` provider;
       the entry's display name says "3 slots".
+      **Ruling:** Pi, VS Code and the direct `strata` provider have one entry per model id, so there is no separate
+      3-slot entry: Pi's and VS Code's shared entry is renamed "Qwen4 35B-A3B (Strata: 1M, or 3 slots of 262K)" and
+      keeps 1M. opencode's `strata` entry takes the smallest context of the three, 262K. Only the front door's
+      `strata/qwen4-35b-a3b-q8-par3` names the size alone. opencode still needs a restart to read the new file.
 - [ ] OpenCode background compaction on for this size only (Paul asked 2026-12-08; it is off globally because on a
       one-slot model the summary request blocks the live turn). OpenCode 2.4.5 has no per-model switch. From its code,
       untested: it skips the background summary when the last reply is older than the model's `settings.cache.ttl`
@@ -170,7 +179,9 @@ boxes) and PR #50's `strata/<size>` names for sizes sharing an id.
       differ from the other Qwen4 sizes (the direct `strata` provider has one shared id). Check in the server log, past
       ~163k of context, that a one-slot model gets no second request and this size does. With all 3 slots busy the
       summary waits for a slot.
-- [ ] AGENTS.md § Strata sizes list and README updated.
+      **Note:** config written and tested (`sync-opencode.tests.ps1` § slots): `Get-StrataConfigs` now reports
+      `Slots` from `--batch`, and only multi-slot entries go without the ttl. The server-log check has not run.
+- [x] AGENTS.md § Strata sizes list and README updated.
 
 ### ~~C4 — Q8 with several conversations: what fits with every expert in VRAM~~ · Opus 5.5 / medium — SHIPPED 2026-12-10 {#c4}
 
