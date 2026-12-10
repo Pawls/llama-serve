@@ -18,6 +18,8 @@ New-Item -ItemType Directory -Force $out | Out-Null
 $script:Warnings = @()
 function Sync([string]$Name, [hashtable]$Arguments) {
     $config = Join-Path $out "$Name.jsonc"
+    # The record of the last started Strata size (logs\strata-size) must not reach a test.
+    if (-not $Arguments.ContainsKey('StrataSize')) { $Arguments = $Arguments + @{ StrataSize = '' } }
     & $Script -Config $config @Arguments -WarningVariable +script:Warnings -WarningAction SilentlyContinue | Out-Null
     (Get-Content $config -Raw | ConvertFrom-Json -AsHashtable).providers
 }
@@ -94,6 +96,27 @@ try {
     Check 'a ttl entry never warms its cache' $p.ninfer.models['inkling-2-mini'].settings.cache.warming $false
     Check 'the global background switch is gone' ($written.Contains('compaction')) $false
     Check 'other keys are kept' $written.mcp.kept $true
+
+    # start-strata.ps1 names the size it starts (sync-strata-size.ps1), and :8411 then serves that one: the shared
+    # id takes its context, pictures and slots instead of the largest of them all.
+    Write-Host 'started size'
+    $shared = { param($size) (Sync "started-$size" ($slotSources + @{ OutputLimits = @{}; StrataSize = $size })) }
+    $p = & $shared 'big-par2'
+    Check 'the shared id takes the started size''s context' $p.strata.models['big-model'].limit.context 131072
+    Check 'and its slots: no ttl on a multi-slot size' (Ttl $p.strata.models['big-model']) ''
+    Check 'and its pictures' ($p.strata.models['big-model'].capabilities.input -join ',') 'text'
+    Check 'the name still lists every size' $p.strata.models['big-model'].name 'big-model (Strata: big or big-auto or big-gpu1 or big-par2 or big-par3, whichever runs)'
+    Check 'front-door entries keep their own size' $p.'llama-serve'.models['strata/big'].limit.context 262144
+    Check 'another model is untouched' $p.strata.models['blind-model'].limit.context 98304
+    $p = & $shared 'big-gpu1'
+    Check 'a one-slot started size keeps the ttl' (Ttl $p.strata.models['big-model']) '1s'
+    Check 'and gives its context' $p.strata.models['big-model'].limit.context 131072
+    $p = & $shared 'gone'
+    Check 'a size no config has leaves the largest context' $p.strata.models['big-model'].limit.context 262144
+    Check 'and the ttl' (Ttl $p.strata.models['big-model']) '1s'
+    # The started size of another model says nothing about this id.
+    $p = & $shared 'blind'
+    Check 'another model''s size leaves the largest context' $p.strata.models['big-model'].limit.context 262144
 
     # Qwen's model card (Qwen/Qwen4-35B-A3B, Best Practices § Adequate Output Length): 262,144 reasoning + 131,072 answer.
     # Sizes come from the installed configs, so deleting one build does not fail the test.
