@@ -40,7 +40,8 @@ Clients that consume these servers (none of their configs are in this repo):
   entry. The **Strata** and **ninfer** groups were added by hand.
 - **opencode**: `~\.config\opencode\opencode.jsonc` has no model discovery, so [sync-opencode.ps1](./sync-opencode.ps1)
   regenerates its three providers (router, Strata, ninfer) from `presets.ini`, `F:\AI\strata\terminal\strata-*.json` and
-  `ninfer-profiles.json`. Rerun it after changing any of them and restart opencode.
+  `ninfer-profiles.json`. Rerun it after changing any of them and restart opencode. It turns opencode's background
+  compaction off per model (a 1 s cache ttl) for every one-slot model.
 - **agentmemory** (opencode's cross-session memory, :3111): global npm install of `@agentmemory/agentmemory` (0.9.35),
   started at sign-in by the scheduled task `agentmemory`; no LLM provider, so it makes no model calls. **MCP only since
   2026-12-08:** opencode reaches it through the `agentmemory` entry under `mcp` in `opencode.jsonc` (tools
@@ -159,13 +160,13 @@ Other moving parts (usage is in README.md):
 ## Strata
 
 - **Sizes installed:** Swift 1.5 IQ3_S (default; model id `swift-1.5-iq3_s`), Qwen3.8-Flash-Next IQ3_XXS, Unsloth
-  UD-Q4_K_XL, and two Qwen4-35B-A3B configs (below). Configs are `F:\AI\strata\terminal\strata-<size>.json`; the tray's
+  UD-Q4_K_XL, and three Qwen4-35B-A3B configs (below). Configs are `F:\AI\strata\terminal\strata-<size>.json`; the tray's
   Strata submenu has one item per size (`StrataSizes` in `LlamaTray.cs`, default first) and passes `-Model` to
   [start-strata.ps1](./start-strata.ps1) (default `swift-iq3_s`). Each client lists every id. Strata answers with
   whichever size is loaded, except that **since upstream's 2026-11-23 `check_model` (`terminal\serve\server.py`) a request naming
   another Strata-shaped id** (`qwen3.8-flash-next-*`, a bare size name such as `iq3_xxs`) **gets 404
-  `model_not_found`**; `swift-1.5-iq3_s`, the Qwen4 id and non-Strata names still reach the loaded size. **Qwen4's two
-  builds share one id**, so on :8411 no client can pick between them; opencode's front-door provider lists them as
+  `model_not_found`**; `swift-1.5-iq3_s`, the Qwen4 id and non-Strata names still reach the loaded size. **Qwen4's
+  three sizes share one id**, so on :8411 no client can pick between them; opencode's front-door provider lists them as
   `strata/<size>` ([sync-opencode.ps1](./sync-opencode.ps1), `SwitchTarget.Add` in [tray/Switchboard.cs](./tray/Switchboard.cs)).
 - **Do not start Strata, load a router model, or stop the router unprompted**: loading locks 17-36 GiB and can leave
   the PC unresponsive for up to a minute, and it takes the GPUs from whatever Paul is doing. (The front door does this
@@ -190,10 +191,11 @@ Other moving parts (usage is in README.md):
     `auto`**; put it back. Free RAM is ~4 GB at load and 1-1.5 GB during a bench, so run it with the memory saver.
 - **Qwen4-35B-A3B** (README § Qwen4-35B-A3B on Strata): `strata-qwen4-35b-a3b-custom-ud-q8-k-xl.json` (both GPUs, 1M,
   picture reader on the GPU) and `strata-qwen4-35b-a3b-ud-q4_k_xl.json` (GPU 1 alone, 1M, picture reader on the CPU,
-  allowed while GPU 0 is reserved). **Both use the model id `qwen4-35b-a3b-ud-q4_k_xl` on purpose**: Strata 0.2.27
-  turns pictures and the draft layer off for a Qwen4 id it does not know, so the tray tells the two apart by the size
-  it started. Both set `vision.max_tokens` 2048 (setup's 300 cannot read a 1080p screenshot). Its engine is a separate
-  component, `%LOCALAPPDATA%\Strata\components\shapes\q4_lite\engine\<version>\`; both configs name that version
+  allowed while GPU 0 is reserved). `strata-qwen4-35b-a3b-q8-par3.json` is the Q8 weights with `--batch 3`: three
+  conversations at 262K, both GPUs, picture reader pinned to GPU 1 (README § Qwen4 with three slots). **All use the model id `qwen4-35b-a3b-ud-q4_k_xl` on purpose**: Strata 0.2.27
+  turns pictures and the draft layer off for a Qwen4 id it does not know, so the tray tells them apart by the size
+  it started. All set `vision.max_tokens` 2048 (setup's 300 cannot read a 1080p screenshot). Its engine is a separate
+  component, `%LOCALAPPDATA%\Strata\components\shapes\q4_lite\engine\<version>\`; all three configs name that version
   folder in `vision.exe`, so a new engine needs the path changed. Update it with `shape_engine.ensure("q4_lite",
   <feed>)` (the same call setup makes; it test-starts, so the GPUs must be free). **The draft layer (`mtp-rt` beside
   each build's weights) is our own build** from Qwen's 2026-12-07 MTP weights; setup pins older ones and would rebuild

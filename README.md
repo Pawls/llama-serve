@@ -144,10 +144,15 @@ What it does with a request, and what it will not do:
 
 - **Equal ids.** ninfer's `qwen3.8-27b` is also a router preset, so the list shows the second one as
   `ninfer/qwen3.8-27b`; the front door sends the engine its own id. Ids match exactly first, then ignoring case.
-  Qwen4's two Strata builds share `qwen4-35b-a3b-ud-q4_k_xl`: that id goes to whichever build runs, otherwise to
-  UD-Q8_K_XL (to the single-card UD-Q4_K_XL while GPU 0 is reserved); `strata/qwen4-35b-a3b-custom-ud-q8-k-xl` and
-  `strata/qwen4-35b-a3b-ud-q4_k_xl` always mean that build, and are the two entries opencode's front-door provider
-  lists. On :8411 itself the id cannot pick a build, so opencode's `strata` provider has one entry naming both.
+  Qwen4's three Strata sizes share `qwen4-35b-a3b-ud-q4_k_xl`: that id goes to whichever size runs, otherwise to the
+  1M UD-Q8_K_XL (to the single-card UD-Q4_K_XL while GPU 0 is reserved); `strata/qwen4-35b-a3b-custom-ud-q8-k-xl`,
+  `strata/qwen4-35b-a3b-ud-q4_k_xl` and `strata/qwen4-35b-a3b-q8-par3` (3 conversations at 262K each) always mean that
+  size, and are the three entries opencode's front-door provider lists. On :8411 itself the id cannot pick a size, so
+  opencode's `strata` provider has one entry naming all three, and Pi and VS Code have one for it ("1M, or 3 slots of
+  262K"). Those shared entries keep the largest context, 1M. While the 3-slot size runs, a conversation past 262K gets
+  Strata's 400 "request exceeds the context window"; Pi and opencode then compact and resend by themselves (both tried
+  2026-12-10 with two attached files of ~170k tokens each; VS Code not tried). The newest message is summarized too
+  when it alone is that large. opencode's front-door `strata/<size>` entries each carry their own size's context.
 - Toggling **Share router on the network** moves the front door's listener, but waits until its running replies
   have ended (closing a listener aborts them).
 - Clients keep their current configs; to use the front door, point their base URL at 8409 and give them the token
@@ -159,6 +164,14 @@ What it does with a request, and what it will not do:
   `headers.Authorization` is `Bearer {file:F:/AI/llama-serve/logs/switchboard-token}`, which opencode reads when it loads
   the config. (`settings.apiKey` with `{file:}` sent no request at all in opencode 2.4.1; the header does.) The front
   door must be ticked in the tray. Add `--archived` to `opencode run` for scripted runs.
+- **Background compaction in opencode: only on the 3-slot size.** opencode writes the compaction summary in the
+  background as a session nears its limit; on a one-slot server that request blocks the live turn. The global switch
+  (`compaction.background`) is not per model, so `sync-opencode.ps1` removes it and gives every one-slot entry
+  `"settings": { "cache": { "ttl": "1s" } }`: opencode skips the summary when the last reply is older than the ttl less
+  30 s (read from opencode 2.4.5's code). Only `strata/qwen4-35b-a3b-q8-par3` goes without, so with all 3 slots busy
+  its summary waits for one. Seen in Strata's log 2026-12-10, on a session of ~180k tokens: the 3-slot size's entry
+  sent a summary request beside the reply, a one-slot entry on the same server sent only the reply. Compaction at the
+  limit itself is unchanged on every model.
 - **What "default" means in opencode's effort picker.** Picking no variant sends no effort, so the server's own default
   applies. Each is pinned since 2026-11-30: router Qwen3.8 presets `xhigh` (`chat-template-kwargs` in `presets.ini`),
   every Strata config `high` (`"reasoning_effort"` in each `strata-*.json`; Strata accepts only none, low, medium and
@@ -666,7 +679,7 @@ From PowerShell: `.\memory-saver.ps1 -Mode Status` lists the candidates with the
 
 ## Qwen4-35B-A3B on Strata (measured 2026-12-04 and 2026-12-05)
 
-[Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) (released 2026-12-03, 3B active, native 1M context, images) replaced Qwen3.6-35B-A3B. It runs on Strata (code v0.2.28+ since 2026-12-07) with its own engine, `strata-q4-lite` (0.1.76 since 2026-12-07, before that 0.1.74), installed as a component in `%LOCALAPPDATA%\Strata\components\shapes\q4_lite\`. Two builds, both started from the tray's Strata menu or `start-strata.ps1 -Model <size>`:
+[Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) (released 2026-12-03, 3B active, native 1M context, images) replaced Qwen3.6-35B-A3B. It runs on Strata (code v0.2.28+ since 2026-12-07) with its own engine, `strata-q4-lite` (0.1.76 since 2026-12-07, before that 0.1.74), installed as a component in `%LOCALAPPDATA%\Strata\components\shapes\q4_lite\`. Two solo builds, both started from the tray's Strata menu or `start-strata.ps1 -Model <size>` (a third size serves [three conversations at once](#qwen4-with-three-slots-measured-2026-12-10)):
 
 | Size (`-Model`) | Weights | GPUs | Context | Code tok/s at 2k / 52k / 128k | Essay tok/s | Screenshot (24 codes) |
 |---|---|---|---|---|---|---|
@@ -706,6 +719,75 @@ Net tok/s from `bench-depth.ps1 -Depth 2000,52000`, thinking off, both GPUs unde
 **Code is 4-9% faster, prose unchanged.** The new drafter proposes more tokens per step (about 590 drafted for an 800-token reply against 545), so its acceptance ratio falls while more tokens land. `--spec 4` instead of setup's 3 (`qwen4_mtp_spec`, one round) gave code 196.2 / 179.0 but prose 143.6 / 130.1, so the configs stay at 3.
 
 Engine 0.1.76 with the new drafter, one round each: two GPUs code 182.7 / 176.4, essay 146.5 / 139.8 (within the rounds above); single card code 200.0 / 185.5, essay 159.8 / 149.4 against 192.4 / 175.8 and 158.6 / 147.1 on 2026-12-05 (0.1.74, old drafter). Both: no VRAM LOW in the start log (two GPUs 1,472 / 1,922 MiB free, single card 590 MiB on GPU 1), tool calls 3/3, screenshot 23/24 codes (two GPUs 4.1 s, single card 39 s).
+
+### Qwen4 with three slots (measured 2026-12-10)
+
+The size kept is `qwen4-35b-a3b-q8-par3` (below). Through the front door three streams run side by side at a median 57
+tok/s each, 174 total, first tokens after 1.1-3.4 s (one round, `logs\bench-concurrent-c3-door.jsonl`; 62 and 189
+direct on :8411).
+
+`qwen4-35b-a3b-q4-split-par3` (a trial size, deleted 2026-12-10 when Paul picked Q8 with 3 slots, below) served three conversations at once, each with its own 262,144-token context: UD-Q4_K_XL on both GPUs (`"layer_split": "20"`), `--batch 3`, `--batch-groups 1`, `"env": {"STRATA_BATCH_MTP": "1"}`. All 10,240 experts stay in VRAM (8,620 / 5,742 MiB free after load, 22.8 GB RAM free), tool calls 3/3. The engine's flag is `--batch N`; `--parallel` is refused (`unknown argument`), and `--max-context` is per slot. Strata's launcher drops `--batch-mtp` from a Qwen4 config's `args`, so the drafters per slot come from the environment variable. `"layer_split": "auto"` put only layers 0-7 on GPU 0 and kept 90% of the experts in VRAM.
+
+`python bench-concurrent.py <url> <model> --streams 1,2,3`: 2k-token prompts plus the code task, thinking off, 512 tokens forced, decode tok/s after the first token. Three interleaved rounds per arm, one restart per arm and round, both GPUs undervolted as usual (`logs\bench-concurrent-c2.txt`):
+
+| Arm | 1 stream | 2 streams, each / total | 3 streams, each / total | Time to first token at 3 |
+|---|---|---|---|---|
+| default | 229 | 100 / 199 | 79 / 237 | 1.1 s |
+| `STRATA_BATCH_MTP=1` (kept) | 228 | 121 / 241 | 85 / 259 | 1.2 s |
+| `STRATA_PIPED_CONCURRENT=1` | 222 | 100 / 199 | 79 / 237 | 1.2 s |
+| Q8 with 3 slots, default (one round) | 178 | 76 / 153 | 60 / 183 | 2.1 s |
+
+- **`STRATA_PIPED_CONCURRENT=1` does nothing here:** the engine turns it off "beside an expert source that stages its blobs", which a GGUF read in place is (both Qwen4 builds).
+- **One request alone loses nothing:** `bench-depth.ps1 -Depth 2000` on the kept arm gives code 223 / essay 179 net tok/s, against 200 / 160 on the single-card Q4 size.
+- **A long prompt slows the others but does not stop them.** Two writers decoding while a third request reads a 50k-token prompt (`--reader`, `logs\bench-concurrent-c2-reader.txt`, 3 rounds): the read takes 18.0 s, the writers average 43.5 tok/s during it and their longest pause is 1.1 s (the slots decode between the prompt's 4,096-token chunks for half a chunk's time). `STRATA_BATCH_DECODE_SHARE=2.0` gives the writers 88 tok/s during the read but doubles the read to 35.4 s, so it stays at the default.
+- **Q8 with 3 slots** (`qwen4-35b-a3b-q8-par3`), as C1 built it, holds 9,570 of 10,240 experts in VRAM. Alone it runs at the solo Q8 size's speed (178 against 179-183); three streams run 23% slower per stream than the Q4 split (one round).
+
+#### Q8 with every expert in VRAM (measured 2026-12-10)
+
+Four changes to the Q8 config put all 10,240 experts in VRAM at 3 × 262,144 (2,066 / 752 MiB VRAM free, 26.8 GB RAM free, no LOW line). `qwen4-35b-a3b-q8-par3` carries the first and fourth, and keeps the picture reader on the GPU, pinned to GPU 1, with the reserve back at 1728 (below), because BoxelBuilder sends many screenshots:
+
+- `--kv-resident 20480` (the engine's minimum, from 32768): each slot session takes 0.36 GiB per card instead of 0.42.
+- **The picture reader on the CPU** (`"vision"."gpu": false`). On the GPU, strata-vision takes 1,014 MiB on GPU 1. A 1080p screenshot then takes 39.3 s instead of ~4 s (23/24 codes read, as on the GPU).
+- `--vram-reserve-later-mib 400` (from 1728). In a split it is GPU 1's reserve, and at 1728 it held the room the picture reader used.
+- `"layer_split": "20"`. With GPU 1 freed, auto moved a layer there and left GPU 0 256 experts short.
+
+Experts in VRAM, one start each (3 slots of 262,144 unless the row says otherwise):
+
+| Config | Experts in VRAM |
+|---|---|
+| C1's Q8 config | 9,570 |
+| 2 slots | 9,842 |
+| 2 slots, `--kv-resident 20480` | 9,967 |
+| 3 slots, 131,072 each | 9,858 |
+| 2 slots, 524,288 each | 9,414 |
+| all four changes | 10,240 |
+| all four, 2 slots of 393,216 | 10,240 |
+| all four, 2 slots of 524,288 (reserve 640) | 10,094 |
+
+A shorter context helps less than it looks: the K/V streams from RAM, but each slot session's VRAM grows with `--max-context` (0.31 / 0.42 / 0.64 GiB per card at 128K / 256K / 512K). GPU 0's room also moves with what the desktop holds: the solo Q8 1M size held 9,963 on its last start that day.
+
+`bench-concurrent.py`, three interleaved rounds per arm, one restart per arm and round, both GPUs undervolted (`logs\bench-concurrent-c4.txt`):
+
+| Arm | 1 stream | 2 streams, each | 3 streams, each / total | Writers during a 50k read: mean, longest pause |
+|---|---|---|---|---|
+| Q4 split, 3 slots (kept in C2) | 228 | 121 | 85 / 259 | 43.5 tok/s, 1.1 s |
+| Q8, 3 slots | 202 | 88 | 66 / 199 | 22.2 tok/s, 1.2 s |
+| Q8, 3 slots, `STRATA_BATCH_MTP=1` (10,224 experts) | 188 | 98 | 70 / 213 | 27.4 tok/s, 1.2 s |
+| Q8, 2 slots of 393,216 | 200 | 106 | - | 1.2 tok/s, 8.7 s |
+| Q8, 2 slots of 393,216, `STRATA_BATCH_MTP=1` | 205 | 100 | - | - |
+
+- **On 2 slots a long prompt nearly stops the other conversation:** one writer beside a 50k read (3 rounds) gets 1.2 tok/s and waits up to 8.7 s. With 2 writers the reader gets no slot until one finishes, so that row measures nothing.
+- Q8 at 3 slots, tool calls 3/3.
+
+**The picture reader on the GPU (the config as it stands).** `"vision": {"gpu": true, "cuda_device": 1}`, `--vram-reserve-later-mib 1728` (the reader's room on GPU 1), the other two changes kept: 9,851 of 10,240 experts in VRAM (GPU 0 all 5,120), 2,080 / 906 MiB free, a 1080p screenshot in 4.2 s (23/24 codes) against 39-42 s on the CPU. One start, 3 rounds, not interleaved with the CPU arm it is set beside (`logs\bench-concurrent-c4.txt`, arm `q8x3-gpuvis1`):
+
+| Arm | 1 stream | 2 streams, each | 3 streams, each / total | Writers during a 50k read |
+|---|---|---|---|---|
+| Q8, 3 slots, reader on GPU 1 | 187 | 82 | 62 / 189 | 21.5 tok/s, 1.3 s |
+| Q8, 3 slots, reader on the CPU (above) | 202 | 88 | 66 / 199 | 22.2 tok/s, 1.2 s |
+
+- **Pin the reader to a card.** Without `cuda_device` it started on GPU 0 in one of four starts, which took GPU 0's expert cache down to 4,878 and its free VRAM to 1,510 MiB (the solo Q8 config `strata-qwen4-35b-a3b-custom-ud-q8-k-xl.json` does not pin it either).
+- **The on-demand reader does not work on a split.** `"elastic": true` with `"vram_elastic": true` would load the reader only for a picture, with the expert cache giving way while it runs. But on a layer split the engine turns `--vram-elastic` off (`logs\strata.log`: "on a layer split the expert cache cannot make room for the image encoder"), so the reader started on the CPU (41.6 s).
 
 ## ninfer-3090 (measured 2026-10-18)
 

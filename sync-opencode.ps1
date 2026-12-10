@@ -5,7 +5,7 @@
 #   .\sync-opencode.ps1            write ~\.config\opencode\opencode.jsonc (restart opencode to pick it up)
 #   .\sync-opencode.ps1 -WhatIf    print what would change, write nothing
 # Sources: presets.ini (router: model, ctx-size, mmproj, reasoning, chat-template-kwargs), F:\AI\strata\terminal\strata-*.json
-# (Strata: model_name, --max-context) and ninfer-profiles.json (ninfer: context, GPUs, file). Output limits are the
+# (Strata: model_name, --max-context, --batch or --slots) and ninfer-profiles.json (ninfer: context, GPUs, file). Output limits are the
 # -OutputLimits and -FileOutputLimits defaults below.
 # Run it after editing any of those. Strata's and ninfer's start-up scripts stay the owners of those values.
 # "default" in the effort picker sends no effort: each server pins what it answers then (README § opencode).
@@ -35,12 +35,18 @@ function Get-OldName([string]$Provider, [string]$Id) {
     if ($old -and $old.models -and $old.models[$Id]) { return $old.models[$Id].name }
 }
 
-function New-Model([string]$Name, [int]$Context, [bool]$Image, $Effort, $Output) {
+# opencode writes the compaction summary in the background, which on a one-slot server blocks the live turn. It has no
+# per-model switch, but skips the summary once the last reply is older than the model's cache ttl less 30 s, so a 1 s
+# ttl turns it off for that model alone (README § opencode).
+function New-Model([string]$Name, [int]$Context, [bool]$Image, $Effort, $Output, [switch]$Background) {
     $caps = [ordered]@{ tools = $true; input = @(if ($Image) { 'text', 'image' } else { 'text' }); output = @('text') }
     if ($Effort) { $caps.reasoning = $Effort }
     $limit = [ordered]@{ context = $Context }
     if ($Output) { $limit.output = $Output }
-    [ordered]@{ name = $Name; capabilities = $caps; limit = $limit }
+    $model = [ordered]@{ name = $Name; capabilities = $caps; limit = $limit }
+    # warming reads the same ttl as its keep-alive interval, so it stays off wherever the ttl is this short.
+    if (-not $Background) { $model.settings = @{ cache = @{ ttl = '1s'; warming = $false } } }
+    $model
 }
 
 $usedPatterns = @{}
@@ -69,7 +75,7 @@ foreach ($id in $routerPresets.Keys) {
     $router[$id] = New-Model $name ([int]$p['ctx-size']) ([bool]$p['mmproj']) $effort (Get-FileOutputLimit $p['model'])
 }
 
-# Strata: one entry per model id; :8411 serves the loaded size (AGENTS.md § Strata). Sizes that share an id (Qwen4's two builds)
+# Strata: one entry per model id; :8411 serves the loaded size (AGENTS.md § Strata). Sizes that share an id (Qwen4's)
 # cannot be told apart on :8411, so that entry's name gives every size and is always regenerated.
 $strata = [ordered]@{}
 $strataEffort = [ordered]@{ supported = $true; effort = @('low', 'medium', 'high'); toggle = $true }
@@ -86,8 +92,10 @@ foreach ($id in $strataById.Keys) {
     $name = if ($sizes.Count -gt 1) { "$id (Strata: $($sizes.Size -join ' or '), whichever runs)" }
             elseif ($oldName -and $oldName -notmatch $sharedName) { $oldName }
             else { "$id (Strata)" }
-    $context = ($sizes.Context | Measure-Object -Minimum).Minimum
-    $strata[$id] = New-Model $name $context (-not ($sizes.Vision -contains $false)) $strataEffort $OutputLimits[$id]
+    # The largest, so a 1M size stays whole; on a smaller one the server's overflow error makes opencode compact.
+    $context = ($sizes.Context | Measure-Object -Maximum).Maximum
+    # On :8411 the id cannot say which size runs, so one one-slot size among them turns background compaction off.
+    $strata[$id] = New-Model $name $context (-not ($sizes.Vision -contains $false)) $strataEffort $OutputLimits[$id] -Background:(($sizes.Slots | Measure-Object -Minimum).Minimum -gt 1)
 }
 foreach ($id in $OutputLimits.Keys) {
     if (-not $strataById.Contains($id)) { Write-Warning "-OutputLimits names $id, which no Strata config serves: its limit is not written." }
@@ -114,13 +122,14 @@ function Add-DoorModel([string]$Engine, [string]$Id, $Model) {
     $door[$(if ($door.Contains($Id)) { "$Engine/$Id" } else { $Id })] = $Model
 }
 function New-DoorModel($Model) {
-    New-Model ($Model.name -replace '\)$', ', front door)') $Model.limit.context ($Model.capabilities.input -contains 'image') $Model.capabilities.reasoning $Model.limit.output
+    New-Model ($Model.name -replace '\)$', ', front door)') $Model.limit.context ($Model.capabilities.input -contains 'image') $Model.capabilities.reasoning $Model.limit.output -Background:(-not $Model.Contains('settings'))
 }
 foreach ($id in $router.Keys) { Add-DoorModel 'router' $id (New-DoorModel $router[$id]) }
 foreach ($id in $strata.Keys) {
     if ($strataById[$id].Count -eq 1) { Add-DoorModel 'strata' $id (New-DoorModel $strata[$id]); continue }
     foreach ($s in $strataById[$id]) {
-        $door["strata/$($s.Size)"] = New-Model "$($s.Size) (Strata, front door)" $s.Context $s.Vision $strataEffort $OutputLimits[$id]
+        $name = if ($s.Slots -gt 1) { "$($s.Size), $($s.Slots) slots" } else { $s.Size }
+        $door["strata/$($s.Size)"] = New-Model "$name (Strata, front door)" $s.Context $s.Vision $strataEffort $OutputLimits[$id] -Background:($s.Slots -gt 1)
     }
 }
 foreach ($id in $ninfer.Keys) { Add-DoorModel 'ninfer' $id (New-DoorModel $ninfer[$id]) }
@@ -140,6 +149,11 @@ $existing.providers = [ordered]@{
         headers = [ordered]@{ Authorization = "Bearer {file:$tokenFile}" }; models = $door }
 }
 $existing.disabled_providers = $DisableProviders
+# The global switch would also turn off the multi-slot sizes' background compaction.
+if ($existing.compaction) {
+    $existing.compaction.Remove('background')
+    if (-not $existing.compaction.Count) { $existing.Remove('compaction') }
+}
 $header = "// Generated by F:\AI\llama-serve\sync-opencode.ps1 (providers only; other keys are kept). Edit the sources, then rerun it.`n" +
     "// The llama-serve provider (:8409) needs the tray's front door on and starts whichever engine serves the model.`n" +
     "// Router autostarts; Strata (:8411) and ninfer (:8412) start from the tray and only one engine holds the GPUs.`n"

@@ -32,6 +32,9 @@ try {
     Check 'Strata entry carries the output limit' $p.strata.models['big-model'].limit.output 393216
     Check 'front door, first size' $p.'llama-serve'.models['strata/big'].limit.output 393216
     Check 'front door, second size' $p.'llama-serve'.models['strata/big-gpu1'].limit.output 393216
+    # :8411 cannot say which size runs. The largest keeps a 1M size usable; the client compacts on the server's overflow error.
+    Check 'a shared id gets the largest context of its sizes' $p.strata.models['big-model'].limit.context 262144
+    Check 'and each size on the front door its own' $p.'llama-serve'.models['strata/big-gpu1'].limit.context 131072
     Check 'a model without a limit gets none' $p.strata.models['blind-model'].limit.Contains('output') $false
     Check 'no warning when every limit names a Strata id' $script:Warnings.Count 0
 
@@ -53,6 +56,44 @@ try {
     $p = Sync 'folder' ($fixtureSources + @{ OutputLimits = @{}; FileOutputLimits = @{ 'inkling2-iq4xs-20261124' = 1000 } })
     Check 'a folder name gives no limit' $p.ninfer.models['inkling-2-mini'].limit.Contains('output') $false
     Check 'a file pattern that matches nothing warns' ([bool]($script:Warnings -match 'inkling2-iq4xs-20261124')) $true
+
+    # A size with several slots (--batch) keeps opencode's background compaction; every other entry turns it off with a
+    # cache ttl too short for it to start (README § opencode). The global switch would turn it off for both.
+    Write-Host 'slots'
+    $slotDir = Join-Path $out 'strata'
+    Copy-Item (Join-Path $Fixtures 'strata') $slotDir -Recurse
+    Set-Content (Join-Path $slotDir 'strata-big-par3.json') '{ "model_name": "big-model", "gpu": [0, 1], "args": ["--max-context", "262144", "--vision", "--batch", "3"] }'
+    Set-Content (Join-Path $slotDir 'run-big-par3.bat') ''
+    # The engine also spells it --slots (Strata's BATCHING.md); a value that is not a number counts as one slot.
+    Set-Content (Join-Path $slotDir 'strata-big-par2.json') '{ "model_name": "big-model", "gpu": 1, "args": ["--max-context", "131072", "--slots", "2"] }'
+    Set-Content (Join-Path $slotDir 'strata-big-auto.json') '{ "model_name": "big-model", "gpu": 1, "args": ["--max-context", "131072", "--batch", "auto"] }'
+    Set-Content (Join-Path $slotDir 'run-big-par2.bat') ''
+    Set-Content (Join-Path $slotDir 'run-big-auto.bat') ''
+    $seed = Join-Path $out 'slots.jsonc'
+    Set-Content $seed '{ "compaction": { "background": false }, "mcp": { "kept": true } }'
+    $script:Warnings = @()
+    $slotSources = $fixtureSources.Clone()
+    $slotSources.StrataDir = $slotDir
+    $p = Sync 'slots' ($slotSources + @{ OutputLimits = @{} })
+    $written = Get-Content $seed -Raw | ConvertFrom-Json -AsHashtable
+    function Ttl($Model) { $Model.settings.cache.ttl }
+    $door = $p.'llama-serve'.models
+    Check 'the 3-slot size has no ttl' (Ttl $door['strata/big-par3']) ''
+    Check 'its name says 3 slots' $door['strata/big-par3'].name 'big-par3, 3 slots (Strata, front door)'
+    Check 'a one-slot size of the same id has the ttl' (Ttl $door['strata/big']) '1s'
+    Check 'the shared id on :8411 has the ttl' (Ttl $p.strata.models['big-model']) '1s'
+    Check 'another Strata model has the ttl' (Ttl $door['blind-model']) '1s'
+    Check 'a router preset has the ttl' (Ttl $p.'llama-router'.models['vision-mtp']) '1s'
+    Check 'and its front-door entry' (Ttl $door['vision-mtp']) '1s'
+    Check 'a ninfer profile has the ttl' (Ttl $p.ninfer.models['inkling-2-mini']) '1s'
+    Check 'a size spelled --slots counts too' (Ttl $door['strata/big-par2']) ''
+    Check 'and is named by its slots' $door['strata/big-par2'].name 'big-par2, 2 slots (Strata, front door)'
+    Check 'a slot count that is not a number is one slot' (Ttl $door['strata/big-auto']) '1s'
+    Check 'and warns' ([bool]($script:Warnings -match 'big-auto')) $true
+    # The 1 s ttl would also set opencode's keep-alive interval, so warming is pinned off beside it.
+    Check 'a ttl entry never warms its cache' $p.ninfer.models['inkling-2-mini'].settings.cache.warming $false
+    Check 'the global background switch is gone' ($written.Contains('compaction')) $false
+    Check 'other keys are kept' $written.mcp.kept $true
 
     # Qwen's model card (Qwen/Qwen4-35B-A3B, Best Practices § Adequate Output Length): 262,144 reasoning + 131,072 answer.
     # Sizes come from the installed configs, so deleting one build does not fail the test.

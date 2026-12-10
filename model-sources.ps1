@@ -50,6 +50,13 @@ function Get-StrataConfigs([string]$StrataDir) {
         $at = [array]::IndexOf($args_, '--max-context')
         if ($at -lt 0) { Write-Warning "$($file.Name) has no --max-context; left out."; continue }
         $vision = [array]::IndexOf($args_, '--vision')
+        $batch = [array]::IndexOf($args_, '--batch')
+        if ($batch -lt 0) { $batch = [array]::IndexOf($args_, '--slots') }   # the engine's other spelling of it
+        $slots = if ($batch -lt 0) { 1 } else { $args_[$batch + 1] -as [int] }
+        if (-not $slots) {
+            Write-Warning "$($file.Name): slot count '$($args_[$batch + 1])' is not a number; counted as 1."
+            $slots = 1
+        }
         $paths = foreach ($flag in $StrataPathFlags) {
             $flagAt = [array]::IndexOf($args_, $flag)
             if ($flagAt -ge 0) { $args_[$flagAt + 1] }
@@ -66,6 +73,8 @@ function Get-StrataConfigs([string]$StrataDir) {
             # --vision takes an optional value: a path or "off".
             Vision    = $vision -ge 0 -and $args_[$vision + 1] -ne 'off'
             Gpu1      = Test-StrataGpu1 $cfg
+            # Requests the size answers at once; --max-context is per slot.
+            Slots     = $slots
             Paths     = @($paths | Where-Object { $_ })
             # The run-*.bat files cd to the clone's root, so a relative save path lands there.
             Extras    = @(@($cfg.expert_profile_save | Where-Object { $_ } |
