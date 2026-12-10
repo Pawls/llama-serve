@@ -101,11 +101,12 @@ try {
     # id takes its context, pictures and slots instead of the largest of them all.
     Write-Host 'started size'
     $shared = { param($size) (Sync "started-$size" ($slotSources + @{ OutputLimits = @{}; StrataSize = $size })) }
+    $nameBefore = $p.strata.models['big-model'].name
     $p = & $shared 'big-par2'
     Check 'the shared id takes the started size''s context' $p.strata.models['big-model'].limit.context 131072
     Check 'and its slots: no ttl on a multi-slot size' (Ttl $p.strata.models['big-model']) ''
     Check 'and its pictures' ($p.strata.models['big-model'].capabilities.input -join ',') 'text'
-    Check 'the name still lists every size' $p.strata.models['big-model'].name 'big-model (Strata: big or big-auto or big-gpu1 or big-par2 or big-par3, whichever runs)'
+    Check 'the name is the one written with no started size' $p.strata.models['big-model'].name $nameBefore
     Check 'front-door entries keep their own size' $p.'llama-serve'.models['strata/big'].limit.context 262144
     Check 'another model is untouched' $p.strata.models['blind-model'].limit.context 98304
     $p = & $shared 'big-gpu1'

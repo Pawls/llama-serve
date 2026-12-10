@@ -4,6 +4,7 @@
 # (ninfer names carry the file and context, and a Strata id that sizes share names them, so those are always regenerated).
 #   .\sync-opencode.ps1            write ~\.config\opencode\opencode.jsonc (restart opencode to pick it up)
 #   .\sync-opencode.ps1 -WhatIf    print what would change, write nothing
+#   .\sync-opencode.ps1 -StrataSize <size>   as if that Strata size were the one last started (default: logs\strata-size)
 # Sources: presets.ini (router: model, ctx-size, mmproj, reasoning, chat-template-kwargs), F:\AI\strata\terminal\strata-*.json
 # (Strata: model_name, --max-context, --batch or --slots) and ninfer-profiles.json (ninfer: context, GPUs, file). Output limits are the
 # -OutputLimits and -FileOutputLimits defaults below.
@@ -15,6 +16,9 @@ param(
     [string]$StrataDir = (& { . (Join-Path $PSScriptRoot 'strata-dir.ps1'); $StrataDir }),
     [string]$Presets = (Join-Path $PSScriptRoot 'presets.ini'),
     [string]$NinferProfiles = (Join-Path $PSScriptRoot 'ninfer-profiles.json'),
+    # The Strata size last started (sync-strata-size.ps1 records it for start-strata.ps1). An id that sizes share
+    # takes this size's context, pictures and slots on :8411; '' or a size of another id leaves the largest context.
+    [string]$StrataSize = (& { $record = Join-Path $PSScriptRoot 'logs\strata-size'; if (Test-Path $record) { (Get-Content $record -Raw).Trim() } }),
     # Catalog providers opencode would otherwise connect from environment variables (models.dev ids).
     [string[]]$DisableProviders = @('cloudflare-ai-gateway', 'cloudflare-workers-ai', 'huggingface'),
     # Strata model id -> limit.output, the max_tokens opencode sends (thinking and answer together); without one opencode
@@ -45,7 +49,7 @@ function New-Model([string]$Name, [int]$Context, [bool]$Image, $Effort, $Output,
     if ($Output) { $limit.output = $Output }
     $model = [ordered]@{ name = $Name; capabilities = $caps; limit = $limit }
     # warming reads the same ttl as its keep-alive interval, so it stays off wherever the ttl is this short.
-    if (-not $Background) { $model.settings = @{ cache = @{ ttl = '1s'; warming = $false } } }
+    if (-not $Background) { $model.settings = @{ cache = [ordered]@{ ttl = '1s'; warming = $false } } }
     $model
 }
 
@@ -92,9 +96,12 @@ foreach ($id in $strataById.Keys) {
     $name = if ($sizes.Count -gt 1) { "$id (Strata: $($sizes.Size -join ' or '), whichever runs)" }
             elseif ($oldName -and $oldName -notmatch $sharedName) { $oldName }
             else { "$id (Strata)" }
-    # The largest, so a 1M size stays whole; on a smaller one the server's overflow error makes opencode compact.
+    # On :8411 the id cannot say which size runs. The size last started does: opencode reloads this file when it
+    # changes (README § opencode). Without one, the largest context keeps a 1M size whole (on a smaller size the
+    # server's overflow error makes opencode compact) and one one-slot size turns background compaction off.
+    $started = @($sizes | Where-Object Size -eq $StrataSize)
+    if ($started) { $sizes = $started }
     $context = ($sizes.Context | Measure-Object -Maximum).Maximum
-    # On :8411 the id cannot say which size runs, so one one-slot size among them turns background compaction off.
     $strata[$id] = New-Model $name $context (-not ($sizes.Vision -contains $false)) $strataEffort $OutputLimits[$id] -Background:(($sizes.Slots | Measure-Object -Minimum).Minimum -gt 1)
 }
 foreach ($id in $OutputLimits.Keys) {
