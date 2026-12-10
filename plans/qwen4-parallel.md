@@ -175,7 +175,8 @@ boxes) and PR #50's `strata/<size>` names for sizes sharing an id.
 ### C4 — Q8 with several conversations: what fits with every expert in VRAM · Opus 5.5 / medium {#c4}
 
 **Status:** measured 2026-12-10 (README § Q8 with every expert in VRAM); waits on Paul's pick. Q8 at 3 × 262,144
-holds all 10,240 experts with the picture reader on the CPU, 66 tok/s per stream at 3 against the Q4 split's 85.
+holds all 10,240 experts only with the picture reader on the CPU; with it on GPU 1 (the config now) 9,851 and 62 tok/s
+per stream at 3, against the Q4 split's 85.
 Paul asked 2026-12-10: some users report Qwen4 answering inconsistently at Q4, so he wants
 to see what Q8 can do with more than one conversation. **He accepts a slightly smaller context per slot for Q8, or 2
 slots at a larger context** (an exception to the 262K floor for this size only). C1 measured Q8 at 3 × 262,144: 9,570
@@ -208,5 +209,9 @@ of 10,240 experts in VRAM, the slot sessions taking 1.26 GiB per card from the e
       **Ruling:** both drafter arms were measured; the config carries the default arm, the one that keeps all
       10,240 (batch MTP holds 10,224, 7% faster at 3 streams, 7% slower alone). `qwen4-35b-a3b-q8-par3` carries
       the four changes; no `-par2` pair was built, so Q8 at 2 is a config edit if Paul picks it.
+      **Ruling (Paul, 2026-12-10: BoxelBuilder sends many screenshots):** the picture reader stays on the GPU,
+      pinned with `"vision"."cuda_device": 1` and `--vram-reserve-later-mib 1728`: 9,851 experts (96%), 4.2 s a
+      screenshot against ~40 s on the CPU, 62 tok/s per stream at 3 against 66. Unpinned, it started on GPU 0 once in
+      four starts. The on-demand reader (`"elastic"`) cannot help: the engine turns `--vram-elastic` off on a split.
 - [ ] Paul picks Q4 split, Q8 at 2, or Q8 at 3; the size not picked is deleted with its catalog row, and C3 wires the
       pick.
