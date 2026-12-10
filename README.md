@@ -707,6 +707,24 @@ Net tok/s from `bench-depth.ps1 -Depth 2000,52000`, thinking off, both GPUs unde
 
 Engine 0.1.76 with the new drafter, one round each: two GPUs code 182.7 / 176.4, essay 146.5 / 139.8 (within the rounds above); single card code 200.0 / 185.5, essay 159.8 / 149.4 against 192.4 / 175.8 and 158.6 / 147.1 on 2026-12-05 (0.1.74, old drafter). Both: no VRAM LOW in the start log (two GPUs 1,472 / 1,922 MiB free, single card 590 MiB on GPU 1), tool calls 3/3, screenshot 23/24 codes (two GPUs 4.1 s, single card 39 s).
 
+### Qwen4 with three slots (measured 2026-12-10)
+
+`qwen4-35b-a3b-q4-split-par3` (trial size, not in the tray yet) serves three conversations at once, each with its own 262,144-token context: UD-Q4_K_XL on both GPUs (`"layer_split": "20"`), `--batch 3`, `--batch-groups 1`, `"env": {"STRATA_BATCH_MTP": "1"}`. All 10,240 experts stay in VRAM (8,620 / 5,742 MiB free after load, 22.8 GB RAM free), tool calls 3/3. The engine's flag is `--batch N`; `--parallel` is refused (`unknown argument`), and `--max-context` is per slot. Strata's launcher drops `--batch-mtp` from a Qwen4 config's `args`, so the drafters per slot come from the environment variable. `"layer_split": "auto"` put only layers 0-7 on GPU 0 and kept 90% of the experts in VRAM.
+
+`python bench-concurrent.py <url> <model> --streams 1,2,3`: 2k-token prompts plus the code task, thinking off, 512 tokens forced, decode tok/s after the first token. Three interleaved rounds per arm, one restart per arm and round, both GPUs undervolted as usual (`logs\bench-concurrent-c2.txt`):
+
+| Arm | 1 stream | 2 streams, each / total | 3 streams, each / total | Time to first token at 3 |
+|---|---|---|---|---|
+| default | 229 | 100 / 199 | 79 / 237 | 1.1 s |
+| `STRATA_BATCH_MTP=1` (kept) | 228 | 121 / 241 | 85 / 259 | 1.2 s |
+| `STRATA_PIPED_CONCURRENT=1` | 222 | 100 / 199 | 79 / 237 | 1.2 s |
+| Q8 with 3 slots, default (one round) | 178 | 76 / 153 | 60 / 183 | 2.1 s |
+
+- **`STRATA_PIPED_CONCURRENT=1` does nothing here:** the engine turns it off "beside an expert source that stages its blobs", which a GGUF read in place is (both Qwen4 builds).
+- **One request alone loses nothing:** `bench-depth.ps1 -Depth 2000` on the kept arm gives code 223 / essay 179 net tok/s, against 200 / 160 on the single-card Q4 size.
+- **A long prompt slows the others but does not stop them.** Two writers decoding while a third request reads a 50k-token prompt (`--reader`, `logs\bench-concurrent-c2-reader.txt`, 3 rounds): the read takes 18.0 s, the writers average 43.5 tok/s during it and their longest pause is 1.1 s (the slots decode between the prompt's 4,096-token chunks for half a chunk's time). `STRATA_BATCH_DECODE_SHARE=2.0` gives the writers 88 tok/s during the read but doubles the read to 35.4 s, so it stays at the default.
+- **Q8 with 3 slots** (`qwen4-35b-a3b-q8-par3`) holds 9,570 of 10,240 experts in VRAM. Alone it runs at the solo Q8 size's speed (178 against 179-183); three streams run 23% slower per stream than the Q4 split.
+
 ## ninfer-3090 (measured 2026-10-18)
 
 ninfer-3090 is a third engine: a Windows build of ninfer for RTX 3090s, installed in `F:\AI\ninfer-3090` with its own `.ninfer` weights (not GGUF) and one GPU per model. Don-Chad's v0.16.1 and ashalliants's v0.17.1 (both measured below) were deleted on 2026-11-23. Installed there now: only ninfer-all, the successor of ashalliants's v0.18.0 (added 2026-11-12, [below](#ashalliants-v0180-on-windows-measured-2026-11-12), since deleted) (`$InklingBuild`; [below](#inkling-2-mini-measured-2026-11-21)). **Since 2026-12-06 `start-ninfer.ps1` runs Qwen3.8-27B on ninfer-all at 262K instead** ([below](#qwen38-27b-on-ninfer-all-2026-12-062-measured-2026-12-06)); v0.18.0 was its rollback until it was deleted; there is no rollback build now. Pi, VS Code chat and opencode list it as `qwen3.8-27b` under their ninfer provider, beside [Inkling 2 Mini](#inkling-2-mini-measured-2026-11-21). Nothing starts it at login.

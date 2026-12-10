@@ -127,6 +127,19 @@ def floor_tps(res: dict, lo: float, hi: float) -> float | None:
     return round(min(rates), 1)
 
 
+def during_read(res: dict, lo: float, hi: float) -> dict:
+    """A writer's mean tok/s inside [lo, hi) and its longest stop there (the widest gap between chunks, the window's
+    edges included)."""
+    chunks = res.get("chunks") or []
+    if not chunks or hi <= lo:
+        return {}
+    per_chunk = res["completion_tokens"] / len(chunks)
+    inside = [t for t in chunks if lo <= t < hi]
+    edges = [lo, *inside, hi]
+    return {"mean_tps_during_read": round(len(inside) * per_chunk / (hi - lo), 1),
+            "longest_stop_s": round(max(b - a for a, b in zip(edges, edges[1:])), 2)}
+
+
 def warm_up(base, model, token):
     with post(base, token, body(model, 200, 0, "Reply with OK.", 32, False)) as r:
         json.load(r)
@@ -166,7 +179,9 @@ def one_run(args, n_streams: int, rnd: str, jsonl: Path):
     for i, res in enumerate(results):
         row = {**common, "role": "writer", "stream": i, **stream_stats(res)}
         if args.reader:
-            row["floor_tps_during_read"] = floor_tps(res, reader["t_start"], min(read_end, res["t_end"]))
+            hi = min(read_end, res["t_end"])
+            row["floor_tps_during_read"] = floor_tps(res, reader["t_start"], hi)
+            row.update(during_read(res, reader["t_start"], hi))
         rows.append(row)
     writers = [r for r in rows if r["role"] == "writer"]
     tps = [r["decode_tps"] for r in writers if r.get("decode_tps")]
@@ -191,7 +206,7 @@ def summarize(jsonl: Path) -> str:
 
     lines = [f"bench-concurrent summary of {jsonl.name}",
              f"{'arm':<24} {'reader':<6} {'streams':>7} {'rounds':>6} {'per-stream tok/s':>16} {'total tok/s':>11}"
-             f" {'ttft s':>7} {'floor tok/s':>11} {'errors':>6}"]
+             f" {'ttft s':>7} {'floor tok/s':>11} {'read tok/s':>10} {'stop s':>6} {'errors':>6}"]
     for (arm, reader, n), g in sorted(groups.items(), key=lambda kv: (kv[0][0], kv[0][1], kv[0][2])):
         totals = [r for r in g if r["role"] == "total"]
         writers = [r for r in g if r["role"] == "writer"]
@@ -201,9 +216,13 @@ def summarize(jsonl: Path) -> str:
             fl = [r["floor_tps_during_read"] for r in writers if r["round"] == rnd and r.get("floor_tps_during_read") is not None]
             floors.append(min(fl) if fl else None)
         ttft = [med([w.get("ttft_s") for w in writers if w["round"] == rnd]) for rnd in rounds]
+        during = [med([w.get("mean_tps_during_read") for w in writers if w["round"] == rnd]) for rnd in rounds]
+        stops = [max((w["longest_stop_s"] for w in writers if w["round"] == rnd and w.get("longest_stop_s") is not None), default=None)
+                 for rnd in rounds]
         lines.append(f"{arm:<24} {str(reader):<6} {n:>7} {len(totals):>6} {str(med([t['per_stream_median_tps'] for t in totals])):>16}"
                      f" {str(med([t['decode_tps'] for t in totals])):>11} {str(med(ttft)):>7}"
-                     f" {str(med(floors) if reader else '-'):>11} {sum(t['errors'] for t in totals):>6}")
+                     f" {str(med(floors) if reader else '-'):>11} {str(med(during) if reader else '-'):>10}"
+                     f" {str(med(stops) if reader else '-'):>6} {sum(t['errors'] for t in totals):>6}")
     return "\n".join(lines) + "\n"
 
 

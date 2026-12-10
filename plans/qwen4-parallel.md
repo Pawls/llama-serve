@@ -17,8 +17,7 @@
 >
 > **Flow:** lean
 >
-> **Next:** C2, from its arms box: the concurrency bench on `qwen4-35b-a3b-q4-split-par3` (needs Paul's go: it loads
-> Strata on both GPUs)
+> **Next:** C2's last box: Paul's keep-or-drop call on the Q4 split (README § Qwen4 with three slots), then C4
 >
 > **Branch:** `feat/qwen4-parallel`
 
@@ -83,7 +82,8 @@ Cancel if no build holds 2 slots of 262,144 with every expert in VRAM: record th
 
 ### C2 — Concurrency bench and the keep-or-drop numbers · Opus 5.5 / high {#c2}
 
-**Status:** `bench-concurrent.py` written 2026-12-10 and checked against a fake server; no real run yet.
+**Status:** measured 2026-12-10 (README § Qwen4 with three slots); waits on Paul's keep-or-drop call. Kept arm:
+`STRATA_BATCH_MTP=1` + `--batch-groups 1`, 85 tok/s per stream at 3 streams (259 total), 228 alone.
 **Touches:** `bench-concurrent.py` (new), `logs\bench-concurrent-*`, README.md, Strata on :8411
 **After:** C1
 **Seam:** `python bench-concurrent.py <base url> <model id> --streams 1,2,3`
@@ -105,21 +105,37 @@ Cancel if no build holds 2 slots of 262,144 with every expert in VRAM: record th
       tok/s): the script reported 40.2 / 120.4 tok/s at 1 / 3 streams, a 3.02 s read and a 10.0 tok/s floor. Usage:
       `python bench-concurrent.py http://127.0.0.1:8411 qwen4-35b-a3b-ud-q4_k_xl --arm default --rounds 1 --jsonl
       logs\bench-concurrent-c2.jsonl`, then the same with `--reader --streams 2`.
-- [ ] Arms on the C1 size, 3 interleaved rounds each with a warm-up before each (AGENTS.md § Working in this repo):
+- [x] Arms on the C1 size, 3 interleaved rounds each with a warm-up before each (AGENTS.md § Working in this repo):
       default; `--batch-mtp --batch-groups 1` (BATCHING.md: drafts in batch slots on a two-stage split);
       `STRATA_PIPED_CONCURRENT=1` in `"env"` (QWEN4_35B.md: reading a prompt while slots decode). An arm is a config
       edit plus `stop-strata.ps1` / `start-strata.ps1`; Paul's one go covers the whole C2 session's restarts. The
       best arm is the highest per-stream median at 3 streams, ties (within 3%) broken by the reader floor.
-- [ ] **Solo box:** one stream on the new size within 5% of the solo size's 2k code number (README § Qwen4-35B-A3B
+      **Note (from C2):** Strata's launcher drops `--batch-mtp` from a Qwen4 config's `args` (`qwen4_kind.py`
+      `_without(..., "--batch-mtp")`), so the first round of that arm ran without it; it was rerun with
+      `"env": {"STRATA_BATCH_MTP": "1"}`, which the engine log confirms (`3 slot drafters on CUDA1`).
+      `STRATA_PIPED_CONCURRENT=1` is refused by the engine beside a GGUF read in place (both Qwen4 builds), so that
+      arm equals default; it would need an `experts.bin` RAM arena, which setup does not build for Qwen4.
+- [x] **Solo box:** one stream on the new size within 5% of the solo size's 2k code number (README § Qwen4-35B-A3B
       on Strata: the Q4 size on GPU 1 alone; the catalog has 200 tok/s). If it is slower, record the gap.
-- [ ] **Q8 side arm:** the default arm once on `qwen4-35b-a3b-q8-par3` (93% of experts in VRAM), 1 and 3 streams.
+      Result: `bench-depth.ps1 -Depth 2000` code 223 / essay 179 against 200 / 160: 11-12% faster, not slower.
+- [x] **Q8 side arm:** the default arm once on `qwen4-35b-a3b-q8-par3` (93% of experts in VRAM), 1 and 3 streams.
       If its per-stream median at 3 streams is within 10% of the Q4 split's, offer Paul Q8 as the kept size (more
       accurate). Delete the size not kept (config pair and `model-catalog.json` row) at the end of C2.
-- [ ] **Reader box:** the writers' floor during the 50k read, per arm.
-- [ ] Best arm's flags in the config; README section "Qwen4 with three slots" with the table, the date, both GPUs
+      Result: 178 alone (the solo Q8 size's speed), 60 per stream at 3 (23% under the Q4 split): not offered.
+      **Ruling:** the Q8 config stays on disk for C4 (Paul's ask) instead of being deleted here.
+- [x] **Reader box:** the writers' floor during the 50k read, per arm.
+      Result: 0 tok/s on every arm, which says less than it looks: the slots decode between the prompt's 4,096-token
+      chunks, so a 1 s window inside a chunk is empty. `bench-concurrent.py` now also records the writers' mean tok/s
+      during the read and their longest pause: 43.5 tok/s and 1.1 s on the kept arm, read 18.0 s.
+      `STRATA_BATCH_DECODE_SHARE=2.0` (an extra arm, 3 rounds): 88 tok/s, 1.1 s, but the read takes 35.4 s.
+      **Ruling:** the decode share stays at its default 0.5; doubling every long read costs the reading conversation
+      more than the writers gain.
+- [x] Best arm's flags in the config; README section "Qwen4 with three slots" with the table, the date, both GPUs
       undervolted, and the arms.
 - [ ] Paul's keep-or-drop call in the Status line. Recommendation to give him: keep if 3 streams each hold ≥ 60
       tok/s and the writers' floor during the read is ≥ 10 tok/s.
+      Recommendation given 2026-12-10: keep. 85 tok/s per stream passes; the 1 s floor misses, but the writers'
+      longest pause during a 50k read is 1.1 s and they average 43.5 tok/s through it.
 
 Cancel (archive the plan, delete the C1 config) if Paul drops it.
 
