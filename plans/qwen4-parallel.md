@@ -17,12 +17,11 @@
 >
 > **Flow:** lean
 >
-> **Next:** C1, from its second box: start Q8 with 3 slots and read the start log (needs Paul's go: it loads Strata on
-> both GPUs)
+> **Next:** C2, the concurrency bench on `qwen4-35b-a3b-q4-split-par3` (needs Paul's go: it loads Strata on both GPUs)
 >
 > **Branch:** `feat/qwen4-parallel`
 
-- [C1 — A Qwen4 size with 3 slots that keeps every expert in VRAM](#c1)
+- ~~[C1 — A Qwen4 size with 3 slots that keeps every expert in VRAM](#c1)~~
 - [C2 — Concurrency bench and the keep-or-drop numbers](#c2)
 - [C3 — The new size in the tray, the catalog and every client](#c3)
 
@@ -35,11 +34,13 @@
 - Paul never takes a context below 262,144 (memory `min-context-262k`): if 3 slots do not fit, the fallback is 2
   slots, never smaller slots.
 
-### C1 — A Qwen4 size with 3 slots that keeps every expert in VRAM · Opus 5.5 / medium {#c1}
+### ~~C1 — A Qwen4 size with 3 slots that keeps every expert in VRAM~~ · Opus 5.5 / medium — SHIPPED 2026-12-10 {#c1}
 
-**Status:** config pair written 2026-12-10; nothing loaded yet. Q8 is tried first because it is the more accurate
-build and already holds all 10,240 experts in VRAM with 2,568 / 1,400 MiB free at 1M; three 262K slots may fit in that
-room. The Q4 split is built only if Q8 does not fit.
+**Status:** done 2026-12-10, engine 0.1.76. **The chosen size is `qwen4-35b-a3b-q4-split-par3`** (UD-Q4_K_XL on
+both GPUs, `"layer_split": "20"`, `--batch 3`): 3 slots of 262,144, all 10,240 experts in VRAM, 8,620 / 5,742 MiB VRAM
+free (GPU 0 / GPU 1), 22.8 GB RAM free, tool calls 3/3. Q8 with 3 slots holds 9,570 of 10,240 experts in VRAM (93%):
+the slot sessions take 1.26 GiB per card from the expert cache; 1,514 / 1,840 MiB VRAM free, 27.6 GB RAM free. Its
+config stays on disk for the C2 side arm below.
 **Touches:** `F:\AI\strata\terminal\strata-qwen4-35b-a3b-q8-par3.json` and `run-qwen4-35b-a3b-q8-par3.bat` (new; the
 fallback `...-q4-split-par3` pair), both GPUs, Strata on :8411
 **After:** none
@@ -56,15 +57,25 @@ fallback `...-q4-split-par3` pair), both GPUs, Strata on :8411
       **Ruling:** the `model-catalog.json` row for `qwen4-35b-a3b-q8-par3` lands in C1, not C3: once the config pair
       exists, `test-model-finder.ps1`'s real-launch-files check fails without a row. The row has no `speed` until C2
       measures one. If C2 drops the size, delete the row with the config.
-- [ ] Started with `start-strata.ps1 -Model qwen4-35b-a3b-q8-par3`; `GET /slots` lists 3 slots, each `n_ctx` ≥ 262,144.
-- [ ] Start log: all 10,240 experts in VRAM, no `LOW` line, no `page-locking refused`. Record VRAM free per card and
+      **Note (from C1):** the 0.1.76 engine has no `--parallel` (exit with `unknown argument: --parallel`); its
+      spelling is `--batch N` (or `--slots N`, BATCHING.md's table), and both configs carry `"--batch", "3"`.
+      `--max-context` is per slot: 262144 gives `n_ctx` 262,144 on each. `start-strata.ps1` rewrites the config
+      through `ConvertTo-Json` (4-space indent, LF) when it writes `idle_unload_s`, so a script editing these files
+      must not assume setup's 1-space CRLF form.
+- [x] Started with `start-strata.ps1 -Model qwen4-35b-a3b-q8-par3`; `GET /slots` lists 3 slots, each `n_ctx` ≥ 262,144.
+- [x] Start log: all 10,240 experts in VRAM, no `LOW` line, no `page-locking refused`. Record VRAM free per card and
       free RAM after load, memory saver off (pass: ≥ 8 GB free).
-- [ ] If Q8 fails any box above: build `qwen4-35b-a3b-q4-split-par3` from `strata-qwen4-35b-a3b-ud-q4_k_xl.json`
+- [x] If Q8 fails any box above: build `qwen4-35b-a3b-q4-split-par3` from `strata-qwen4-35b-a3b-ud-q4_k_xl.json`
       with `"gpu": [0, 1]`, `"layer_split": "auto"` and the picture reader on the GPU (`"vision"."gpu": true`) as in
       the Q8 config, same three checks. If Q8 passes, strike this box as not needed and leave the Q4 split unbuilt.
-- [ ] If both fail at 3 slots: the same checks at `"parallel": 2` on Q8, and say so in the Status line.
-- [ ] Tool calls on the chosen size: `.\test-tool-calls.ps1 -BaseUrl http://127.0.0.1:8411` 3/3.
-- [ ] `stop-strata.ps1` frees both cards.
+      **Ruling:** `"layer_split": "20"`, not `"auto"`. Auto chose layers 0-7 on GPU 0 (it probed GPU 0's link at
+      6.6 GB/s), left GPU 0 16 GB free and GPU 1 short, and kept 90% of the experts in VRAM; 20/20 keeps 100%.
+      **Ruling:** the VRAM reserves are the Q8 config's (`--vram-reserve-mib 1344`, `--vram-reserve-later-mib 1728`),
+      not the single-card Q4's 512: GPU 0 drives the desktop (AGENTS.md § Strata).
+- [x] ~~If both fail at 3 slots: the same checks at `"parallel": 2` on Q8, and say so in the Status line.~~ Not
+      needed: the Q4 split passes at 3.
+- [x] Tool calls on the chosen size: `.\test-tool-calls.ps1 -BaseUrl http://127.0.0.1:8411` 3/3.
+- [x] `stop-strata.ps1` frees both cards.
 
 Cancel if no build holds 2 slots of 262,144 with every expert in VRAM: record the numbers in README and archive.
 
@@ -88,8 +99,11 @@ Cancel if no build holds 2 slots of 262,144 with every expert in VRAM: record th
       `STRATA_PIPED_CONCURRENT=1` in `"env"` (QWEN4_35B.md: reading a prompt while slots decode). An arm is a config
       edit plus `stop-strata.ps1` / `start-strata.ps1`; Paul's one go covers the whole C2 session's restarts. The
       best arm is the highest per-stream median at 3 streams, ties (within 3%) broken by the reader floor.
-- [ ] **Solo box:** one stream on the new size within 5% of the solo size's 2k code number (179 tok/s for Q8,
-      README § Qwen4-35B-A3B on Strata). If it is slower, the extra slots took expert cache; record the gap.
+- [ ] **Solo box:** one stream on the new size within 5% of the solo size's 2k code number (README § Qwen4-35B-A3B
+      on Strata: the Q4 size on GPU 1 alone; the catalog has 200 tok/s). If it is slower, record the gap.
+- [ ] **Q8 side arm:** the default arm once on `qwen4-35b-a3b-q8-par3` (93% of experts in VRAM), 1 and 3 streams.
+      If its per-stream median at 3 streams is within 10% of the Q4 split's, offer Paul Q8 as the kept size (more
+      accurate). Delete the size not kept (config pair and `model-catalog.json` row) at the end of C2.
 - [ ] **Reader box:** the writers' floor during the 50k read, per arm.
 - [ ] Best arm's flags in the config; README section "Qwen4 with three slots" with the table, the date, both GPUs
       undervolted, and the arms.
@@ -107,15 +121,15 @@ boxes) and PR #50's `strata/<size>` names for sizes sharing an id.
 **After:** C2 (only if Paul keeps it)
 **Seam:** `.\test-model-finder.ps1`, `.\test-switchboard.ps1`, the tray menu
 
-- [ ] `StrataSizes` gets `new StrataSize("qwen4-35b-a3b-q8-par3", "Qwen4 35B-A3B UD-Q8_K_XL, 3 conversations at
+- [ ] `StrataSizes` gets `new StrataSize("qwen4-35b-a3b-q4-split-par3", "Qwen4 35B-A3B UD-Q4_K_XL, 3 conversations at
       262K", null)` after the two Qwen4 rows (the label names the build C1 chose); `install-tray.ps1` rerun, and the
       reply says the tray restarted.
-- [ ] `model-catalog.json` row; `.\test-model-finder.ps1` passes.
+- [ ] `model-catalog.json` row (C1 added it without `speed`): add the C2 speeds; `.\test-model-finder.ps1` passes.
 - [ ] Red test first in `tray\tests` (run by `.\test-switchboard.ps1`): a third Strata size sharing
       `qwen4-35b-a3b-ud-q4_k_xl` gets its own `strata/<size>` name. If it passes before any change, PR #50's
       `SwitchTarget.Add` already covers it: say so and change no code. GPU 0 reservation needs nothing new:
       `Test-StrataGpu1` already refuses a two-GPU config.
-- [ ] `.\test-switchboard.ps1` passes, and the front door lists `strata/qwen4-35b-a3b-q8-par3`.
+- [ ] `.\test-switchboard.ps1` passes, and the front door lists `strata/<the size C2 kept>`.
 - [ ] **Parallel through the front door:** 3 streams of `bench-concurrent.py` against `http://127.0.0.1:8409` with
       the token run concurrently (per-stream first tokens within the C2 timings, not one after another).
 - [ ] Pi, VS Code and opencode (`sync-opencode.ps1`, restart opencode) list the size under the `strata` provider;
