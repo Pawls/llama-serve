@@ -17,7 +17,7 @@
 >
 > **Flow:** lean
 >
-> **Next:** C4: Q8 with 2 and 3 slots (needs Paul's go to load Strata on both GPUs; check `nvidia-smi` first)
+> **Next:** C4's last box: Paul picks Q4 split, Q8 at 3 or Q8 at 2 (README § Q8 with every expert in VRAM), then C3
 >
 > **Branch:** `feat/qwen4-parallel`
 
@@ -174,7 +174,9 @@ boxes) and PR #50's `strata/<size>` names for sizes sharing an id.
 
 ### C4 — Q8 with several conversations: what fits with every expert in VRAM · Opus 5.5 / medium {#c4}
 
-**Status:** not started. Paul asked 2026-12-10: some users report Qwen4 answering inconsistently at Q4, so he wants
+**Status:** measured 2026-12-10 (README § Q8 with every expert in VRAM); waits on Paul's pick. Q8 at 3 × 262,144
+holds all 10,240 experts with the picture reader on the CPU, 66 tok/s per stream at 3 against the Q4 split's 85.
+Paul asked 2026-12-10: some users report Qwen4 answering inconsistently at Q4, so he wants
 to see what Q8 can do with more than one conversation. **He accepts a slightly smaller context per slot for Q8, or 2
 slots at a larger context** (an exception to the 262K floor for this size only). C1 measured Q8 at 3 × 262,144: 9,570
 of 10,240 experts in VRAM, the slot sessions taking 1.26 GiB per card from the expert cache.
@@ -182,10 +184,29 @@ of 10,240 experts in VRAM, the slot sessions taking 1.26 GiB per card from the e
 **After:** C2 (its Q8 side arm says what 93% costs in speed)
 **Seam:** the start log's `token graph hit path: N resident experts`, `GET /slots`, `bench-concurrent.py`
 
-- [ ] Q8 at 2 slots: find the largest `--max-context` (262,144 or more) that keeps 10,240 experts in VRAM, with
+- [x] Q8 at 2 slots: find the largest `--max-context` (262,144 or more) that keeps 10,240 experts in VRAM, with
       no `LOW` line and ≥ 8 GB free RAM.
-- [ ] Q8 at 3 slots: find the largest context per slot below 262,144 that keeps 10,240 in VRAM; also try a smaller
+      Result: 262,144 holds 10,240 (29.4 GB RAM free); 393,216 holds 10,202 at `--vram-reserve-later-mib 640`,
+      524,288 holds 10,094. All need the four changes in the next box.
+- [x] Q8 at 3 slots: find the largest context per slot below 262,144 that keeps 10,240 in VRAM; also try a smaller
       `--kv-resident` (the VRAM window per slot) at 262,144 before shrinking the context.
-- [ ] `bench-concurrent.py` default arm on each candidate (1/2/3 streams and the reader), against C2's Q4 split.
+      Result: **3 × 262,144 holds all 10,240** with no `LOW` line, 2,066 / 752 MiB VRAM free (GPU 0 / GPU 1), 26.8
+      GB RAM free, no context cut. It takes four changes to C1's Q8 config, each probed one at a time (one start
+      each, 2026-12-10; the full table is in README § Q8 with every expert in VRAM):
+      `--kv-resident 20480` (the minimum; 0.36 GiB per slot session instead of 0.42), the picture reader on the
+      CPU (`"vision"."gpu": false`: strata-vision takes 1,014 MiB on GPU 1), `--vram-reserve-later-mib 400` (it is
+      GPU 1's reserve in a split; at 1728 it held the room the picture reader used), and `"layer_split": "20"`
+      (with GPU 1 freed, auto moved a layer to it and left GPU 0 256 experts short).
+      **Note (from C4):** a shorter context is not the lever it looked like. The K/V streams from RAM, but each slot
+      session's VRAM grows with `--max-context` (0.31 / 0.42 / 0.64 GiB per card at 128K / 256K / 512K), so 128K
+      slots won only 288 experts back (9,858). The solo Q8 1M size also held only 9,963 on its last start (GPU 0's
+      desktop share varies), so "all 10,240" is never guaranteed on GPU 0.
+- [x] `bench-concurrent.py` default arm on each candidate (1/2/3 streams and the reader), against C2's Q4 split.
+      Result (README § Q8 with every expert in VRAM): per stream at 3, Q8 66 (70 with `STRATA_BATCH_MTP=1`)
+      against the Q4 split's 85; alone 202 against 228; writers during a 50k read 22.2 against 43.5 tok/s. Q8 at 2
+      slots of 393,216: 106 each at 2 streams, but one writer beside a 50k read gets 1.2 tok/s with an 8.7 s pause.
+      **Ruling:** both drafter arms were measured; the config carries the default arm, the one that keeps all
+      10,240 (batch MTP holds 10,224, 7% faster at 3 streams, 7% slower alone). `qwen4-35b-a3b-q8-par3` carries
+      the four changes; no `-par2` pair was built, so Q8 at 2 is a config edit if Paul picks it.
 - [ ] Paul picks Q4 split, Q8 at 2, or Q8 at 3; the size not picked is deleted with its catalog row, and C3 wires the
       pick.

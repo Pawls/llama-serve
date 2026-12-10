@@ -723,7 +723,44 @@ Engine 0.1.76 with the new drafter, one round each: two GPUs code 182.7 / 176.4,
 - **`STRATA_PIPED_CONCURRENT=1` does nothing here:** the engine turns it off "beside an expert source that stages its blobs", which a GGUF read in place is (both Qwen4 builds).
 - **One request alone loses nothing:** `bench-depth.ps1 -Depth 2000` on the kept arm gives code 223 / essay 179 net tok/s, against 200 / 160 on the single-card Q4 size.
 - **A long prompt slows the others but does not stop them.** Two writers decoding while a third request reads a 50k-token prompt (`--reader`, `logs\bench-concurrent-c2-reader.txt`, 3 rounds): the read takes 18.0 s, the writers average 43.5 tok/s during it and their longest pause is 1.1 s (the slots decode between the prompt's 4,096-token chunks for half a chunk's time). `STRATA_BATCH_DECODE_SHARE=2.0` gives the writers 88 tok/s during the read but doubles the read to 35.4 s, so it stays at the default.
-- **Q8 with 3 slots** (`qwen4-35b-a3b-q8-par3`) holds 9,570 of 10,240 experts in VRAM. Alone it runs at the solo Q8 size's speed (178 against 179-183); three streams run 23% slower per stream than the Q4 split.
+- **Q8 with 3 slots** (`qwen4-35b-a3b-q8-par3`), as C1 built it, holds 9,570 of 10,240 experts in VRAM. Alone it runs at the solo Q8 size's speed (178 against 179-183); three streams run 23% slower per stream than the Q4 split.
+
+#### Q8 with every expert in VRAM (measured 2026-12-10)
+
+Four changes to the Q8 config put all 10,240 experts in VRAM at 3 × 262,144 (2,066 / 752 MiB VRAM free, 26.8 GB RAM free, no LOW line); `qwen4-35b-a3b-q8-par3` now carries them:
+
+- `--kv-resident 20480` (the engine's minimum, from 32768): each slot session takes 0.36 GiB per card instead of 0.42.
+- **The picture reader on the CPU** (`"vision"."gpu": false`). On the GPU, strata-vision takes 1,014 MiB on GPU 1. A 1080p screenshot then takes 39.3 s instead of ~4 s (23/24 codes read, as on the GPU).
+- `--vram-reserve-later-mib 400` (from 1728). In a split it is GPU 1's reserve, and at 1728 it held the room the picture reader used.
+- `"layer_split": "20"`. With GPU 1 freed, auto moved a layer there and left GPU 0 256 experts short.
+
+Experts in VRAM, one start each (3 slots of 262,144 unless the row says otherwise):
+
+| Config | Experts in VRAM |
+|---|---|
+| C1's Q8 config | 9,570 |
+| 2 slots | 9,842 |
+| 2 slots, `--kv-resident 20480` | 9,967 |
+| 3 slots, 131,072 each | 9,858 |
+| 2 slots, 524,288 each | 9,414 |
+| all four changes | 10,240 |
+| all four, 2 slots of 393,216 | 10,240 |
+| all four, 2 slots of 524,288 (reserve 640) | 10,094 |
+
+A shorter context helps less than it looks: the K/V streams from RAM, but each slot session's VRAM grows with `--max-context` (0.31 / 0.42 / 0.64 GiB per card at 128K / 256K / 512K). GPU 0's room also moves with what the desktop holds: the solo Q8 1M size held 9,963 on its last start that day.
+
+`bench-concurrent.py`, three interleaved rounds per arm, one restart per arm and round, both GPUs undervolted (`logs\bench-concurrent-c4.txt`):
+
+| Arm | 1 stream | 2 streams, each | 3 streams, each / total | Writers during a 50k read: mean, longest pause |
+|---|---|---|---|---|
+| Q4 split, 3 slots (kept in C2) | 228 | 121 | 85 / 259 | 43.5 tok/s, 1.1 s |
+| Q8, 3 slots | 202 | 88 | 66 / 199 | 22.2 tok/s, 1.2 s |
+| Q8, 3 slots, `STRATA_BATCH_MTP=1` (10,224 experts) | 188 | 98 | 70 / 213 | 27.4 tok/s, 1.2 s |
+| Q8, 2 slots of 393,216 | 200 | 106 | - | 1.2 tok/s, 8.7 s |
+| Q8, 2 slots of 393,216, `STRATA_BATCH_MTP=1` | 205 | 100 | - | - |
+
+- **On 2 slots a long prompt nearly stops the other conversation:** one writer beside a 50k read (3 rounds) gets 1.2 tok/s and waits up to 8.7 s. With 2 writers the reader gets no slot until one finishes, so that row measures nothing.
+- Q8 at 3 slots, tool calls 3/3.
 
 ## ninfer-3090 (measured 2026-10-18)
 
