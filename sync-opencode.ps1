@@ -2,7 +2,7 @@
 # so the model list, context sizes and image/reasoning flags never drift from the servers. Keeps every other key of
 # the file (mcp, ...) and keeps a router or Strata model's display name when the file already has one for that id
 # (ninfer names carry the file and context, and a Strata id that sizes share names them, so those are always regenerated).
-#   .\sync-opencode.ps1            write ~\.config\opencode\opencode.jsonc (restart opencode to pick it up)
+#   .\sync-opencode.ps1            write ~\.config\opencode\opencode.jsonc (opencode reloads it by itself)
 #   .\sync-opencode.ps1 -WhatIf    print what would change, write nothing
 #   .\sync-opencode.ps1 -StrataSize <size>   as if that Strata size were the one last started (default: logs\strata-size)
 # Sources: presets.ini (router: model, ctx-size, mmproj, reasoning, chat-template-kwargs), F:\AI\strata\terminal\strata-*.json

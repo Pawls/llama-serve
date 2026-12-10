@@ -59,6 +59,8 @@ The footer shows the context size, e.g. `0.0%/262k`, and the thinking level. Pi 
 
 On its own, Pi treats llama.cpp thinking as on/off and never sends an effort, so the preset's `xhigh` always applied. The Qwen3.8 router models get `modelOverrides` in `~\.pi\agent\models.json` (provider `llama.cpp`) that map Pi's thinking level onto the template's `reasoning_effort`, so `Shift+Tab` cycles off / low / medium / xhigh and the footer shows the effort the model really gets. Pi sends `preserve_thinking: true` for all of them except `qwen3.8-27b-nopreserve`. Each entry pins `"reasoning": true`, because Pi marks a model as able to think only if it was loaded when Pi last read the router's model list; without the pin an unloaded model gets no thinking controls and the preset's `xhigh` applies. The presets with thinking off (`ornith-35b`, `gemma4-*`) are pinned `"reasoning": false` for the same reason, so Pi never turns their thinking on. Checked 2026-10-19 by capturing Pi's request bodies at each level, on a loaded model and on unloaded ones. A new preset needs its own entry there.
 
+Strata models get their context window from the running server: the `strata-context` extension (`clients\pi\strata-context.ts` in this repo, named in `extensions` of `~\.pi\agent\settings.json`) reads Strata's `/health` before each prompt, because Qwen4's 1M sizes and its 3-slot 262K size share one entry ([Using the front door](#using-the-front-door), "Equal ids"). Moving this repo means changing that path.
+
 ### Using it from another machine
 
 1. Tick **Settings → Share router on the network** in the tray. The router restarts on `0.0.0.0:8410`.
@@ -149,16 +151,34 @@ What it does with a request, and what it will not do:
   `strata/qwen4-35b-a3b-ud-q4_k_xl` and `strata/qwen4-35b-a3b-q8-par3` (3 conversations at 262K each) always mean that
   size, and are the three entries opencode's front-door provider lists. On :8411 itself the id cannot pick a size, so
   opencode's `strata` provider has one entry naming all three, and Pi and VS Code have one for it ("1M, or 3 slots of
-  262K"). Those shared entries keep the largest context, 1M. While the 3-slot size runs, a conversation past 262K gets
-  Strata's 400 "request exceeds the context window"; Pi and opencode then compact and resend by themselves (both tried
-  2026-12-10 with two attached files of ~170k tokens each; VS Code not tried). The newest message is summarized too
-  when it alone is that large. opencode's front-door `strata/<size>` entries each carry their own size's context.
+  262K"). **Those shared entries follow the size that runs** (since 2026-12-10), so a client compacts before the
+  running size's limit and 1M stays on the solo sizes:
+  - `start-strata.ps1` runs `.\sync-strata-size.ps1 -Size <size>` before every launch. It records the size in
+    `logs\strata-size`, regenerates opencode's config (the `strata` entry takes that size's context, pictures and
+    slots, so the 3-slot size also gets background compaction) and sets `maxInputTokens` on VS Code's entry (context
+    less the entry's `maxOutputTokens`: 229,376 or 1,015,808). Both clients reload their file by themselves: opencode
+    2.4.5's running service showed the new limit within 2 s of the write, both ways (`opencode api GET /api/model`,
+    2026-12-10); VS Code watches `chatLanguageModels.json` (read from its code, not watched in the picker). A failed
+    write is a warning and Strata still starts.
+  - Pi reads the limit itself: `clients\pi\strata-context.ts`, loaded from `extensions` in
+    `~\.pi\agent\settings.json`, asks Strata's `/health` at session start, on `/model` and before each prompt, and when
+    the loaded model is the active one sets its context window to `max_context` (through `pi.registerProvider`, so
+    Pi's own compaction uses it). `models.json` keeps 1M. Checked against a fake `/health`
+    (`tray\tests\pi-strata-context.tests.ps1`), not yet on a loaded 3-slot size.
+  - Not covered: Strata started by hand from `run-<size>.bat`. opencode and VS Code then keep the last started size's
+    limit, and past 262K on the 3-slot size Strata answers 400 "request exceeds the context window"; Pi 1.6.0 and
+    opencode 2.4.5 each compacted and resent by themselves (tried 2026-12-10 with two attached files of ~170k tokens
+    each, with the 1M entries of that day; VS Code not tried). Near the limit Strata also shortens `max_tokens`
+    without a word, which the lower limit avoids.
+
+  A first message that is alone larger than the size's context is summarized either way. opencode's front-door
+  `strata/<size>` entries each carry their own size's context.
 - Toggling **Share router on the network** moves the front door's listener, but waits until its running replies
   have ended (closing a listener aborts them).
 - Clients keep their current configs; to use the front door, point their base URL at 8409 and give them the token
   (none of their configs are in this repo).
 - **opencode** has a `llama-serve` provider for it, written by `.\sync-opencode.ps1` beside the three direct ones
-  (`llama-router`, `strata`, `ninfer`; restart opencode after a rerun). It lists every model id of `GET /v1/models`
+  (`llama-router`, `strata`, `ninfer`; opencode reloads the file by itself). It lists every model id of `GET /v1/models`
   (checked against the live list 2026-11-25: 26 ids, no difference), so `opencode run -m llama-serve/swift-1.5-iq3_s#high "..."`
   or `-m llama-serve/ninfer/qwen3.8-27b "..."` starts that engine. The token is not in `opencode.jsonc`: the provider's
   `headers.Authorization` is `Bearer {file:F:/AI/llama-serve/logs/switchboard-token}`, which opencode reads when it loads
@@ -271,7 +291,7 @@ for someone else's model.
 
 ### Using it from VS Code chat
 
-VS Code's own chat lists every router preset (group **llama.cpp Router**) and Strata (group **Strata**) in its model picker. They come from VS Code's custom endpoint provider, configured in `%APPDATA%\Code\User\chatLanguageModels.json`. That file was generated from `presets.ini` on 2026-10-04: image support and context sizes come from each preset, and tool calling is on for all. After adding a preset, add its entry there too, or regenerate the file.
+VS Code's own chat lists every router preset (group **llama.cpp Router**) and Strata (group **Strata**) in its model picker. They come from VS Code's custom endpoint provider, configured in `%APPDATA%\Code\User\chatLanguageModels.json`. That file was generated from `presets.ini` on 2026-10-04: image support and context sizes come from each preset, and tool calling is on for all. After adding a preset, add its entry there too, or regenerate the file. One number in it is kept by script: `maxInputTokens` of the Qwen4 Strata entry follows the Strata size last started (`sync-strata-size.ps1`; [Using the front door](#using-the-front-door), "Equal ids").
 
 ### Start, stop, restart
 

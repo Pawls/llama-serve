@@ -33,15 +33,18 @@ Clients that consume these servers (none of their configs are in this repo):
   request). Effort for the Qwen3.8 presets comes from `modelOverrides` under `llama.cpp` in
   `~\.pi\agent\models.json`, which also pins `reasoning` for every preset; a new preset needs an entry there. Strata is
   the `strata` provider in that file, ninfer the `ninfer` provider (port 8412). The file holds an API key field; do not
-  print it.
+  print it. `extensions` in `~\.pi\agent\settings.json` loads [clients/pi/strata-context.ts](./clients/pi/strata-context.ts)
+  from this repo: it sets the active Strata model's context window from `/health`, so the shared Qwen4 entry keeps 1M
+  in `models.json`.
 - **Hermes**: `hermes --provider llama-router` (effort via `/reasoning low|medium|xhigh`; other values are an HTTP 500
   unless the `pawl-patches` plugin clamps them) and `hermes --provider strata`. No ninfer provider.
 - **VS Code chat**: `%APPDATA%\Code\User\chatLanguageModels.json`, generated from `presets.ini`; a new preset needs an
-  entry. The **Strata** and **ninfer** groups were added by hand.
+  entry. The **Strata** and **ninfer** groups were added by hand; [sync-strata-size.ps1](./sync-strata-size.ps1) keeps
+  one number in it, the Qwen4 Strata entry's `maxInputTokens`.
 - **opencode**: `~\.config\opencode\opencode.jsonc` has no model discovery, so [sync-opencode.ps1](./sync-opencode.ps1)
   regenerates its three providers (router, Strata, ninfer) from `presets.ini`, `F:\AI\strata\terminal\strata-*.json` and
-  `ninfer-profiles.json`. Rerun it after changing any of them and restart opencode. It turns opencode's background
-  compaction off per model (a 1 s cache ttl) for every one-slot model.
+  `ninfer-profiles.json`. Rerun it after changing any of them; opencode reloads the file by itself. It turns opencode's
+  background compaction off per model (a 1 s cache ttl) for every one-slot model.
 - **agentmemory** (opencode's cross-session memory, :3111): global npm install of `@agentmemory/agentmemory` (0.9.35),
   started at sign-in by the scheduled task `agentmemory`; no LLM provider, so it makes no model calls. **MCP only since
   2026-12-08:** opencode reaches it through the `agentmemory` entry under `mcp` in `opencode.jsonc` (tools
@@ -168,6 +171,10 @@ Other moving parts (usage is in README.md):
   `model_not_found`**; `swift-1.5-iq3_s`, the Qwen4 id and non-Strata names still reach the loaded size. **Qwen4's
   three sizes share one id**, so on :8411 no client can pick between them; opencode's front-door provider lists them as
   `strata/<size>` ([sync-opencode.ps1](./sync-opencode.ps1), `SwitchTarget.Add` in [tray/Switchboard.cs](./tray/Switchboard.cs)).
+  The shared entries follow the running size's context (1M, or 262K on the 3-slot size): `start-strata.ps1` runs
+  [sync-strata-size.ps1](./sync-strata-size.ps1), which records the size in `logs\strata-size` and rewrites opencode's
+  and VS Code's entry, and Pi's extension reads `/health` (README § Using the front door, "Equal ids"). A Strata start
+  therefore writes two client files; a hand launch of `run-<size>.bat` skips it.
 - **Do not start Strata, load a router model, or stop the router unprompted**: loading locks 17-36 GiB and can leave
   the PC unresponsive for up to a minute, and it takes the GPUs from whatever Paul is doing. (The front door does this
   on a remote request, by design; a session of yours must not call it to test.)
@@ -291,7 +298,7 @@ profile's `gpus` says otherwise.
 
 ## Verifying changes
 
-Script tests: `.\test-model-finder.ps1` (catalog, finder, remove-model, opencode sync; no GPUs) and `.\test-switchboard.ps1` (fake
+Script tests: `.\test-model-finder.ps1` (catalog, finder, remove-model, opencode sync, started Strata size, Pi extension; no GPUs) and `.\test-switchboard.ps1` (fake
 engines). Everything else is verified by running the real thing:
 
 | After | Do |
