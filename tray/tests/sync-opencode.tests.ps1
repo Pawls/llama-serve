@@ -18,6 +18,8 @@ New-Item -ItemType Directory -Force $out | Out-Null
 $script:Warnings = @()
 function Sync([string]$Name, [hashtable]$Arguments) {
     $config = Join-Path $out "$Name.jsonc"
+    # The record of the last started Strata size (logs\strata-size) must not reach a test.
+    if (-not $Arguments.ContainsKey('StrataSize')) { $Arguments = $Arguments + @{ StrataSize = '' } }
     & $Script -Config $config @Arguments -WarningVariable +script:Warnings -WarningAction SilentlyContinue | Out-Null
     (Get-Content $config -Raw | ConvertFrom-Json -AsHashtable).providers
 }
@@ -95,8 +97,43 @@ try {
     Check 'the global background switch is gone' ($written.Contains('compaction')) $false
     Check 'other keys are kept' $written.mcp.kept $true
 
+    # start-strata.ps1 names the size it starts (sync-strata-size.ps1), and :8411 then serves that one: the shared
+    # id takes its context, pictures and slots instead of the largest of them all.
+    Write-Host 'started size'
+    $shared = { param($size) (Sync "started-$size" ($slotSources + @{ OutputLimits = @{}; StrataSize = $size })) }
+    $nameBefore = $p.strata.models['big-model'].name
+    $p = & $shared 'big-par2'
+    Check 'the shared id takes the started size''s context' $p.strata.models['big-model'].limit.context 131072
+    Check 'and its slots: no ttl on a multi-slot size' (Ttl $p.strata.models['big-model']) ''
+    Check 'and its pictures' ($p.strata.models['big-model'].capabilities.input -join ',') 'text'
+    Check 'the name is the one written with no started size' $p.strata.models['big-model'].name $nameBefore
+    Check 'front-door entries keep their own size' $p.'llama-serve'.models['strata/big'].limit.context 262144
+    Check 'another model is untouched' $p.strata.models['blind-model'].limit.context 98304
+    $p = & $shared 'big-gpu1'
+    Check 'a one-slot started size keeps the ttl' (Ttl $p.strata.models['big-model']) '1s'
+    Check 'and gives its context' $p.strata.models['big-model'].limit.context 131072
+    $p = & $shared 'gone'
+    Check 'a size no config has leaves the largest context' $p.strata.models['big-model'].limit.context 262144
+    Check 'and the ttl' (Ttl $p.strata.models['big-model']) '1s'
+    # The started size of another model says nothing about this id.
+    $p = & $shared 'blind'
+    Check 'another model''s size leaves the largest context' $p.strata.models['big-model'].limit.context 262144
+
     # Qwen's model card (Qwen/Qwen4-35B-A3B, Best Practices § Adequate Output Length): 262,144 reasoning + 131,072 answer.
     # Sizes come from the installed configs, so deleting one build does not fail the test.
+    # opencode reloads its config whenever the file is written, so a run that changes nothing must not write it.
+    Write-Host 'unchanged'
+    $same = Join-Path $out 'same.jsonc'
+    $arguments = $fixtureSources + @{ OutputLimits = @{}; StrataSize = ''; Config = $same }
+    & $Script @arguments | Out-Null
+    $stamp = [datetime]'2020-01-01'
+    (Get-Item $same).LastWriteTime = $stamp
+    $said = & $Script @arguments
+    Check 'a second run with the same sources leaves the file alone' (Get-Item $same).LastWriteTime $stamp
+    Check 'and says nothing was written' ([bool]($said -match '^Wrote')) $false
+    $said = & $Script @arguments -StrataSize 'big-gpu1'
+    Check 'a run that changes an entry writes it' ([bool]($said -match '^Wrote')) $true
+
     Write-Host 'real launch files'
     . (Join-Path $Root 'model-sources.ps1')
     . (Join-Path $Root 'strata-dir.ps1')

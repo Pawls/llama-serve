@@ -20,6 +20,10 @@ if ((Get-TraySetting 'ReserveGpu0') -and -not (Test-StrataGpu1 $strataConfig)) {
     throw 'GPU 0 is reserved for ComfyUI (tray: Reserve GPU 0). This model uses both GPUs; untick it first.'
 }
 
+# Sizes that share a model id differ in context; a client file that cannot be written must not stop the start.
+try { & (Join-Path $PSScriptRoot 'sync-strata-size.ps1') -Size $Model | Out-Null }
+catch { Write-Warning "Clients keep the previous Strata size's limits: $_" }
+
 # Strata fills both cards' VRAM with its expert caches; a router model or ninfer beside it fails or slows both.
 & (Join-Path $PSScriptRoot 'stop-ninfer.ps1')
 & (Join-Path $PSScriptRoot 'unload-router-model.ps1')
