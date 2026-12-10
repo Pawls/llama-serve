@@ -25,34 +25,43 @@ Set-Content (Join-Path $agentDir 'models.json') @"
     { "id": "other-id", "name": "Other", "contextWindow": 98304, "maxTokens": 65536, "reasoning": false, "input": ["text"] } ] } } }
 "@
 
-# Answers every request with one /health body until stopped.
-function Start-FakeStrata([string]$Body) {
+# Answers every request with a /health body until stopped: the first with $Body, later ones with $Later when given.
+function Start-FakeStrata([string]$Body, [string]$Later = $Body) {
     $listener = [System.Net.HttpListener]::new()
     $listener.Prefixes.Add("http://127.0.0.1:$Port/")
     $listener.Start()
     $job = Start-ThreadJob {
-        param($listener, $body)
-        $bytes = [Text.Encoding]::UTF8.GetBytes($body)
+        param($listener, $body, $later)
         while ($listener.IsListening) {
             try { $context = $listener.GetContext() } catch { break }
+            $bytes = [Text.Encoding]::UTF8.GetBytes($body)
+            $body = $later
             $context.Response.ContentType = 'application/json'
             $context.Response.OutputStream.Write($bytes, 0, $bytes.Length)
             $context.Response.Close()
         }
-    } -ArgumentList $listener, $Body
+    } -ArgumentList $listener, $Body, $Later
     [pscustomobject]@{ Listener = $listener; Job = $job }
 }
 function Stop-FakeStrata($Fake) { $Fake.Listener.Stop(); $Fake.Job | Remove-Job -Force }
 
-# The active model as Pi reports it after start-up, with the extension loaded and no other one.
-function Get-PiModel([string]$Model) {
-    $env:PI_CODING_AGENT_DIR = $agentDir
-    $env:PI_OFFLINE = '1'
-    try {
-        $out = '{"id":"1","type":"get_state"}' |
-            pi --mode rpc --no-session --provider strata --model $Model -ne -e $Extension 2>$null
-    }
-    finally { Remove-Item Env:PI_CODING_AGENT_DIR, Env:PI_OFFLINE }
+# The active model as Pi reports it after start-up, with the extension loaded and no other one. -AfterPrompt sends
+# a prompt first and waits for its handlers; the fake has no chat endpoint, so the prompt itself fails.
+function Get-PiModel([string]$Model, [switch]$AfterPrompt) {
+    # A pipeline hands a native command its input only when the block ends, so the lines are written by hand.
+    $start = [Diagnostics.ProcessStartInfo]::new('pwsh')
+    foreach ($a in '-NoProfile', '-Command', "pi --mode rpc --no-session --provider strata --model $Model -ne -e '$Extension'") { $start.ArgumentList.Add($a) }
+    $start.RedirectStandardInput = $start.RedirectStandardOutput = $start.RedirectStandardError = $true
+    $start.Environment['PI_CODING_AGENT_DIR'] = $agentDir
+    $start.Environment['PI_OFFLINE'] = '1'
+    $pi = [Diagnostics.Process]::Start($start)
+    $null = $pi.StandardError.ReadToEndAsync()
+    $reading = $pi.StandardOutput.ReadToEndAsync()
+    if ($AfterPrompt) { $pi.StandardInput.WriteLine('{"id":"0","type":"prompt","message":"hi"}'); Start-Sleep -Seconds 5 }
+    $pi.StandardInput.WriteLine('{"id":"1","type":"get_state"}')
+    $pi.StandardInput.Close()
+    if (-not $pi.WaitForExit(60000)) { $pi.Kill($true) }
+    $out = $reading.Result -split "`n" | Where-Object { $_ -match '"get_state"' }
     ($out | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object command -eq 'get_state').data.model
 }
 
@@ -70,6 +79,11 @@ try {
     # A window above the entry's is taken too: /health is what the server will enforce.
     $fake = Start-FakeStrata '{"status":"ok","max_context":524288,"model":"other-id"}'
     try { Check 'a larger loaded size raises the window' (Get-PiModel 'other-id').contextWindow 524288 }
+    finally { Stop-FakeStrata $fake }
+
+    # Paul starts another size while Pi stays open: the next prompt reads /health again.
+    $fake = Start-FakeStrata '{"status":"ok","max_context":1048576,"model":"shared-id"}' '{"status":"ok","max_context":262144,"model":"shared-id"}'
+    try { Check 'a size change is seen at the next prompt' (Get-PiModel 'shared-id' -AfterPrompt).contextWindow 262144 }
     finally { Stop-FakeStrata $fake }
 
     $fake = Start-FakeStrata '{"status":"ok","max_context":0,"model":"shared-id"}'
