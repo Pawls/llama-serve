@@ -25,6 +25,7 @@
 - ~~[C1 — A Qwen4 size with 3 slots that keeps every expert in VRAM](#c1)~~
 - [C2 — Concurrency bench and the keep-or-drop numbers](#c2)
 - [C3 — The new size in the tray, the catalog and every client](#c3)
+- [C4 — Q8 with several conversations: what fits with every expert in VRAM](#c4)
 
 ## Traps
 
@@ -128,7 +129,7 @@ Cancel (archive the plan, delete the C1 config) if Paul drops it.
 boxes) and PR #50's `strata/<size>` names for sizes sharing an id.
 **Touches:** `tray/LlamaTray.cs` (`StrataSizes`), `model-catalog.json`, `~\.pi\agent\models.json`,
 `%APPDATA%\Code\User\chatLanguageModels.json`, `sync-opencode.ps1` output, README.md, AGENTS.md
-**After:** C2 (only if Paul keeps it)
+**After:** C4 (it wires the size Paul picks there; only if he keeps one)
 **Seam:** `.\test-model-finder.ps1`, `.\test-switchboard.ps1`, the tray menu
 
 - [ ] `StrataSizes` gets `new StrataSize("qwen4-35b-a3b-q4-split-par3", "Qwen4 35B-A3B UD-Q4_K_XL, 3 conversations at
@@ -153,3 +154,21 @@ boxes) and PR #50's `strata/<size>` names for sizes sharing an id.
       ~163k of context, that a one-slot model gets no second request and this size does. With all 3 slots busy the
       summary waits for a slot.
 - [ ] AGENTS.md § Strata sizes list and README updated.
+
+### C4 — Q8 with several conversations: what fits with every expert in VRAM · Opus 5.5 / medium {#c4}
+
+**Status:** not started. Paul asked 2026-12-10: some users report Qwen4 answering inconsistently at Q4, so he wants
+to see what Q8 can do with more than one conversation. **He accepts a slightly smaller context per slot for Q8, or 2
+slots at a larger context** (an exception to the 262K floor for this size only). C1 measured Q8 at 3 × 262,144: 9,570
+of 10,240 experts in VRAM, the slot sessions taking 1.26 GiB per card from the expert cache.
+**Touches:** `F:\AI\strata\terminal\strata-qwen4-35b-a3b-q8-par3.json` (and a `-par2` pair if built), Strata on :8411
+**After:** C2 (its Q8 side arm says what 93% costs in speed)
+**Seam:** the start log's `token graph hit path: N resident experts`, `GET /slots`, `bench-concurrent.py`
+
+- [ ] Q8 at 2 slots: find the largest `--max-context` (262,144 or more) that keeps 10,240 experts in VRAM, with
+      no `LOW` line and ≥ 8 GB free RAM.
+- [ ] Q8 at 3 slots: find the largest context per slot below 262,144 that keeps 10,240 in VRAM; also try a smaller
+      `--kv-resident` (the VRAM window per slot) at 262,144 before shrinking the context.
+- [ ] `bench-concurrent.py` default arm on each candidate (1/2/3 streams and the reader), against C2's Q4 split.
+- [ ] Paul picks Q4 split, Q8 at 2, or Q8 at 3; the size not picked is deleted with its catalog row, and C3 wires the
+      pick.
