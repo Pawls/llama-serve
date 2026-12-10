@@ -679,7 +679,7 @@ From PowerShell: `.\memory-saver.ps1 -Mode Status` lists the candidates with the
 
 ## Qwen4-35B-A3B on Strata (measured 2026-12-04 and 2026-12-05)
 
-[Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) (released 2026-12-03, 3B active, native 1M context, images) replaced Qwen3.6-35B-A3B. It runs on Strata (code v0.2.28+ since 2026-12-07) with its own engine, `strata-q4-lite` (0.1.76 since 2026-12-07, before that 0.1.74), installed as a component in `%LOCALAPPDATA%\Strata\components\shapes\q4_lite\`. Two builds, both started from the tray's Strata menu or `start-strata.ps1 -Model <size>`:
+[Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) (released 2026-12-03, 3B active, native 1M context, images) replaced Qwen3.6-35B-A3B. It runs on Strata (code v0.2.28+ since 2026-12-07) with its own engine, `strata-q4-lite` (0.1.76 since 2026-12-07, before that 0.1.74), installed as a component in `%LOCALAPPDATA%\Strata\components\shapes\q4_lite\`. Two solo builds, both started from the tray's Strata menu or `start-strata.ps1 -Model <size>` (a third size serves [three conversations at once](#qwen4-with-three-slots-measured-2026-12-10)):
 
 | Size (`-Model`) | Weights | GPUs | Context | Code tok/s at 2k / 52k / 128k | Essay tok/s | Screenshot (24 codes) |
 |---|---|---|---|---|---|---|
@@ -740,11 +740,11 @@ direct on :8411).
 - **`STRATA_PIPED_CONCURRENT=1` does nothing here:** the engine turns it off "beside an expert source that stages its blobs", which a GGUF read in place is (both Qwen4 builds).
 - **One request alone loses nothing:** `bench-depth.ps1 -Depth 2000` on the kept arm gives code 223 / essay 179 net tok/s, against 200 / 160 on the single-card Q4 size.
 - **A long prompt slows the others but does not stop them.** Two writers decoding while a third request reads a 50k-token prompt (`--reader`, `logs\bench-concurrent-c2-reader.txt`, 3 rounds): the read takes 18.0 s, the writers average 43.5 tok/s during it and their longest pause is 1.1 s (the slots decode between the prompt's 4,096-token chunks for half a chunk's time). `STRATA_BATCH_DECODE_SHARE=2.0` gives the writers 88 tok/s during the read but doubles the read to 35.4 s, so it stays at the default.
-- **Q8 with 3 slots** (`qwen4-35b-a3b-q8-par3`), as C1 built it, holds 9,570 of 10,240 experts in VRAM. Alone it runs at the solo Q8 size's speed (178 against 179-183); three streams run 23% slower per stream than the Q4 split.
+- **Q8 with 3 slots** (`qwen4-35b-a3b-q8-par3`), as C1 built it, holds 9,570 of 10,240 experts in VRAM. Alone it runs at the solo Q8 size's speed (178 against 179-183); three streams run 23% slower per stream than the Q4 split (one round).
 
 #### Q8 with every expert in VRAM (measured 2026-12-10)
 
-Four changes to the Q8 config put all 10,240 experts in VRAM at 3 × 262,144 (2,066 / 752 MiB VRAM free, 26.8 GB RAM free, no LOW line). `qwen4-35b-a3b-q8-par3` carries the first, third and fourth but keeps the picture reader on the GPU, pinned to GPU 1 (below), because BoxelBuilder sends many screenshots:
+Four changes to the Q8 config put all 10,240 experts in VRAM at 3 × 262,144 (2,066 / 752 MiB VRAM free, 26.8 GB RAM free, no LOW line). `qwen4-35b-a3b-q8-par3` carries the first and fourth, and keeps the picture reader on the GPU, pinned to GPU 1, with the reserve back at 1728 (below), because BoxelBuilder sends many screenshots:
 
 - `--kv-resident 20480` (the engine's minimum, from 32768): each slot session takes 0.36 GiB per card instead of 0.42.
 - **The picture reader on the CPU** (`"vision"."gpu": false`). On the GPU, strata-vision takes 1,014 MiB on GPU 1. A 1080p screenshot then takes 39.3 s instead of ~4 s (23/24 codes read, as on the GPU).
@@ -779,7 +779,7 @@ A shorter context helps less than it looks: the K/V streams from RAM, but each s
 - **On 2 slots a long prompt nearly stops the other conversation:** one writer beside a 50k read (3 rounds) gets 1.2 tok/s and waits up to 8.7 s. With 2 writers the reader gets no slot until one finishes, so that row measures nothing.
 - Q8 at 3 slots, tool calls 3/3.
 
-**The picture reader on the GPU (the config as it stands).** `"vision": {"gpu": true, "cuda_device": 1}`, `--vram-reserve-later-mib 1728` (the reader's room on GPU 1), the other two changes kept: 9,851 of 10,240 experts in VRAM (GPU 0 all 5,120), 2,080 / 906 MiB free, a 1080p screenshot in 4.2 s (23/24 codes) against 39-42 s on the CPU. One start, 3 rounds (`logs\bench-concurrent-c4.txt`, arm `q8x3-gpuvis1`):
+**The picture reader on the GPU (the config as it stands).** `"vision": {"gpu": true, "cuda_device": 1}`, `--vram-reserve-later-mib 1728` (the reader's room on GPU 1), the other two changes kept: 9,851 of 10,240 experts in VRAM (GPU 0 all 5,120), 2,080 / 906 MiB free, a 1080p screenshot in 4.2 s (23/24 codes) against 39-42 s on the CPU. One start, 3 rounds, not interleaved with the CPU arm it is set beside (`logs\bench-concurrent-c4.txt`, arm `q8x3-gpuvis1`):
 
 | Arm | 1 stream | 2 streams, each | 3 streams, each / total | Writers during a 50k read |
 |---|---|---|---|---|

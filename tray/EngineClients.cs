@@ -48,7 +48,7 @@ sealed class StrataClient
     // "qwen3.8-flash-next-iq3_xxs"; null while Strata does not answer.
     public string Model { get; private set; }
 
-    // Whether a size is the one serving `reportedId`. Two sizes can share a model id (Qwen4's two builds); then only
+    // Whether a size is the one serving `reportedId`. Sizes can share a model id (Qwen4's do); then only
     // the one the tray started is. `trackedId` is that size's id, null when unknown.
     public static bool Serves(string reportedId, string sizeId, string trackedId, bool isTracked)
     {

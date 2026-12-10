@@ -193,7 +193,7 @@ Other moving parts (usage is in README.md):
   picture reader on the GPU) and `strata-qwen4-35b-a3b-ud-q4_k_xl.json` (GPU 1 alone, 1M, picture reader on the CPU,
   allowed while GPU 0 is reserved). `strata-qwen4-35b-a3b-q8-par3.json` is the Q8 weights with `--batch 3`: three
   conversations at 262K, both GPUs, picture reader pinned to GPU 1 (README § Qwen4 with three slots). **All use the model id `qwen4-35b-a3b-ud-q4_k_xl` on purpose**: Strata 0.2.27
-  turns pictures and the draft layer off for a Qwen4 id it does not know, so the tray tells the two apart by the size
+  turns pictures and the draft layer off for a Qwen4 id it does not know, so the tray tells them apart by the size
   it started. All set `vision.max_tokens` 2048 (setup's 300 cannot read a 1080p screenshot). Its engine is a separate
   component, `%LOCALAPPDATA%\Strata\components\shapes\q4_lite\engine\<version>\`; all three configs name that version
   folder in `vision.exe`, so a new engine needs the path changed. Update it with `shape_engine.ensure("q4_lite",

@@ -178,7 +178,7 @@ sealed partial class TrayApp : ISwitchHost
         return size == null ? null : switchTargets.FirstOrDefault(t => t.Engine == "strata" && t.EntryId == size.Script);
     }
 
-    // A Strata id two sizes share (Qwen4's two builds) names whichever of them runs, then a GPU 1 size while GPU 0
+    // A Strata id several sizes share (Qwen4's) names whichever of them runs, then a GPU 1 size while GPU 0
     // is reserved, then the first. Each size's "strata/<size>" name stays exact (SwitchTarget.Add), as does the Load button.
     Task<SwitchTarget> ISwitchHost.PreferAsync(SwitchTarget named)
     {

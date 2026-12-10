@@ -155,8 +155,8 @@ boxes) and PR #50's `strata/<size>` names for sizes sharing an id.
       Note: the constructor takes four arguments; the row is name "Qwen4 35B-A3B UD-Q8_K_XL, 3 slots", detail "3
       conversations at 262K, images".
 - [x] `model-catalog.json` row (C1 added it without `speed`): add C4's speeds (`q8x3-gpuvis1`); `.\test-model-finder.ps1` passes.
-      **Ruling:** `"speed": {"code": 187}` (one stream of `bench-concurrent.py`, not `bench-depth.ps1`) and no prose
-      figure; the 62 tok/s per stream is in the description.
+      **Ruling:** no `speed`: the other rows are `bench-depth.ps1` net tok/s, and this size has only
+      `bench-concurrent.py` figures (187 alone, 62 per stream at 3), which are in the description instead.
 - [x] Red test first in `tray\tests` (run by `.\test-switchboard.ps1`): a third Strata size sharing
       `qwen4-35b-a3b-ud-q4_k_xl` gets its own `strata/<size>` name. If it passes before any change, PR #50's
       `SwitchTarget.Add` already covers it: say so and change no code. GPU 0 reservation needs nothing new:

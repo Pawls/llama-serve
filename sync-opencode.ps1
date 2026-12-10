@@ -5,7 +5,7 @@
 #   .\sync-opencode.ps1            write ~\.config\opencode\opencode.jsonc (restart opencode to pick it up)
 #   .\sync-opencode.ps1 -WhatIf    print what would change, write nothing
 # Sources: presets.ini (router: model, ctx-size, mmproj, reasoning, chat-template-kwargs), F:\AI\strata\terminal\strata-*.json
-# (Strata: model_name, --max-context) and ninfer-profiles.json (ninfer: context, GPUs, file). Output limits are the
+# (Strata: model_name, --max-context, --batch or --slots) and ninfer-profiles.json (ninfer: context, GPUs, file). Output limits are the
 # -OutputLimits and -FileOutputLimits defaults below.
 # Run it after editing any of those. Strata's and ninfer's start-up scripts stay the owners of those values.
 # "default" in the effort picker sends no effort: each server pins what it answers then (README § opencode).
@@ -44,7 +44,8 @@ function New-Model([string]$Name, [int]$Context, [bool]$Image, $Effort, $Output,
     $limit = [ordered]@{ context = $Context }
     if ($Output) { $limit.output = $Output }
     $model = [ordered]@{ name = $Name; capabilities = $caps; limit = $limit }
-    if (-not $Background) { $model.settings = @{ cache = @{ ttl = '1s' } } }
+    # warming reads the same ttl as its keep-alive interval, so it stays off wherever the ttl is this short.
+    if (-not $Background) { $model.settings = @{ cache = @{ ttl = '1s'; warming = $false } } }
     $model
 }
 
@@ -74,7 +75,7 @@ foreach ($id in $routerPresets.Keys) {
     $router[$id] = New-Model $name ([int]$p['ctx-size']) ([bool]$p['mmproj']) $effort (Get-FileOutputLimit $p['model'])
 }
 
-# Strata: one entry per model id; :8411 serves the loaded size (AGENTS.md § Strata). Sizes that share an id (Qwen4's two builds)
+# Strata: one entry per model id; :8411 serves the loaded size (AGENTS.md § Strata). Sizes that share an id (Qwen4's)
 # cannot be told apart on :8411, so that entry's name gives every size and is always regenerated.
 $strata = [ordered]@{}
 $strataEffort = [ordered]@{ supported = $true; effort = @('low', 'medium', 'high'); toggle = $true }

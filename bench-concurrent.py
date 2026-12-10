@@ -16,7 +16,7 @@ per call, to interleave arms across restarts); the .txt beside it is the summary
 stream count: the median across rounds of the per-stream median tok/s, of the total, and of time to first token.
 Needs the server loaded and nothing else using the GPUs. Standard library only.
 """
-import argparse, json, random, statistics, threading, time, urllib.error, urllib.request
+import argparse, http.client, json, random, statistics, threading, time, urllib.error, urllib.request
 from pathlib import Path
 
 WORDS = ("river market signal copper lantern harvest orbit ledger meadow engine canyon velvet archive thunder pilgrim "
@@ -92,7 +92,7 @@ def run_stream(base, token, payload, start_gate: threading.Event, result: dict):
                 for ch in msg.get("choices") or []:
                     if (ch.get("delta") or {}).get("content"):
                         chunks.append(time.perf_counter())
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, ValueError) as e:
         result["error"] = f"{type(e).__name__}: {e}"
     result["t_end"] = time.perf_counter()
     result["chunks"] = chunks
