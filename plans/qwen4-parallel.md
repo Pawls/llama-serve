@@ -17,7 +17,8 @@
 >
 > **Flow:** lean
 >
-> **Next:** C2, the concurrency bench on `qwen4-35b-a3b-q4-split-par3` (needs Paul's go: it loads Strata on both GPUs)
+> **Next:** C2, from its arms box: the concurrency bench on `qwen4-35b-a3b-q4-split-par3` (needs Paul's go: it loads
+> Strata on both GPUs)
 >
 > **Branch:** `feat/qwen4-parallel`
 
@@ -81,12 +82,12 @@ Cancel if no build holds 2 slots of 262,144 with every expert in VRAM: record th
 
 ### C2 — Concurrency bench and the keep-or-drop numbers · Opus 5.5 / high {#c2}
 
-**Status:** not started. No script here sends parallel requests; `bench-depth.ps1` runs one at a time.
+**Status:** `bench-concurrent.py` written 2026-12-10 and checked against a fake server; no real run yet.
 **Touches:** `bench-concurrent.py` (new), `logs\bench-concurrent-*`, README.md, Strata on :8411
 **After:** C1
 **Seam:** `python bench-concurrent.py <base url> <model id> --streams 1,2,3`
 
-- [ ] `bench-concurrent.py`: standard library only (`urllib`, `threading`), streams `/v1/chat/completions` with
+- [x] `bench-concurrent.py`: standard library only (`urllib`, `threading`), streams `/v1/chat/completions` with
       thinking off, `max_tokens` 512 and `ignore_eos` true (as `bench-depth.ps1`). Prompts: `bench-depth.ps1`'s
       seeded pseudo-prose generator ported to Python, ~2k tokens plus its code task, a different seed per stream so
       no stream reuses another's prompt cache. Time to first token = first SSE chunk with content; decode tok/s =
@@ -94,6 +95,15 @@ Cancel if no build holds 2 slots of 262,144 with every expert in VRAM: record th
       ~50k-token request that starts 5 s after the writers and records the writers' slowest tok/s over 1 s windows
       while it reads. Writes `logs\bench-concurrent-<stamp>.jsonl` (one line per stream per run) and a `.txt` with,
       per arm and stream count, the median across rounds of the per-stream median and of the total.
+      **Ruling:** with `--reader` the writers ask for 4,096 tokens (`--reader-writer-tokens`), not 512: at ~60 tok/s
+      512 tokens end before a 50k read does, and the floor would be measured over nothing.
+      **Ruling:** arms interleave across restarts by running each arm with `--rounds 1 --arm <name> --jsonl <one
+      file>`; the `.txt` summarizes the whole file per arm. Prompts are seeded from the clock, so no round reuses a
+      slot's cached prompt.
+      **Note (from C2):** checked against a fake server (40 tok/s per stream in 2-token chunks, a 3 s read at 10
+      tok/s): the script reported 40.2 / 120.4 tok/s at 1 / 3 streams, a 3.02 s read and a 10.0 tok/s floor. Usage:
+      `python bench-concurrent.py http://127.0.0.1:8411 qwen4-35b-a3b-ud-q4_k_xl --arm default --rounds 1 --jsonl
+      logs\bench-concurrent-c2.jsonl`, then the same with `--reader --streams 2`.
 - [ ] Arms on the C1 size, 3 interleaved rounds each with a warm-up before each (AGENTS.md § Working in this repo):
       default; `--batch-mtp --batch-groups 1` (BATCHING.md: drafts in batch slots on a two-stage split);
       `STRATA_PIPED_CONCURRENT=1` in `"env"` (QWEN4_35B.md: reading a prompt while slots decode). An arm is a config
