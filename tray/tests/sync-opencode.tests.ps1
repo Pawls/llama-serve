@@ -54,6 +54,32 @@ try {
     Check 'a folder name gives no limit' $p.ninfer.models['inkling-2-mini'].limit.Contains('output') $false
     Check 'a file pattern that matches nothing warns' ([bool]($script:Warnings -match 'inkling2-iq4xs-20261124')) $true
 
+    # A size with several slots (--batch) keeps opencode's background compaction; every other entry turns it off with a
+    # cache ttl too short for it to start (README § opencode). The global switch would turn it off for both.
+    Write-Host 'slots'
+    $slotDir = Join-Path $out 'strata'
+    Copy-Item (Join-Path $Fixtures 'strata') $slotDir -Recurse
+    Set-Content (Join-Path $slotDir 'strata-big-par3.json') '{ "model_name": "big-model", "gpu": [0, 1], "args": ["--max-context", "262144", "--vision", "--batch", "3"] }'
+    Set-Content (Join-Path $slotDir 'run-big-par3.bat') ''
+    $seed = Join-Path $out 'slots.jsonc'
+    Set-Content $seed '{ "compaction": { "background": false }, "mcp": { "kept": true } }'
+    $slotSources = $fixtureSources.Clone()
+    $slotSources.StrataDir = $slotDir
+    $p = Sync 'slots' ($slotSources + @{ OutputLimits = @{} })
+    $written = Get-Content $seed -Raw | ConvertFrom-Json -AsHashtable
+    function Ttl($Model) { $Model.settings.cache.ttl }
+    $door = $p.'llama-serve'.models
+    Check 'the 3-slot size has no ttl' (Ttl $door['strata/big-par3']) ''
+    Check 'its name says 3 slots' $door['strata/big-par3'].name 'big-par3, 3 slots (Strata, front door)'
+    Check 'a one-slot size of the same id has the ttl' (Ttl $door['strata/big']) '1s'
+    Check 'the shared id on :8411 has the ttl' (Ttl $p.strata.models['big-model']) '1s'
+    Check 'another Strata model has the ttl' (Ttl $door['blind-model']) '1s'
+    Check 'a router preset has the ttl' (Ttl $p.'llama-router'.models['vision-mtp']) '1s'
+    Check 'and its front-door entry' (Ttl $door['vision-mtp']) '1s'
+    Check 'a ninfer profile has the ttl' (Ttl $p.ninfer.models['inkling-2-mini']) '1s'
+    Check 'the global background switch is gone' ($written.Contains('compaction')) $false
+    Check 'other keys are kept' $written.mcp.kept $true
+
     # Qwen's model card (Qwen/Qwen4-35B-A3B, Best Practices § Adequate Output Length): 262,144 reasoning + 131,072 answer.
     # Sizes come from the installed configs, so deleting one build does not fail the test.
     Write-Host 'real launch files'

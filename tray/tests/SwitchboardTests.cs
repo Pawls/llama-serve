@@ -542,6 +542,11 @@ static class Tests
         Check("names: engines sharing an id across engines get no size alias", byName("router/shared") == null && byName("ninfer/shared-profile") == null);
         Check("names: every name for one size is one engine slot", byName("q4").Key == byName("strata/big").Key && byName("q4").Key != byName("strata/q4").Key);
 
+        SwitchTarget.Add(named, "strata", "q4", "http://s", "q4-slots");
+        Check("names: a third size sharing the id gets its own strata/<size>, and the bare id stays on the first",
+            byName("strata/q4-slots") != null && byName("strata/q4-slots").EntryId == "q4-slots" && byName("strata/q4-slots").UpstreamId == "q4"
+            && byName("q4").EntryId == "big", string.Join(", ", named.Select(t => t.ModelId)));
+
         // Sizes "c" and "d" share "y", which no size is named after; sizes "e" and "f" share "shared", a router id.
         SwitchTarget.Add(named, "strata", "y", "http://s", "c");
         SwitchTarget.Add(named, "strata", "y", "http://s", "d");
