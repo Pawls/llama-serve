@@ -122,6 +122,26 @@ What it does with a request, and what it will not do:
   door answers browser (CORS) requests only from `http://<its own host>:8407`, the model finder; the token still
   decides who may do anything. From a laptop that needs the front door on and Share router on the network.
 - A request with no `model` goes to whichever engine is up, or gets a 400.
+- **Usage log.** Every request the front door sends on to an engine, or fails to, adds one JSON line to
+  `logs\switchboard-usage.jsonl`. At 10 MB the file becomes `switchboard-usage.1.jsonl`, replacing the one before. No
+  prompt, reply text or token is written. Requests refused before that (401, unknown model, no model with nothing
+  running, too large) and the `/switchboard/*` and `/v1/models` calls are not logged.
+
+  | Field | Meaning |
+  |---|---|
+  | `time` | When the request arrived, UTC |
+  | `client`, `agent` | Caller's IP address; its `User-Agent`, cut to 80 characters |
+  | `model`, `engine`, `entry` | The front-door id it named (null if none); the engine and catalog entry that served it |
+  | `stream` | Whether it asked for a stream |
+  | `status` | The engine's HTTP status, `500` if the engine or the front door failed, `switch_failed` or `client_left` |
+  | `wait_s`, `total_s` | Seconds until the engine was ready (null if the client left first), and to the last byte |
+  | `prompt_tokens`, `completion_tokens` | From the reply's `usage`, null when the engine sends none |
+  | `decode_tps` | The reply's `timings.predicted_per_second`, null when there is none |
+
+  `.\usage-report.ps1 [-Days 7] [-By client|model|day]` sums the file and its `.1`: requests, errors (any status but
+  200), prompt and completion tokens, requests without token counts, and the median `wait_s` and `decode_tps`. The window is the last `-Days` times 24 hours;
+  with `-By day` it is whole local days, today included.
+
 - **Equal ids.** ninfer's `qwen3.8-27b` is also a router preset, so the list shows the second one as
   `ninfer/qwen3.8-27b`; the front door sends the engine its own id. Ids match exactly first, then ignoring case.
   Qwen4's two Strata builds share `qwen4-35b-a3b-ud-q4_k_xl`: that id goes to whichever build runs, otherwise to

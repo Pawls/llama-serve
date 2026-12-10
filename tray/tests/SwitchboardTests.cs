@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -137,6 +138,8 @@ static class Tests
         public Switchboard Board;
         public string Url;
         public HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+        public readonly List<Dictionary<string, object>> Usage = new List<Dictionary<string, object>>();
+        public Action<Dictionary<string, object>> OnUsage = record => { };
 
         public Rig()
         {
@@ -144,7 +147,8 @@ static class Tests
             Host.TargetList.Add(new SwitchTarget("strata", "model-b", B.BaseUrl));
             int port = FreePort();
             Url = "http://127.0.0.1:" + port;
-            Board = new Switchboard(Host, Token, line => Console.WriteLine("       [board] " + line));
+            Board = new Switchboard(Host, Token, line => Console.WriteLine("       [board] " + (line.Length > 200 ? line.Substring(0, 200) : line)),
+                record => { lock (Usage) Usage.Add(record); OnUsage(record); });
             Board.KeepAliveInterval = TimeSpan.FromMilliseconds(150);
             Board.BusyWait = TimeSpan.FromSeconds(10);
             Board.StreamHeadersAfter = TimeSpan.FromMilliseconds(100);
@@ -243,6 +247,265 @@ static class Tests
             await Task.Delay(100);
         }
         return state;
+    }
+
+    // A record is made after the last byte has gone, so the client can be done before it exists. Null after 5 s.
+    static async Task<Dictionary<string, object>> WaitUsage(Rig rig, int index = 0)
+    {
+        for (int i = 0; i < 50; i++)
+        {
+            lock (rig.Usage) if (rig.Usage.Count > index) return rig.Usage[index];
+            await Task.Delay(100);
+        }
+        return null;
+    }
+
+    static object Field(Dictionary<string, object> record, string name)
+    {
+        object value;
+        return record != null && record.TryGetValue(name, out value) ? value : "<no field>";
+    }
+
+    static string Show(Dictionary<string, object> record)
+    {
+        return record == null ? "no record" : new JavaScriptSerializer().Serialize(record);
+    }
+
+    static bool Has(Dictionary<string, object> record, string name, object expected)
+    {
+        return Equals(Field(record, name), expected);
+    }
+
+    // A streaming request on a bare socket, reset once the reply contains `until`. HttpClient drains a reply it is
+    // told to drop, which is not a client that left.
+    static async Task LeaveAfter(Rig rig, string model, string until)
+    {
+        var uri = new Uri(rig.Url);
+        string body = "{\"model\":\"" + model + "\",\"stream\":true}";
+        byte[] request = Encoding.ASCII.GetBytes("POST /v1/chat/completions HTTP/1.1\r\nHost: " + uri.Authority + "\r\nAuthorization: Bearer "
+            + Token + "\r\nContent-Type: application/json\r\nContent-Length: " + body.Length + "\r\n\r\n" + body);
+        using (var client = new TcpClient())
+        {
+            await client.ConnectAsync(uri.Host, uri.Port);
+            NetworkStream stream = client.GetStream();
+            await stream.WriteAsync(request, 0, request.Length);
+            var seen = new StringBuilder();
+            var buffer = new byte[4096];
+            while (!seen.ToString().Contains(until))
+            {
+                int read = await stream.ReadAsync(buffer, 0, buffer.Length);
+                if (read == 0) break;
+                seen.Append(Encoding.ASCII.GetString(buffer, 0, read));
+            }
+            client.LingerState = new LingerOption(true, 0);
+        }
+    }
+
+    // An event stream of the given data lines, one every gapMs.
+    static Func<HttpListenerContext, Task> EventStream(int gapMs, params string[] data)
+    {
+        return async ctx =>
+        {
+            ctx.Response.ContentType = "text/event-stream";
+            ctx.Response.SendChunked = true;
+            foreach (string line in data)
+            {
+                byte[] chunk = Encoding.UTF8.GetBytes("data: " + line + "\n\n");
+                await ctx.Response.OutputStream.WriteAsync(chunk, 0, chunk.Length);
+                await ctx.Response.OutputStream.FlushAsync();
+                await Task.Delay(gapMs);
+            }
+        };
+    }
+
+    // The shape llama.cpp and Strata send: objects nested inside "usage".
+    const string Usage = "\"usage\":{\"prompt_tokens\":41,\"prompt_tokens_details\":{\"cached_tokens\":7},"
+        + "\"completion_tokens\":12,\"completion_tokens_details\":{\"reasoning_tokens\":3},\"total_tokens\":53}";
+
+    static async Task UsageTests()
+    {
+        await Run("usage: a non-streamed reply", async rig =>
+        {
+            rig.A.Handler = JsonReply("{\"choices\":[]," + Usage + "}");
+            var request = rig.Post("MODEL-A");
+            request.Headers.TryAddWithoutValidation("User-Agent", "agent/" + new string('x', 100));
+            DateTime before = DateTime.UtcNow.AddSeconds(-1);
+            await (await rig.Http.SendAsync(request)).Content.ReadAsStringAsync();
+            var record = await WaitUsage(rig);
+            Check("one record with the reply's tokens", Has(record, "prompt_tokens", 41) && Has(record, "completion_tokens", 12), Show(record));
+            Check("the fields in order", record != null && string.Join(",", record.Keys) ==
+                "time,client,agent,model,engine,entry,stream,status,wait_s,total_s,prompt_tokens,completion_tokens,decode_tps", Show(record));
+            Check("who and what", Has(record, "client", "127.0.0.1") && Has(record, "model", "model-a") && Has(record, "engine", "router")
+                && Has(record, "entry", "model-a") && Has(record, "stream", false) && Has(record, "status", 200), Show(record));
+            Check("the agent is cut to 80 characters", Has(record, "agent", "agent/" + new string('x', 74)), Show(record));
+            DateTime time;
+            Check("time is UTC ISO 8601", DateTime.TryParseExact(Field(record, "time") as string, "yyyy-MM-ddTHH:mm:ss.fffZ",
+                CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out time) && time > before && time <= DateTime.UtcNow, Show(record));
+            Check("no timings means no decode_tps", Has(record, "decode_tps", null), Show(record));
+            Check("durations are numbers", Field(record, "wait_s") is double && Field(record, "total_s") is double, Show(record));
+            await Task.Delay(200);
+            Check("and only one record", rig.Usage.Count == 1, rig.Usage.Count.ToString());
+        });
+
+        await Run("usage: a streamed reply is captured without holding it back", async rig =>
+        {
+            rig.B.Handler = EventStream(300, "{\"choices\":[{}]}", "{\"choices\":[{}]}",
+                "{" + Usage + ",\"timings\":{\"predicted_per_second\":37.5}}", "[DONE]");
+            var arrivals = new List<double>();
+            var clock = Stopwatch.StartNew();
+            using (var response = await rig.Http.SendAsync(rig.Post("model-b", true), HttpCompletionOption.ResponseHeadersRead))
+            using (var reader = new StreamReader(await response.Content.ReadAsStreamAsync()))
+            {
+                string line;
+                while ((line = await reader.ReadLineAsync()) != null)
+                    if (line.StartsWith("data:")) arrivals.Add(clock.Elapsed.TotalMilliseconds);
+            }
+            Check("the first chunk arrived before the last was sent", arrivals.Count == 4 && arrivals[3] - arrivals[0] > 600,
+                string.Join(",", arrivals.Select(x => x.ToString("0"))));
+            var record = await WaitUsage(rig);
+            Check("tokens and decode_tps", Has(record, "prompt_tokens", 41) && Has(record, "completion_tokens", 12) && Has(record, "decode_tps", 37.5), Show(record));
+            Check("marked as a stream", Has(record, "stream", true) && Has(record, "status", 200) && Has(record, "engine", "strata"), Show(record));
+        });
+
+        await Run("usage: no usage, no model, and the other APIs' token names", async rig =>
+        {
+            rig.Host.Current = rig.Host.TargetList[0];
+            var request = rig.Post("x");
+            request.Content = new StringContent("{\"messages\":[]}", Encoding.UTF8, "application/json");
+            await rig.Http.SendAsync(request);
+            var none = await WaitUsage(rig);
+            Check("a reply without usage has null tokens", Has(none, "prompt_tokens", null) && Has(none, "completion_tokens", null), Show(none));
+            Check("a request that named no model has a null model", Has(none, "model", null) && Has(none, "entry", "model-a"), Show(none));
+            rig.A.Handler = JsonReply("{\"usage\":{\"input_tokens\":9,\"input_tokens_details\":{\"cached_tokens\":1},\"output_tokens\":4}}");
+            await rig.Http.SendAsync(rig.Post("model-a", false, "/v1/messages"));
+            var messages = await WaitUsage(rig, 1);
+            Check("input_tokens and output_tokens count too", Has(messages, "prompt_tokens", 9) && Has(messages, "completion_tokens", 4), Show(messages));
+        });
+
+        await Run("usage: usage at the end of a reply longer than what is kept", async rig =>
+        {
+            rig.A.Handler = JsonReply("{\"usage\":null,\"text\":\"" + new string('y', 200 * 1024) + "\"," + Usage + "}");
+            string text = await (await rig.Http.SendAsync(rig.Post("model-a"))).Content.ReadAsStringAsync();
+            var record = await WaitUsage(rig);
+            Check("the reply is whole", text.Length > 200 * 1024);
+            Check("and its tokens are found", Has(record, "prompt_tokens", 41) && Has(record, "completion_tokens", 12), Show(record));
+        });
+
+        await Run("usage: no prompt, reply or token in the record", async rig =>
+        {
+            rig.A.Handler = JsonReply("{\"choices\":[{\"message\":{\"content\":\"MARKER-REPLY\"}}]," + Usage + "}");
+            var request = rig.Post("model-a");
+            request.Content = new StringContent("{\"model\":\"model-a\",\"messages\":[{\"role\":\"user\",\"content\":\"MARKER-PROMPT\"}]}",
+                Encoding.UTF8, "application/json");
+            await rig.Http.SendAsync(request);
+            var record = await WaitUsage(rig);
+            string written = Show(record);
+            Check("neither the marker nor the token is written", record != null && !written.Contains("MARKER") && !written.Contains(Token), written);
+        });
+
+        await Run("usage: a failed write does not change the reply", async rig =>
+        {
+            rig.OnUsage = record => { throw new IOException("disk full"); };
+            rig.A.Handler = JsonReply("{\"from\":\"a\"}");
+            var response = await rig.Http.SendAsync(rig.Post("model-a"));
+            string text = await response.Content.ReadAsStringAsync();
+            Check("the client gets the reply", response.StatusCode == HttpStatusCode.OK && text == "{\"from\":\"a\"}", text);
+            Check("and the callback did run", await WaitUsage(rig) != null);
+            var next = await rig.Http.SendAsync(rig.Post("model-b"));
+            Check("and the slot was released", next.StatusCode == HttpStatusCode.OK);
+        });
+
+        await Run("usage: a slow write does not hold the end of a stream", async rig =>
+        {
+            rig.OnUsage = record => Thread.Sleep(2000);
+            rig.A.Handler = EventStream(0, "{}", "[DONE]");
+            var clock = Stopwatch.StartNew();
+            await (await rig.Http.SendAsync(rig.Post("model-a", true))).Content.ReadAsStringAsync();
+            Check("the stream ends while the record is still being written", clock.ElapsedMilliseconds < 1500, clock.ElapsedMilliseconds + " ms");
+        });
+
+        await Run("usage: a client that leaves before an error can be written", async rig =>
+        {
+            rig.Board.KeepAliveInterval = TimeSpan.FromSeconds(10);
+            // Long enough that writing the error to the departed client fails; a few bytes would be buffered.
+            rig.Host.Ensure = async t => { await Task.Delay(800); return new string('e', 1024 * 1024); };
+            await LeaveAfter(rig, "model-b", ": waiting");
+            var record = await WaitUsage(rig);
+            Check("the cause is kept", Has(record, "status", "switch_failed"), Show(record));
+        });
+
+        await Run("usage: errors from the engine", async rig =>
+        {
+            rig.A.Handler = JsonReply("{\"error\":\"bad\"}", 400);
+            await rig.Http.SendAsync(rig.Post("model-a"));
+            var refused = await WaitUsage(rig);
+            Check("the engine's status", Has(refused, "status", 400), Show(refused));
+            rig.Host.Ensure = async t => { await Task.Delay(300); return null; };
+            await (await rig.Http.SendAsync(rig.Post("model-a", true))).Content.ReadAsStringAsync();
+            var early = await WaitUsage(rig, 1);
+            Check("the engine's status although a 200 had gone out", Has(early, "status", 400), Show(early));
+            rig.Host.Ensure = t => Task.FromResult<string>(null);
+            rig.B.Listener.Close();
+            await rig.Http.SendAsync(rig.Post("model-b"));
+            var gone = await WaitUsage(rig, 2);
+            Check("an engine that is not there is 500", Has(gone, "status", 500), Show(gone));
+        });
+
+        await Run("usage: switch failures", async rig =>
+        {
+            rig.Host.Ensure = t => Task.FromResult("no VRAM");
+            await rig.Http.SendAsync(rig.Post("model-b"));
+            var plain = await WaitUsage(rig);
+            Check("switch_failed", Has(plain, "status", "switch_failed") && Has(plain, "prompt_tokens", null), Show(plain));
+            rig.Host.Ensure = async t => { await Task.Delay(300); return "no VRAM"; };
+            await (await rig.Http.SendAsync(rig.Post("model-b", true))).Content.ReadAsStringAsync();
+            var stream = await WaitUsage(rig, 1);
+            Check("switch_failed under a stream too", Has(stream, "status", "switch_failed"), Show(stream));
+        });
+
+        await Run("usage: a client that leaves mid-stream", async rig =>
+        {
+            rig.A.Handler = EventStream(100, Enumerable.Repeat(new string('z', 4096), 40).ToArray());
+            await LeaveAfter(rig, "model-a", "data: ");
+            var record = await WaitUsage(rig);
+            Check("client_left", Has(record, "status", "client_left"), Show(record));
+        });
+
+        await Run("usage: a client that leaves while waiting for the switch", async rig =>
+        {
+            rig.Host.Ensure = async t => { await Task.Delay(2000); return null; };
+            await LeaveAfter(rig, "model-b", ": waiting");
+            var record = await WaitUsage(rig);
+            Check("client_left", Has(record, "status", "client_left") && Has(record, "wait_s", null), Show(record));
+        });
+
+        Console.WriteLine("usage: the file rolls over");
+        string folder = Path.Combine(Path.GetTempPath(), "switchboard-usage-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            string path = Path.Combine(folder, "switchboard-usage.jsonl");
+            string old = Path.Combine(folder, "switchboard-usage.1.jsonl");
+            Func<int, Dictionary<string, object>> record = n => new Dictionary<string, object> { { "n", n }, { "pad", new string('p', 150) } };
+            UsageFile.Append(path, record(1), 200);
+            Check("one JSON line per record", File.Exists(path) && File.ReadAllText(path) == "{\"n\":1,\"pad\":\"" + new string('p', 150) + "\"}\r\n");
+            UsageFile.Append(path, record(2), 200);
+            Check("under the limit it appends", File.Exists(path) && File.ReadAllLines(path).Length == 2 && !File.Exists(old));
+            UsageFile.Append(path, record(3), 200);
+            Check("past the limit it rolls to .1", File.Exists(old) && File.ReadAllLines(old).Length == 2);
+            Check("and starts a new file", File.Exists(path) && File.ReadAllLines(path).Length == 1 && File.ReadAllText(path).Contains("\"n\":3"));
+            UsageFile.Append(path, record(4), 200);
+            UsageFile.Append(path, record(5), 200);
+            Check("the next roll replaces the older .1", File.Exists(old) && File.ReadAllText(old).Contains("\"n\":3") && !File.ReadAllText(old).Contains("\"n\":1"));
+            UsageFile.Append(path, record(6), 200);
+            using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                try { UsageFile.Append(path, record(7), 200); }
+                catch (IOException) { }
+            }
+            Check("a roll blocked by a reader still keeps the record", File.ReadAllText(path).Contains("\"n\":7"));
+        }
+        finally { Directory.Delete(folder, true); }
     }
 
     static int Main()
@@ -394,6 +657,8 @@ static class Tests
             Check("the first chunk arrived before the last was sent", arrivals.Count == 3 && arrivals[2] - arrivals[0] > 400,
                 string.Join(",", arrivals.Select(x => x.ToString("0"))));
         });
+
+        await UsageTests();
 
         await Run("keepalive while a stream waits for a switch", async rig =>
         {
@@ -684,7 +949,7 @@ static class Tests
             rig.Host.TargetList.Add(new SwitchTarget("strata", "model-c", rig.B.BaseUrl, null, "script-c"));
             await rig.Http.SendAsync(LoadPost(rig, "{\"engine\":\"strata\",\"id\":\"script-c\"}"));
             Check("the load finishes", await WaitLoad(rig, "strata/script-c") == "ready");
-            var next = new Switchboard(rig.Host, Token, line => { });
+            var next = new Switchboard(rig.Host, Token, line => { }, record => { });
             next.CopyLoadsFrom(rig.Board);
             string url = "http://127.0.0.1:" + FreePort();
             next.Start(new[] { url + "/" });

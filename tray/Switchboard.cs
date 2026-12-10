@@ -3,11 +3,14 @@
 // (C# 5: no string interpolation, no ?. operator). Design and rules: dev-notes/archive/switchboard.md.
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
@@ -96,6 +99,110 @@ static class RemovalGuard
     }
 }
 
+// logs\switchboard-usage.jsonl: one JSON object per line, the file before it kept as .1.jsonl.
+static class UsageFile
+{
+    static readonly object gate = new object();
+
+    public static void Append(string path, Dictionary<string, object> record, long limitBytes)
+    {
+        string line = new JavaScriptSerializer().Serialize(record) + "\r\n";
+        lock (gate)
+        {
+            var file = new FileInfo(path);
+            if (file.Exists && file.Length > limitBytes)
+            {
+                string older = Path.ChangeExtension(path, ".1.jsonl");
+                // A program reading either file blocks the roll: keep the record, and roll on a later write.
+                try
+                {
+                    File.Delete(older);
+                    File.Move(path, older);
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            File.AppendAllText(path, line);
+        }
+    }
+}
+
+// What one reply leaves for the usage file. It holds no part of the request body or the reply text.
+sealed class UsageEntry
+{
+    // The end of a reply, where engines put "usage" and "timings".
+    const int TailBytes = 64 * 1024;
+
+    // Matched by field name, not by the "usage" object: engines nest further objects inside it.
+    // /v1/messages and /v1/responses call the two input_tokens and output_tokens.
+    static readonly Regex PromptTokens = new Regex("\"(?:prompt|input)_tokens\"\\s*:\\s*([0-9]+)", RegexOptions.RightToLeft);
+    static readonly Regex CompletionTokens = new Regex("\"(?:completion|output)_tokens\"\\s*:\\s*([0-9]+)", RegexOptions.RightToLeft);
+    static readonly Regex DecodeSpeed = new Regex("\"predicted_per_second\"\\s*:\\s*([0-9]+(?:\\.[0-9]+)?)", RegexOptions.RightToLeft);
+
+    public readonly DateTime Started = DateTime.UtcNow;
+    public readonly Stopwatch Clock = Stopwatch.StartNew();
+    public string NamedModel;      // the front-door id the request named, or null
+    public string Client;
+    public string Agent;
+    public object Status;          // the HTTP status, "switch_failed" or "client_left"
+    public double? WaitSeconds;    // until the engine answered; null if the client left first
+
+    byte[] tail;
+    long copied;
+
+    // Keeps the last TailBytes of what has been added.
+    public void Keep(byte[] buffer, int count)
+    {
+        if (tail == null) tail = new byte[TailBytes];
+        int skip = Math.Max(0, count - TailBytes);
+        int at = (int)((copied + skip) % TailBytes);
+        int first = Math.Min(count - skip, TailBytes - at);
+        Buffer.BlockCopy(buffer, skip, tail, at, first);
+        Buffer.BlockCopy(buffer, skip + first, tail, 0, count - skip - first);
+        copied += count;
+    }
+
+    string Tail()
+    {
+        if (tail == null) return "";
+        if (copied <= TailBytes) return Encoding.UTF8.GetString(tail, 0, (int)copied);
+        int start = (int)(copied % TailBytes);
+        var ordered = new byte[TailBytes];
+        Buffer.BlockCopy(tail, start, ordered, 0, TailBytes - start);
+        Buffer.BlockCopy(tail, 0, ordered, TailBytes - start, start);
+        return Encoding.UTF8.GetString(ordered);
+    }
+
+    static object Last(Regex pattern, string text)
+    {
+        Match match = pattern.Match(text);   // RightToLeft: the first match is the last in the text
+        if (!match.Success) return null;
+        double value = double.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
+        return pattern == DecodeSpeed ? (object)value : (int)value;
+    }
+
+    public Dictionary<string, object> Record(SwitchTarget target, bool stream)
+    {
+        string text = Tail();
+        return new Dictionary<string, object>
+        {
+            { "time", Started.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture) },
+            { "client", Client },
+            { "agent", Agent != null && Agent.Length > 80 ? Agent.Substring(0, 80) : Agent },
+            { "model", NamedModel },
+            { "engine", target.Engine },
+            { "entry", target.EntryId },
+            { "stream", stream },
+            { "status", Status },
+            { "wait_s", WaitSeconds },
+            { "total_s", Math.Round(Clock.Elapsed.TotalSeconds, 1) },
+            { "prompt_tokens", Last(PromptTokens, text) },
+            { "completion_tokens", Last(CompletionTokens, text) },
+            { "decode_tps", Last(DecodeSpeed, text) },
+        };
+    }
+}
+
 sealed class Switchboard
 {
     public const int Port = 8409;
@@ -119,6 +226,7 @@ sealed class Switchboard
     readonly ISwitchHost host;
     readonly string token;
     readonly Action<string> log;
+    readonly Action<Dictionary<string, object>> usage;
     readonly HttpClient upstream;
     readonly SemaphoreSlim switchLock = new SemaphoreSlim(1, 1);
     readonly object gate = new object();
@@ -128,11 +236,12 @@ sealed class Switchboard
     int activeCount;
     readonly RequestLoop loop;
 
-    public Switchboard(ISwitchHost host, string token, Action<string> log)
+    public Switchboard(ISwitchHost host, string token, Action<string> log, Action<Dictionary<string, object>> usage)
     {
         this.host = host;
         this.token = token;
         this.log = log;
+        this.usage = usage;
         loop = new RequestLoop(HandleSafelyAsync);
         // .NET Framework allows 2 connections per host unless raised; two streams to one engine would serialize.
         ServicePointManager.DefaultConnectionLimit = Math.Max(ServicePointManager.DefaultConnectionLimit, 64);
@@ -274,6 +383,7 @@ sealed class Switchboard
             return;
         }
 
+        var entry = new UsageEntry();
         byte[] body = await ReadBodyAsync(request, response);
         if (body == null) return;
         RequestInfo info = ReadRequest(body);
@@ -288,6 +398,7 @@ sealed class Switchboard
                     "No model named '" + info.Model + "'. Known: " + string.Join(", ", host.Targets.Select(t => t.ModelId)) + ".");
                 return;
             }
+            entry.NamedModel = target.ModelId;
             target = await host.PreferAsync(target);
         }
         else
@@ -300,7 +411,7 @@ sealed class Switchboard
                 return;
             }
         }
-        await ServeAsync(context, target, body, info);
+        await ServeAsync(context, target, body, info, entry);
     }
 
     async Task FreeAsync(HttpListenerResponse response)
@@ -536,7 +647,32 @@ sealed class Switchboard
 
     // ---- Switching and forwarding ----
 
-    async Task ServeAsync(HttpListenerContext context, SwitchTarget target, byte[] body, RequestInfo info)
+    // Serves one request and records it, however it ends.
+    async Task ServeAsync(HttpListenerContext context, SwitchTarget target, byte[] body, RequestInfo info, UsageEntry entry)
+    {
+        // Neither is readable once the connection is gone.
+        entry.Client = context.Request.RemoteEndPoint.Address.ToString();
+        entry.Agent = context.Request.UserAgent;
+        try { await SwitchAndForwardAsync(context, target, body, info, entry); }
+        catch (Exception)
+        {
+            // A failure already named (client_left, switch_failed, the engine's error status) is the cause: keep it.
+            if (entry.Status == null || 200.Equals(entry.Status)) entry.Status = 500;
+            throw;
+        }
+        finally
+        {
+            // Written off this path: a chunked reply ends only when HandleSafelyAsync closes it.
+            Dictionary<string, object> record = entry.Record(target, info.Stream);
+            var ignored = Task.Run(() =>
+            {
+                try { usage(record); }
+                catch (Exception ex) { log("could not record the usage of " + target.ModelId + ": " + ex.Message); }
+            });
+        }
+    }
+
+    async Task SwitchAndForwardAsync(HttpListenerContext context, SwitchTarget target, byte[] body, RequestInfo info, UsageEntry entry)
     {
         HttpListenerResponse response = context.Response;
         // A streaming request that is still waiting after a moment (a switch, or a queue behind another model) is
@@ -562,6 +698,7 @@ sealed class Switchboard
             catch (Exception)
             {
                 log("client left while waiting for " + target.ModelId);
+                entry.Status = "client_left";
                 // The client left. Its slot is released once the switch it queued has ended.
                 var ignored = prepare.ContinueWith(task => { if (task.Status == TaskStatus.RanToCompletion && task.Result == null) Release(); });
                 throw;
@@ -569,8 +706,10 @@ sealed class Switchboard
         }
 
         string error = await prepare;
+        entry.WaitSeconds = Math.Round(entry.Clock.Elapsed.TotalSeconds, 1);
         if (error != null)
         {
+            entry.Status = "switch_failed";
             log("could not serve " + target.ModelId + ": " + error);
             if (early)
             {
@@ -586,7 +725,7 @@ sealed class Switchboard
         }
         try
         {
-            await ForwardAsync(context, target, BodyFor(target, info, body), early);
+            await ForwardAsync(context, target, BodyFor(target, info, body), early, entry);
         }
         finally
         {
@@ -655,7 +794,7 @@ sealed class Switchboard
         }
     }
 
-    async Task ForwardAsync(HttpListenerContext context, SwitchTarget target, byte[] body, bool headersSent)
+    async Task ForwardAsync(HttpListenerContext context, SwitchTarget target, byte[] body, bool headersSent, UsageEntry entry)
     {
         HttpListenerRequest request = context.Request;
         HttpListenerResponse response = context.Response;
@@ -670,6 +809,7 @@ sealed class Switchboard
         // Disposing the upstream response when a write fails (the client left) stops the engine's generation.
         using (HttpResponseMessage reply = await upstream.SendAsync(outgoing, HttpCompletionOption.ResponseHeadersRead))
         {
+            entry.Status = (int)reply.StatusCode;
             if (headersSent && !reply.IsSuccessStatusCode)
             {
                 string text = await reply.Content.ReadAsStringAsync();
@@ -691,8 +831,17 @@ sealed class Switchboard
                 int read;
                 while ((read = await source.ReadAsync(buffer, 0, buffer.Length)) > 0)
                 {
-                    await response.OutputStream.WriteAsync(buffer, 0, read);
-                    await response.OutputStream.FlushAsync();
+                    try
+                    {
+                        await response.OutputStream.WriteAsync(buffer, 0, read);
+                        await response.OutputStream.FlushAsync();
+                    }
+                    catch (Exception)
+                    {
+                        entry.Status = "client_left";
+                        throw;
+                    }
+                    entry.Keep(buffer, read);
                 }
             }
         }
