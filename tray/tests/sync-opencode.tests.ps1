@@ -121,6 +121,19 @@ try {
 
     # Qwen's model card (Qwen/Qwen4-35B-A3B, Best Practices § Adequate Output Length): 262,144 reasoning + 131,072 answer.
     # Sizes come from the installed configs, so deleting one build does not fail the test.
+    # opencode reloads its config whenever the file is written, so a run that changes nothing must not write it.
+    Write-Host 'unchanged'
+    $same = Join-Path $out 'same.jsonc'
+    $arguments = $fixtureSources + @{ OutputLimits = @{}; StrataSize = ''; Config = $same }
+    & $Script @arguments | Out-Null
+    $stamp = [datetime]'2020-01-01'
+    (Get-Item $same).LastWriteTime = $stamp
+    $said = & $Script @arguments
+    Check 'a second run with the same sources leaves the file alone' (Get-Item $same).LastWriteTime $stamp
+    Check 'and says nothing was written' ([bool]($said -match '^Wrote')) $false
+    $said = & $Script @arguments -StrataSize 'big-gpu1'
+    Check 'a run that changes an entry writes it' ([bool]($said -match '^Wrote')) $true
+
     Write-Host 'real launch files'
     . (Join-Path $Root 'model-sources.ps1')
     . (Join-Path $Root 'strata-dir.ps1')

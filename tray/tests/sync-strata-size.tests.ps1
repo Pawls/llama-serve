@@ -27,9 +27,11 @@ try {
         ($entry -f 'blind-model', 8411, 65536) + ",`r`n" + ($entry -f 'big-model', 8411, 229376) + "`r`n`t`t]`r`n`t}`r`n]`r`n"
     $models = Join-Path $out 'chatLanguageModels.json'
     $record = Join-Path $out 'logs\strata-size'
+    $opencode = Join-Path $out 'none.jsonc'
     function Start-Size([string]$Size, [string]$File = $models) {
-        & $Script -Size $Size -Record $record -StrataDir $strataDir -VsCodeModels $File -OpencodeConfig (Join-Path $out 'none.jsonc') | Out-Null
+        & $Script -Size $Size -Record $record -StrataDir $strataDir -VsCodeModels $File -OpencodeConfig $opencode -WarningVariable +script:Warnings -WarningAction SilentlyContinue | Out-Null
     }
+    $script:Warnings = @()
     function Read-Models { [IO.File]::ReadAllText($models) }
     # The Strata big-model entry is the last one; everything before its number must stay as written.
     $before = $text.Substring(0, $text.LastIndexOf('229376'))
@@ -55,6 +57,21 @@ try {
     Check 'a byte order mark survives the rewrite' "$($bytes[0..2])" '239 187 191'
     Check 'and the number changed (131,072 less 32,768)' (Read-Models) ($before + '98304' + $after)
 
+    # opencode's config is regenerated from the same Strata folder with the same size.
+    $opencode = Join-Path $out 'opencode.jsonc'
+    Set-Content $opencode '{ "mcp": { "kept": true } }'
+    Start-Size 'big-par3'
+    $written = Get-Content $opencode -Raw | ConvertFrom-Json -AsHashtable
+    Check 'opencode''s shared entry takes the started size''s context' $written.providers.strata.models['big-model'].limit.context 65536
+    Check 'and no client is reported as left behind' ([bool]($script:Warnings -match 'not updated')) $false
+
+    # One client's file failing must not keep the other on the previous size.
+    Set-Content $opencode '{ not json'
+    Start-Size 'big'
+    Check 'a broken opencode config still lets VS Code follow' (Read-Models).Contains('"maxInputTokens": 229376,' + "`r`n`t`t`t`t" + '"maxOutputTokens": 32768' + "`r`n`t`t`t}`r`n`t`t]`r`n`t}`r`n]") $true
+    Check 'and warns' ([bool]($script:Warnings -match 'opencode.*not updated')) $true
+
+    $opencode = Join-Path $out 'none.jsonc'
     Start-Size 'big-par3' (Join-Path $out 'absent.json')
     Check 'a missing VS Code file is not an error' (Test-Path (Join-Path $out 'absent.json')) $false
 }
