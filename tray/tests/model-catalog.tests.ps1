@@ -293,7 +293,7 @@ $swift = $real.entries | Where-Object id -eq 'swift-iq3_s'
 $swiftShards = (Get-ChildItem 'F:\AI\Strata-data\models\swift-IQ3_S\*.gguf' | Measure-Object Length -Sum).Sum
 Check 'swift-iq3_s: its folder, and a size no smaller than its two shards' @($swift.location, ($swift.bytes -ge $swiftShards)) @(
     'F:\AI\Strata-data\models\swift-IQ3_S', $true)
-Check 'gemma4-31b: 262144 with images, both GPUs' ((Pick $real 'gemma4-31b') | ForEach-Object { @($_.context, $_.vision, $_.gpus) }) @(262144, $true, 'both')
+Check 'gemma4-31b-mtp: 262144 with images, both GPUs' ((Pick $real 'gemma4-31b-mtp') | ForEach-Object { @($_.context, $_.vision, $_.gpus) }) @(262144, $true, 'both')
 Check 'qwen3-coder-30b: 262144, text, both GPUs' ((Pick $real 'qwen3-coder-30b') | ForEach-Object { @($_.context, $_.vision, $_.gpus) }) @(262144, $false, 'both')
 Check 'muse-glimmer-30b: always reasons, dflash, GPU 1' ((Pick $real 'muse-glimmer-30b') | ForEach-Object { @($_.thinking, $_.drafter, $_.gpus) }) @('always', 'dflash', 'gpu1')
 Check 'Strata swift-iq3_s: 262144 with images' ((Pick $real 'swift-iq3_s') | ForEach-Object { @($_.modelId, $_.context, $_.vision) }) @('swift-1.5-iq3_s', 262144, $true)

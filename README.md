@@ -8,7 +8,7 @@ Local model serving for Pi (and anything else that speaks the OpenAI API) on thi
 
 The **router** is `llama-server` started in a special mode. It doesn't load a model at startup. Instead it:
 
-1. Reads `presets.ini`, a list of named models (`qwen3.8-27b`, `gemma4-31b`, ...), each with its file path and the exact settings that model needs.
+1. Reads `presets.ini`, a list of named models (`qwen3.8-27b`, `gemma4-31b-mtp`, ...), each with its file path and the exact settings that model needs.
 2. Listens on `http://127.0.0.1:8410` and tells clients which models it offers.
 3. When a request names a model, it **loads that model on demand** (a child `llama-server` process, ~15-60 s), then answers.
 4. Only one model is loaded at a time (`--models-max 1`). Asking for a different model unloads the current one first.
@@ -334,10 +334,8 @@ Every model below was loaded and checked on 2026-09-14: correct answer, image te
 | `qwen3-coder-30b` | Coding-only, never thinks | 262k | no | n/a | ~133 code / ~134 prose | both |
 | `qwen3-coder-30b-dflash` | Same, with a DFlash drafter: much faster on code, much slower on prose | 262k | no | n/a | ~166 code / ~57 prose | both |
 | `ornith-35b` | Fast MoE with a built-in speed-up drafter | 262k | yes | off | ~127 code / ~106 prose | both |
-| `gemma4-31b` | Google Gemma 4, dense | 262k | yes | off | ~35 code / ~35 prose | both |
-| `gemma4-31b-mtp` | Same, with an MTP drafter; faster on everything | 262k | yes | off | ~51 code / ~41 prose | both |
+| `gemma4-31b-mtp` | Google Gemma 4, dense, with an MTP drafter | 262k | yes | off | ~51 code / ~41 prose | both |
 | `gemma4-26b-a4b` | Google Gemma 4 MoE; the fast Gemma | 262k | yes | off | ~100 code / ~100 prose | both |
-| `gemma4-26b-a4b-dflash` | Same, with a DFlash drafter: much faster on code, slower on prose | 262k | yes | off | ~163 code / ~66 prose | both |
 | `muse-glimmer-30b` | Strong reasoner with a DFlash drafter | 262k | yes | always reasons | ~65 code / ~44 prose | GPU1 only |
 
 The text-only one-card lanes `qwen3.8-27b-single` and `gemma4-26b-a4b-single` were removed on 2026-12-05 (Paul's call: a lane goes only when a member of its own family bests it; the Qwen one freed 17.6 GB, the Gemma one shared its file with `gemma4-26b-a4b`). On GPU 1 alone use `muse-glimmer-30b`, ninfer's Inkling 2 Mini profiles, or ninfer's Qwen3.8-27B. Swift 1.5's MTP lane `swift-qwen3.8-27b` was removed on 2026-12-09: on b12977 its DFlash2 sibling was faster on code and prose at every depth (below). It shared its model file with `swift-qwen3.8-27b-dflash2`, so nothing was freed on disk.

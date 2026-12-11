@@ -1,7 +1,7 @@
 # Thinking-token and accuracy A/B of logit-bias arms on one preset, thinking on.
 #   .\bench-thinking.ps1 -Model qwen3.8-27b-dflash2
 #   .\bench-thinking.ps1 -Model qwen3.8-27b-dflash2 -Resume logs\bench-thinking-20260928-1500.jsonl
-#   .\bench-thinking.ps1 -Model gemma4-31b -ListTokens     # show the model's resolved bias tokens, run nothing
+#   .\bench-thinking.ps1 -Model gemma4-31b-mtp -ListTokens     # show the model's resolved bias tokens, run nothing
 # Tasks: bench\tasks-math.jsonl (MATH-500 level 4-5, integer answers) and bench\tasks-code.jsonl (HumanEval,
 # scored by running its tests). Arms come from bench\logit-bias-arms.json; their words are resolved to the model's
 # own token ids, so any preset works. Biases are sent per request, so the model loads once; arms alternate within
