@@ -180,7 +180,9 @@ Other moving parts (usage is in README.md):
   on a remote request, by design; a session of yours must not call it to test.)
 - **Hand-added config keys.** `setup.py` writes the config; these are ours and must survive an update (the 0.2.9+ setup
   keeps unknown keys and carries `args` into `user_args`; after any setup run, diff them):
-  - every config: `before_load`, `"reasoning_effort": "high"` (Strata rejects `xhigh`), and a
+  - every config: `before_load`, the top thinking level as `reasoning_effort` (Flash-Next sizes `"high"`: their
+    config check refuses `xhigh`, and Strata sends `high` to the template as its top level, `xhigh`; Qwen4 sizes
+    `"xhigh"` and `"effort": "xhigh"`, since Qwen4's `high` is one level below; `serve\qwen4_dialect.py`), and a
     `"sampling": {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0}` block (without it a request that sends
     no temperature decodes greedy, and greedy loops on tool calls; a request's own fields win);
   - `--conversation-cache-mib 0` (Paul runs one conversation at a time; the default cache costs RAM and ~1 s per reply

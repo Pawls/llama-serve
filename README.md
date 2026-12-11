@@ -849,7 +849,8 @@ thinking off, three interleaved rounds per arm, a restart before each, medians o
 
 **Decode is the same.** Swift's 2k essay is 3% lower in every round (147-149 against 151-153), the rest overlaps.
 
-Thinking, `bench-thinking.ps1 -Arms off -Effort high` (50 tasks: 20 HumanEval, 30 MATH level 4-5), one sample per task
+Thinking, `bench-thinking.ps1 -Arms off -Effort high` (50 tasks: 20 HumanEval, 30 MATH level 4-5; for Qwen4 `high` is
+one level below the top, `xhigh`, which Swift was trained at, so this undersells it), one sample per task
 and arm (`logs\bench-thinking-20261211-1703` Swift, `-1709` Unsloth):
 
 | Size | Code pass | Code thinking, median / sum | Math pass | Math thinking, median / sum | Request time, sum |
