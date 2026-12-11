@@ -169,7 +169,7 @@ Other moving parts (usage is in README.md):
   whichever size is loaded, except that **since upstream's 2026-11-23 `check_model` (`terminal\serve\server.py`) a request naming
   another Strata-shaped id** (`qwen3.8-flash-next-*`, a bare size name such as `iq3_xxs`) **gets 404
   `model_not_found`**; `swift-1.5-iq3_s`, the Qwen4 id and non-Strata names still reach the loaded size. **Qwen4's
-  three sizes share one id**, so on :8411 no client can pick between them; opencode's front-door provider lists them as
+  four sizes share one id**, so on :8411 no client can pick between them; opencode's front-door provider lists them as
   `strata/<size>` ([sync-opencode.ps1](./sync-opencode.ps1), `SwitchTarget.Add` in [tray/Switchboard.cs](./tray/Switchboard.cs)).
   The shared entries follow the running size's context (1M, or 262K on the 3-slot size): `start-strata.ps1` runs
   [sync-strata-size.ps1](./sync-strata-size.ps1), which records the size in `logs\strata-size` and rewrites opencode's
@@ -208,10 +208,10 @@ Other moving parts (usage is in README.md):
   component, `%LOCALAPPDATA%\Strata\components\shapes\q4_lite\engine\<version>\`; every config names that version
   folder in `vision.exe`, so a new engine needs the path changed. Update it with `shape_engine.ensure("q4_lite",
   <feed>)` (the same call setup makes; it test-starts, so the GPUs must be free). **Any `setup.py --family
-  qwen4-35b-a3b` run does that too**, even with `--gguf-dir` and `--no-start` (0.1.77 arrived that way on 2026-12-11). **The draft layer (`mtp-rt` beside
+  qwen4-35b-a3b` run does that too**, even with `--gguf-dir` and `--no-start`. **The draft layer (`mtp-rt` beside
   each build's weights) is our own build** from Qwen's 2026-12-07 MTP weights; setup pins older ones and would rebuild
   those if `mtp-rt` were deleted or the model reinstalled (README § The 2026-12-07 drafter has the rebuild). The 25 GB
-  `Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf` in `F:\AI\Strata-data\models\qwen4-35b-a3b\` is used by neither config,
+  `Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf` in `F:\AI\Strata-data\models\qwen4-35b-a3b\` is used by none of the configs,
   but setup lists it as part of the install, so deleting it may make an update download it again (unchecked).
 - **Versions.** Installed engine: `"version"` in `F:\AI\strata\terminal\engine\BUILD.json` (Qwen engine and Inkling
   engine 0.1.73 since 2026-12-05, Qwen4 engine 0.1.77 since 2026-12-11); the `session is up (engine X)` log line

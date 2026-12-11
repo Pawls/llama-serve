@@ -705,7 +705,7 @@ From PowerShell: `.\memory-saver.ps1 -Mode Status` lists the candidates with the
 
 ## Qwen4-35B-A3B on Strata (measured 2026-12-04 and 2026-12-05)
 
-[Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) (released 2026-12-03, 3B active, native 1M context, images) replaced Qwen3.6-35B-A3B. It runs on Strata (code v0.2.28+ since 2026-12-07) with its own engine, `strata-q4-lite` (0.1.77 since 2026-12-11, 0.1.76 from 2026-12-07, before that 0.1.74), installed as a component in `%LOCALAPPDATA%\Strata\components\shapes\q4_lite\`. Two solo builds, both started from the tray's Strata menu or `start-strata.ps1 -Model <size>` (a third size serves [three conversations at once](#qwen4-with-three-slots-measured-2026-12-10), and a fourth runs [the Swift fine-tune](#swift-qwen4-q8_k_xl-measured-2026-12-11)):
+[Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) (released 2026-12-03, 3B active, native 1M context, images) replaced Qwen3.6-35B-A3B. It runs on Strata (code v0.2.28+ since 2026-12-07) with its own engine, `strata-q4-lite` (0.1.77 since 2026-12-11, 0.1.76 from 2026-12-07, before that 0.1.74), installed as a component in `%LOCALAPPDATA%\Strata\components\shapes\q4_lite\`. Two solo builds of Qwen's own weights, both started from the tray's Strata menu or `start-strata.ps1 -Model <size>` (a third size serves [three conversations at once](#qwen4-with-three-slots-measured-2026-12-10), and a fourth runs [the Swift fine-tune](#swift-qwen4-q8_k_xl-measured-2026-12-11)):
 
 | Size (`-Model`) | Weights | GPUs | Context | Code tok/s at 2k / 52k / 128k | Essay tok/s | Screenshot (24 codes) |
 |---|---|---|---|---|---|---|
@@ -857,7 +857,7 @@ and arm (`logs\bench-thinking-20261211-1703` Swift, `-1709` Unsloth):
 | UD-Q8_K_XL | 20/20 | 93 / 16,139 | 28/30 | 438 / 29,763 | 341 s |
 | Swift Q8_K_XL | 18/20 | 64 / 4,584 | 30/30 | 348 / 30,124 | 277 s |
 
-- **These tasks are too short to test the claim.** Both models think a few hundred tokens a task; Swift's median is
+- **These tasks are too short to test the claim** of about half the thinking on long agent tasks. Both models think a few hundred tokens a task; Swift's median is
   20-30% shorter (shorter on 32 of 50 tasks) and the totals are equal on math. Code's total is one task: HumanEval/32
   took Unsloth 13,900 tokens (pass) and Swift 1,230 (fail). Both passed 48 of 50, with different misses; one sample
   is not a quality verdict.

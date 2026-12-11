@@ -791,7 +791,7 @@ sealed partial class TrayApp : ApplicationContext
     {
         new StrataSize("swift-iq3_s", "Swift 1.5 IQ3_S", null, null),
         new StrataSize("qwen4-35b-a3b-custom-ud-q8-k-xl", "Qwen4 35B-A3B UD-Q8_K_XL", "1M context, images", null),
-        new StrataSize("qwen4-35b-a3b-custom-swift-q8-k-xl", "Swift Qwen4 35B-A3B Q8_K_XL", "1M context, images, thinks less", null),
+        new StrataSize("qwen4-35b-a3b-custom-swift-q8-k-xl", "Swift Qwen4 35B-A3B Q8_K_XL", "1M context, images, fine-tuned to think less", null),
         new StrataSize("qwen4-35b-a3b-ud-q4_k_xl", "Qwen4 35B-A3B UD-Q4_K_XL on GPU 1", "1M context, images", null),
         new StrataSize("qwen4-35b-a3b-q8-par3", "Qwen4 35B-A3B UD-Q8_K_XL, 3 slots", "3 conversations at 262K, images", null),
         new StrataSize("iq3_xxs", "Flash-Next IQ3_XXS", "fastest", null),
