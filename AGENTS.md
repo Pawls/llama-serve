@@ -163,7 +163,7 @@ Other moving parts (usage is in README.md):
 ## Strata
 
 - **Sizes installed:** Swift 1.5 IQ3_S (default; model id `swift-1.5-iq3_s`), Qwen3.8-Flash-Next IQ3_XXS, Unsloth
-  UD-Q4_K_XL, and three Qwen4-35B-A3B configs (below). Configs are `F:\AI\strata\terminal\strata-<size>.json`; the tray's
+  UD-Q4_K_XL, and four Qwen4-35B-A3B configs (below). Configs are `F:\AI\strata\terminal\strata-<size>.json`; the tray's
   Strata submenu has one item per size (`StrataSizes` in `LlamaTray.cs`, default first) and passes `-Model` to
   [start-strata.ps1](./start-strata.ps1) (default `swift-iq3_s`). Each client lists every id. Strata answers with
   whichever size is loaded, except that **since upstream's 2026-11-23 `check_model` (`terminal\serve\server.py`) a request naming
@@ -199,18 +199,22 @@ Other moving parts (usage is in README.md):
 - **Qwen4-35B-A3B** (README § Qwen4-35B-A3B on Strata): `strata-qwen4-35b-a3b-custom-ud-q8-k-xl.json` (both GPUs, 1M,
   picture reader on the GPU) and `strata-qwen4-35b-a3b-ud-q4_k_xl.json` (GPU 1 alone, 1M, picture reader on the CPU,
   allowed while GPU 0 is reserved). `strata-qwen4-35b-a3b-q8-par3.json` is the Q8 weights with `--batch 3`: three
-  conversations at 262K, both GPUs, picture reader pinned to GPU 1 (README § Qwen4 with three slots). **All use the model id `qwen4-35b-a3b-ud-q4_k_xl` on purpose**: Strata 0.2.27
+  conversations at 262K, both GPUs, picture reader pinned to GPU 1 (README § Qwen4 with three slots).
+  `strata-qwen4-35b-a3b-custom-swift-q8-k-xl.json` is ukisai's Swift fine-tune at Q8_K_XL, set up like the Q8 config
+  (README § Swift Qwen4 Q8_K_XL); its folder `swift-qwen4-q8_k_xl` hardlinks the Q8 folder's PLE shard (byte-identical),
+  `mmproj-BF16.gguf` and `mtp-rt`. **All use the model id `qwen4-35b-a3b-ud-q4_k_xl` on purpose**: Strata 0.2.27
   turns pictures and the draft layer off for a Qwen4 id it does not know, so the tray tells them apart by the size
   it started. All set `vision.max_tokens` 2048 (setup's 300 cannot read a 1080p screenshot). Its engine is a separate
-  component, `%LOCALAPPDATA%\Strata\components\shapes\q4_lite\engine\<version>\`; all three configs name that version
+  component, `%LOCALAPPDATA%\Strata\components\shapes\q4_lite\engine\<version>\`; every config names that version
   folder in `vision.exe`, so a new engine needs the path changed. Update it with `shape_engine.ensure("q4_lite",
-  <feed>)` (the same call setup makes; it test-starts, so the GPUs must be free). **The draft layer (`mtp-rt` beside
+  <feed>)` (the same call setup makes; it test-starts, so the GPUs must be free). **Any `setup.py --family
+  qwen4-35b-a3b` run does that too**, even with `--gguf-dir` and `--no-start` (0.1.77 arrived that way on 2026-12-11). **The draft layer (`mtp-rt` beside
   each build's weights) is our own build** from Qwen's 2026-12-07 MTP weights; setup pins older ones and would rebuild
   those if `mtp-rt` were deleted or the model reinstalled (README § The 2026-12-07 drafter has the rebuild). The 25 GB
   `Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf` in `F:\AI\Strata-data\models\qwen4-35b-a3b\` is used by neither config,
   but setup lists it as part of the install, so deleting it may make an update download it again (unchecked).
 - **Versions.** Installed engine: `"version"` in `F:\AI\strata\terminal\engine\BUILD.json` (Qwen engine and Inkling
-  engine 0.1.73 since 2026-12-05, Qwen4 engine 0.1.76 since 2026-12-07); the `session is up (engine X)` log line
+  engine 0.1.73 since 2026-12-05, Qwen4 engine 0.1.77 since 2026-12-11); the `session is up (engine X)` log line
   shows the engine that last ran. The code tracks main (`UPDATE.bat` pulls it; `v0.2.28-350` since 2026-12-07), so
   compare `git -C F:\AI\strata describe --tags` with `origin/main` after a fetch, not only with
   `gh api repos/Niko1221/Strata/releases/latest --jq .tag_name`. No config uses the Inkling

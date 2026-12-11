@@ -146,11 +146,12 @@ What it does with a request, and what it will not do:
 
 - **Equal ids.** ninfer's `qwen3.8-27b` is also a router preset, so the list shows the second one as
   `ninfer/qwen3.8-27b`; the front door sends the engine its own id. Ids match exactly first, then ignoring case.
-  Qwen4's three Strata sizes share `qwen4-35b-a3b-ud-q4_k_xl`: that id goes to whichever size runs, otherwise to the
+  Qwen4's four Strata sizes share `qwen4-35b-a3b-ud-q4_k_xl`: that id goes to whichever size runs, otherwise to the
   1M UD-Q8_K_XL (to the single-card UD-Q4_K_XL while GPU 0 is reserved); `strata/qwen4-35b-a3b-custom-ud-q8-k-xl`,
-  `strata/qwen4-35b-a3b-ud-q4_k_xl` and `strata/qwen4-35b-a3b-q8-par3` (3 conversations at 262K each) always mean that
-  size, and are the three entries opencode's front-door provider lists. On :8411 itself the id cannot pick a size, so
-  opencode's `strata` provider has one entry naming all three, and Pi and VS Code have one for it ("1M, or 3 slots of
+  `strata/qwen4-35b-a3b-custom-swift-q8-k-xl` (the Swift fine-tune), `strata/qwen4-35b-a3b-ud-q4_k_xl` and
+  `strata/qwen4-35b-a3b-q8-par3` (3 conversations at 262K each) always mean that size, and are the four entries
+  opencode's front-door provider lists. On :8411 itself the id cannot pick a size, so opencode's `strata` provider has
+  one entry naming all four, and Pi and VS Code have one for it ("1M, or 3 slots of
   262K"). **Those shared entries follow the size that runs** (since 2026-12-10), so a client compacts before the
   running size's limit and 1M stays on the solo sizes:
   - `start-strata.ps1` runs `.\sync-strata-size.ps1 -Size <size>` before every launch. It records the size in
@@ -704,7 +705,7 @@ From PowerShell: `.\memory-saver.ps1 -Mode Status` lists the candidates with the
 
 ## Qwen4-35B-A3B on Strata (measured 2026-12-04 and 2026-12-05)
 
-[Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) (released 2026-12-03, 3B active, native 1M context, images) replaced Qwen3.6-35B-A3B. It runs on Strata (code v0.2.28+ since 2026-12-07) with its own engine, `strata-q4-lite` (0.1.76 since 2026-12-07, before that 0.1.74), installed as a component in `%LOCALAPPDATA%\Strata\components\shapes\q4_lite\`. Two solo builds, both started from the tray's Strata menu or `start-strata.ps1 -Model <size>` (a third size serves [three conversations at once](#qwen4-with-three-slots-measured-2026-12-10)):
+[Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) (released 2026-12-03, 3B active, native 1M context, images) replaced Qwen3.6-35B-A3B. It runs on Strata (code v0.2.28+ since 2026-12-07) with its own engine, `strata-q4-lite` (0.1.77 since 2026-12-11, 0.1.76 from 2026-12-07, before that 0.1.74), installed as a component in `%LOCALAPPDATA%\Strata\components\shapes\q4_lite\`. Two solo builds, both started from the tray's Strata menu or `start-strata.ps1 -Model <size>` (a third size serves [three conversations at once](#qwen4-with-three-slots-measured-2026-12-10), and a fourth runs [the Swift fine-tune](#swift-qwen4-q8_k_xl-measured-2026-12-11)):
 
 | Size (`-Model`) | Weights | GPUs | Context | Code tok/s at 2k / 52k / 128k | Essay tok/s | Screenshot (24 codes) |
 |---|---|---|---|---|---|---|
@@ -813,6 +814,57 @@ A shorter context helps less than it looks: the K/V streams from RAM, but each s
 
 - **Pin the reader to a card.** Without `cuda_device` it started on GPU 0 in one of four starts, which took GPU 0's expert cache down to 4,878 and its free VRAM to 1,510 MiB (the solo Q8 config `strata-qwen4-35b-a3b-custom-ud-q8-k-xl.json` does not pin it either).
 - **The on-demand reader does not work on a split.** `"elastic": true` with `"vram_elastic": true` would load the reader only for a picture, with the expert cache giving way while it runs. But on a layer split the engine turns `--vram-elastic` off (`logs\strata.log`: "on a layer split the expert cache cannot make room for the image encoder"), so the reader started on the CPU (41.6 s).
+
+### Swift Qwen4 Q8_K_XL (measured 2026-12-11)
+
+[ukisai/Swift-Qwen4-35B-A3B-GGUF](https://huggingface.co/ukisai/Swift-Qwen4-35B-A3B-GGUF) is ukisai's fine-tune of
+Qwen4-35B-A3B (the maker of Swift 1.5 and Swift Inkling), trained to think less. Its page claims, on BF16 at `xhigh`,
+48% fewer thinking tokens (mean; 54% median) on Terminal-Bench 2.1 with the score going from 70.1 to 77.1, and
+LiveCodeBench from 65.0 to 72.2. Those are ukisai's own runs, mostly long agent trials (~65k thinking tokens per trial).
+
+**Installed as size `qwen4-35b-a3b-custom-swift-q8-k-xl`** (tray: *Swift Qwen4 35B-A3B Q8_K_XL*), set up exactly like
+the UD-Q8_K_XL config: both GPUs, 1M, picture reader on the GPU, model id `qwen4-35b-a3b-ud-q4_k_xl`.
+
+- **Same files as Unsloth's but for the weights.** The quants are Unsloth's recipe on Swift's weights: Strata's
+  `tools\qwen4_intake.py` gives the same verdict, tensor layout and chat template as the installed Unsloth file, the
+  trunk view is 128 bytes off Unsloth's, and shard 2 (the 21.8 GB PLE table) is byte-identical (same SHA-256), so only
+  shard 1 (40.5 GB) was downloaded. `F:\AI\Strata-data\models\swift-qwen4-q8_k_xl` hardlinks shard 2,
+  `mmproj-BF16.gguf` and `mtp-rt` from `qwen4-ud-q8_k_xl`. The drafter is the base model's 2026-12-07 one, which is what
+  Swift's GGUF carries as well.
+- **Setup:** `setup.py --family qwen4-35b-a3b --model UD-Q4_K_XL --gguf-dir <folder> --gguf-file shard1=<file>
+  --gguf-file shard2=<file> --gguf-file mmproj=<file> --prepared-beside-files --custom-label "Swift Q8_K_XL" --gpus 0,1
+  --context 1048576 --kv int8 --effort high --vision yes --port 8411 --no-browser --yes --no-start`, then the
+  UD-Q8_K_XL config's keys copied over with the paths changed. Without `--gguf-file` setup looks for Unsloth's file
+  names. **The same run updated the Qwen4 engine from 0.1.76 to 0.1.77** (setup's step 4, with a test start); the
+  other three Qwen4 configs' `vision.exe` was moved to the 0.1.77 folder after the bench.
+
+Engine 0.1.77, both GPUs undervolted as usual, memory saver off. Net tok/s from `bench-depth.ps1 -Depth 2000,52000`,
+thinking off, three interleaved rounds per arm, a restart before each, medians of the three round medians
+(`logs\swift-ab-index.txt` lists the files; driver `logs\swift_q8_ab.sh`):
+
+| Size | Code 2k / 52k | Essay 2k / 52k | Acceptance code / essay |
+|---|---|---|---|
+| UD-Q8_K_XL (Unsloth) | 192.5 / 176.9 | 152.1 / 137.9 | 0.79-0.81 / 0.52-0.55 |
+| Swift Q8_K_XL | 190.4 / 181.3 | 148.0 / 139.4 | 0.78-0.81 / 0.52-0.56 |
+
+**Decode is the same.** Swift's 2k essay is 3% lower in every round (147-149 against 151-153), the rest overlaps.
+
+Thinking, `bench-thinking.ps1 -Arms off -Effort high` (50 tasks: 20 HumanEval, 30 MATH level 4-5), one sample per task
+and arm (`logs\bench-thinking-20261211-1703` Swift, `-1709` Unsloth):
+
+| Size | Code pass | Code thinking, median / sum | Math pass | Math thinking, median / sum | Request time, sum |
+|---|---|---|---|---|---|
+| UD-Q8_K_XL | 20/20 | 93 / 16,139 | 28/30 | 438 / 29,763 | 341 s |
+| Swift Q8_K_XL | 18/20 | 64 / 4,584 | 30/30 | 348 / 30,124 | 277 s |
+
+- **These tasks are too short to test the claim.** Both models think a few hundred tokens a task; Swift's median is
+  20-30% shorter (shorter on 32 of 50 tasks) and the totals are equal on math. Code's total is one task: HumanEval/32
+  took Unsloth 13,900 tokens (pass) and Swift 1,230 (fail). Both passed 48 of 50, with different misses; one sample
+  is not a quality verdict.
+- **Checks on Swift:** no VRAM LOW line (1,472 / 1,810 MiB free with everything loaded), tool calls 3/3, screenshot
+  23/24 codes (3.9 s first, 1.5 s after), needle found at 798,299 tokens (253 s).
+- Unsloth Q8 on 0.1.77 against 0.1.76 (one round on 2026-12-07): code 192.5 / 176.9 against 182.7 / 176.4, essay
+  152.1 / 137.9 against 146.5 / 139.8.
 
 ## ninfer-3090 (measured 2026-10-18)
 
