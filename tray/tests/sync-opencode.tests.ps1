@@ -34,7 +34,7 @@ try {
     Check 'Strata entry carries the output limit' $p.strata.models['big-model'].limit.output 393216
     Check 'front door, first size' $p.'llama-serve'.models['strata/big'].limit.output 393216
     Check 'front door, second size' $p.'llama-serve'.models['strata/big-gpu1'].limit.output 393216
-    # Qwen4's high is one level below its top; Strata accepts xhigh in a request for every family (AGENTS.md § Strata).
+    # Qwen4's high is one level below its top; a request's xhigh reaches every family (README § Strata, frontend.py's EFFORT).
     Check 'Strata offers xhigh' ($p.strata.models['big-model'].capabilities.reasoning.effort -join ',') 'low,medium,high,xhigh'
     Check 'and so does its front-door entry' ($p.'llama-serve'.models['strata/big'].capabilities.reasoning.effort -join ',') 'low,medium,high,xhigh'
     # :8411 cannot say which size runs. The largest keeps a 1M size usable; the client compacts on the server's overflow error.
