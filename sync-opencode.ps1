@@ -82,7 +82,8 @@ foreach ($id in $routerPresets.Keys) {
 # Strata: one entry per model id; :8411 serves the loaded size (AGENTS.md § Strata). Sizes that share an id (Qwen4's)
 # cannot be told apart on :8411, so that entry's name gives every size and is always regenerated.
 $strata = [ordered]@{}
-$strataEffort = [ordered]@{ supported = $true; effort = @('low', 'medium', 'high'); toggle = $true }
+# xhigh is Qwen4's top level (its high is one below); on Flash-Next Strata sends high and xhigh alike as xhigh.
+$strataEffort = [ordered]@{ supported = $true; effort = @('low', 'medium', 'high', 'xhigh'); toggle = $true }
 # A kept name must not be one generated for a shared id: it would outlive the size a removal took away.
 $sharedName = '\(Strata: .+, whichever runs\)$'
 $strataById = [ordered]@{}   # model id -> its sizes, in file-name order
