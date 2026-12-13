@@ -146,13 +146,14 @@ What it does with a request, and what it will not do:
 
 - **Equal ids.** ninfer's `qwen3.8-27b` is also a router preset, so the list shows the second one as
   `ninfer/qwen3.8-27b`; the front door sends the engine its own id. Ids match exactly first, then ignoring case.
-  Qwen4's five Strata sizes share `qwen4-35b-a3b-ud-q4_k_xl`: that id goes to whichever size runs, otherwise to the
+  Qwen4's six Strata sizes share `qwen4-35b-a3b-ud-q4_k_xl`: that id goes to whichever size runs, otherwise to the
   1M UD-Q8_K_XL (to the single-card UD-Q4_K_XL while GPU 0 is reserved); `strata/qwen4-35b-a3b-custom-ud-q8-k-xl`,
   `strata/qwen4-35b-a3b-custom-swift-q8-k-xl` (the Swift fine-tune), `strata/qwen4-35b-a3b-custom-abliterated-q8-k-xl`
-  (the abliterated backup), `strata/qwen4-35b-a3b-ud-q4_k_xl` and `strata/qwen4-35b-a3b-q8-par3` (3 conversations at
-  262K each) always mean that size, and are the five entries
+  (the abliterated backup), `strata/qwen4-35b-a3b-ud-q4_k_xl`, `strata/qwen4-35b-a3b-q8-par3` and
+  `strata/qwen4-35b-a3b-swift-q8-par3` (3 conversations at 262K each, Qwen's weights or Swift's) always mean that size,
+  and are the six entries
   opencode's front-door provider lists. On :8411 itself the id cannot pick a size, so opencode's `strata` provider has
-  one entry naming all five, and Pi and VS Code have one for it ("1M, or 3 slots of
+  one entry naming all six, and Pi and VS Code have one for it ("1M, or 3 slots of
   262K"). **Those shared entries follow the size that runs** (since 2026-12-10), so a client compacts before the
   running size's limit and 1M stays on the solo sizes:
   - `start-strata.ps1` runs `.\sync-strata-size.ps1 -Size <size>` before every launch. It records the size in
@@ -750,7 +751,8 @@ Engine 0.1.76 with the new drafter, one round each: two GPUs code 182.7 / 176.4,
 
 ### Qwen4 with three slots (measured 2026-12-10)
 
-The size kept is `qwen4-35b-a3b-q8-par3` (below). Through the front door three streams run side by side at a median 57
+The size kept is `qwen4-35b-a3b-q8-par3` (below). `qwen4-35b-a3b-swift-q8-par3` (added 2026-12-13) is the same
+config on the Swift Q8_K_XL files ([Swift Qwen4 Q8_K_XL](#swift-qwen4-q8_k_xl-measured-2026-12-11)), not yet measured. Through the front door three streams run side by side at a median 57
 tok/s each, 174 total, first tokens after 1.1-3.4 s (one round, `logs\bench-concurrent-c3-door.jsonl`; 62 and 189
 direct on :8411).
 

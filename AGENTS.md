@@ -163,13 +163,13 @@ Other moving parts (usage is in README.md):
 ## Strata
 
 - **Sizes installed:** Swift 1.5 IQ3_S (default; model id `swift-1.5-iq3_s`), Qwen3.8-Flash-Next IQ3_XXS, Unsloth
-  UD-Q4_K_XL, and five Qwen4-35B-A3B configs (below). Configs are `F:\AI\strata\terminal\strata-<size>.json`; the tray's
+  UD-Q4_K_XL, and six Qwen4-35B-A3B configs (below). Configs are `F:\AI\strata\terminal\strata-<size>.json`; the tray's
   Strata submenu has one item per size (`StrataSizes` in `LlamaTray.cs`, default first) and passes `-Model` to
   [start-strata.ps1](./start-strata.ps1) (default `swift-iq3_s`). Each client lists every id. Strata answers with
   whichever size is loaded, except that **since upstream's 2026-11-23 `check_model` (`terminal\serve\server.py`) a request naming
   another Strata-shaped id** (`qwen3.8-flash-next-*`, a bare size name such as `iq3_xxs`) **gets 404
   `model_not_found`**; `swift-1.5-iq3_s`, the Qwen4 id and non-Strata names still reach the loaded size. **Qwen4's
-  five sizes share one id**, so on :8411 no client can pick between them; opencode's front-door provider lists them as
+  six sizes share one id**, so on :8411 no client can pick between them; opencode's front-door provider lists them as
   `strata/<size>` ([sync-opencode.ps1](./sync-opencode.ps1), `SwitchTarget.Add` in [tray/Switchboard.cs](./tray/Switchboard.cs)).
   The shared entries follow the running size's context (1M, or 262K on the 3-slot size): `start-strata.ps1` runs
   [sync-strata-size.ps1](./sync-strata-size.ps1), which records the size in `logs\strata-size` and rewrites opencode's
@@ -201,7 +201,8 @@ Other moving parts (usage is in README.md):
 - **Qwen4-35B-A3B** (README § Qwen4-35B-A3B on Strata): `strata-qwen4-35b-a3b-custom-ud-q8-k-xl.json` (both GPUs, 1M,
   picture reader on the GPU) and `strata-qwen4-35b-a3b-ud-q4_k_xl.json` (GPU 1 alone, 1M, picture reader on the CPU,
   allowed while GPU 0 is reserved). `strata-qwen4-35b-a3b-q8-par3.json` is the Q8 weights with `--batch 3`: three
-  conversations at 262K, both GPUs, picture reader pinned to GPU 1 (README § Qwen4 with three slots).
+  conversations at 262K, both GPUs, picture reader pinned to GPU 1 (README § Qwen4 with three slots);
+  `strata-qwen4-35b-a3b-swift-q8-par3.json` is the same on the Swift Q8_K_XL files.
   `strata-qwen4-35b-a3b-custom-swift-q8-k-xl.json` is ukisai's Swift fine-tune at Q8_K_XL, set up like the Q8 config
   (README § Swift Qwen4 Q8_K_XL); its folder `swift-qwen4-q8_k_xl` hardlinks the Q8 folder's PLE shard (byte-identical),
   `mmproj-BF16.gguf` and `mtp-rt`. `strata-qwen4-35b-a3b-custom-abliterated-q8-k-xl.json` is SC117's abliterated
