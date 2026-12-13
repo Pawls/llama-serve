@@ -205,7 +205,8 @@ Other moving parts (usage is in README.md):
   `strata-qwen4-35b-a3b-custom-swift-q8-k-xl.json` is ukisai's Swift fine-tune at Q8_K_XL, set up like the Q8 config
   (README § Swift Qwen4 Q8_K_XL); its folder `swift-qwen4-q8_k_xl` hardlinks the Q8 folder's PLE shard (byte-identical),
   `mmproj-BF16.gguf` and `mtp-rt`. `strata-qwen4-35b-a3b-custom-abliterated-q8-k-xl.json` is SC117's abliterated
-UD-Q8_K_XL, the same arrangement in `abliterated-qwen4-q8_k_xl` (README § Abliterated Qwen4 Q8_K_XL). **All use the model id `qwen4-35b-a3b-ud-q4_k_xl` on purpose**: Strata 0.2.27
+  UD-Q8_K_XL, the same arrangement in `abliterated-qwen4-q8_k_xl` (README § Abliterated Qwen4 Q8_K_XL).
+  **All use the model id `qwen4-35b-a3b-ud-q4_k_xl` on purpose**: Strata 0.2.27
   turns pictures and the draft layer off for a Qwen4 id it does not know, so the tray tells them apart by the size
   it started. All set `vision.max_tokens` 2048 (setup's 300 cannot read a 1080p screenshot). Its engine is a separate
   component, `%LOCALAPPDATA%\Strata\components\shapes\q4_lite\engine\<version>\`; every config names that version

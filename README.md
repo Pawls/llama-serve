@@ -148,10 +148,11 @@ What it does with a request, and what it will not do:
   `ninfer/qwen3.8-27b`; the front door sends the engine its own id. Ids match exactly first, then ignoring case.
   Qwen4's five Strata sizes share `qwen4-35b-a3b-ud-q4_k_xl`: that id goes to whichever size runs, otherwise to the
   1M UD-Q8_K_XL (to the single-card UD-Q4_K_XL while GPU 0 is reserved); `strata/qwen4-35b-a3b-custom-ud-q8-k-xl`,
-  `strata/qwen4-35b-a3b-custom-swift-q8-k-xl` (the Swift fine-tune), `strata/qwen4-35b-a3b-ud-q4_k_xl` and
-  `strata/qwen4-35b-a3b-q8-par3` (3 conversations at 262K each) always mean that size, and are the four entries
+  `strata/qwen4-35b-a3b-custom-swift-q8-k-xl` (the Swift fine-tune), `strata/qwen4-35b-a3b-custom-abliterated-q8-k-xl`
+  (the abliterated backup), `strata/qwen4-35b-a3b-ud-q4_k_xl` and `strata/qwen4-35b-a3b-q8-par3` (3 conversations at
+  262K each) always mean that size, and are the five entries
   opencode's front-door provider lists. On :8411 itself the id cannot pick a size, so opencode's `strata` provider has
-  one entry naming all four, and Pi and VS Code have one for it ("1M, or 3 slots of
+  one entry naming all five, and Pi and VS Code have one for it ("1M, or 3 slots of
   262K"). **Those shared entries follow the size that runs** (since 2026-12-10), so a client compacts before the
   running size's limit and 1M stays on the solo sizes:
   - `start-strata.ps1` runs `.\sync-strata-size.ps1 -Size <size>` before every launch. It records the size in
@@ -705,7 +706,8 @@ From PowerShell: `.\memory-saver.ps1 -Mode Status` lists the candidates with the
 
 ## Qwen4-35B-A3B on Strata (measured 2026-12-04 and 2026-12-05)
 
-[Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) (released 2026-12-03, 3B active, native 1M context, images) replaced Qwen3.6-35B-A3B. It runs on Strata (code v0.2.28+ since 2026-12-07) with its own engine, `strata-q4-lite` (0.1.77 since 2026-12-11, 0.1.76 from 2026-12-07, before that 0.1.74), installed as a component in `%LOCALAPPDATA%\Strata\components\shapes\q4_lite\`. Two solo builds of Qwen's own weights, both started from the tray's Strata menu or `start-strata.ps1 -Model <size>` (a third size serves [three conversations at once](#qwen4-with-three-slots-measured-2026-12-10), and a fourth runs [the Swift fine-tune](#swift-qwen4-q8_k_xl-measured-2026-12-11)):
+[Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) (released 2026-12-03, 3B active, native 1M context, images) replaced Qwen3.6-35B-A3B. It runs on Strata (code v0.2.28+ since 2026-12-07) with its own engine, `strata-q4-lite` (0.1.77 since 2026-12-11, 0.1.76 from 2026-12-07, before that 0.1.74), installed as a component in `%LOCALAPPDATA%\Strata\components\shapes\q4_lite\`. Two solo builds of Qwen's own weights, both started from the tray's Strata menu or `start-strata.ps1 -Model <size>` (a third size serves [three conversations at once](#qwen4-with-three-slots-measured-2026-12-10), a fourth runs [the Swift fine-tune](#swift-qwen4-q8_k_xl-measured-2026-12-11), and a fifth [an abliterated
+backup](#abliterated-qwen4-q8_k_xl-installed-2026-12-13-not-yet-measured)):
 
 | Size (`-Model`) | Weights | GPUs | Context | Code tok/s at 2k / 52k / 128k | Essay tok/s | Screenshot (24 codes) |
 |---|---|---|---|---|---|---|
