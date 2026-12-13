@@ -707,7 +707,7 @@ From PowerShell: `.\memory-saver.ps1 -Mode Status` lists the candidates with the
 ## Qwen4-35B-A3B on Strata (measured 2026-12-04 and 2026-12-05)
 
 [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) (released 2026-12-03, 3B active, native 1M context, images) replaced Qwen3.6-35B-A3B. It runs on Strata (code v0.2.28+ since 2026-12-07) with its own engine, `strata-q4-lite` (0.1.77 since 2026-12-11, 0.1.76 from 2026-12-07, before that 0.1.74), installed as a component in `%LOCALAPPDATA%\Strata\components\shapes\q4_lite\`. Two solo builds of Qwen's own weights, both started from the tray's Strata menu or `start-strata.ps1 -Model <size>` (a third size serves [three conversations at once](#qwen4-with-three-slots-measured-2026-12-10), a fourth runs [the Swift fine-tune](#swift-qwen4-q8_k_xl-measured-2026-12-11), and a fifth [an abliterated
-backup](#abliterated-qwen4-q8_k_xl-installed-2026-12-13-not-yet-measured)):
+backup](#abliterated-qwen4-q8_k_xl-measured-2026-12-13)):
 
 | Size (`-Model`) | Weights | GPUs | Context | Code tok/s at 2k / 52k / 128k | Essay tok/s | Screenshot (24 codes) |
 |---|---|---|---|---|---|---|
@@ -869,7 +869,7 @@ and arm (`logs\bench-thinking-20261211-1703` Swift, `-1709` Unsloth):
 - Unsloth Q8 on 0.1.77 against 0.1.76 (one round on 2026-12-07): code 192.5 / 176.9 against 182.7 / 176.4, essay
   152.1 / 137.9 against 146.5 / 139.8.
 
-### Abliterated Qwen4 Q8_K_XL (installed 2026-12-13, not yet measured)
+### Abliterated Qwen4 Q8_K_XL (measured 2026-12-13)
 
 [SC117/Qwen4-35B-A3B-abliterated-UD-GGUF](https://huggingface.co/SC117/Qwen4-35B-A3B-abliterated-UD-GGUF) is
 Unsloth's UD-Q8_K_XL with refusals edited out of layers 8-33 (rank-2 abliteration of the residual write projections,
@@ -889,7 +889,35 @@ no refusals), set up like the Swift Q8 config: both GPUs, 1M, picture reader on 
   our `mtp-rt` is built from.
 - **No setup run.** Setup's engine check would test-start a model, so the trunk view and pack were made by calling
   `setup.qwen4_gguf_prepare` (CPU only), and the config is the Swift Q8 one with the paths changed.
-- **Still to check on its first start:** the VRAM LOW line, tool calls, a screenshot.
+- **First start** (engine 0.1.77, both GPUs undervolted, `logs\workbench-ab-index.txt`): no LOW line, 1,472 / 1,870 MiB
+  VRAM free with everything loaded, 97% of experts in VRAM, as the stock Q8; tool calls 3/3; screenshot 23/24 codes twice
+  (5.3 s, 3.0 s). `bench-depth.ps1 -Depth 2000,52000`, thinking off, one round: code 175.9 / 166.5, essay 146.2 / 134.5
+  net tok/s, inside the stock Q8's spread the same afternoon (code 176.0-191.1 at 2k).
+
+### Room on GPU 0 for Blender or Godot (measured 2026-12-13)
+
+The question: the most accurate Qwen4 that leaves GPU 0 (the desktop card, where Blender's and Godot's viewports draw)
+real room. A stand-in program (`logs\hold_vram.py`) held N MiB on GPU 0 and rewrote it 10 times a second, as a viewport
+touches its buffers; an allocation written once and left idle is paged out by WDDM and proves nothing (with one, the
+stock Q8 kept full speed under a 3 GiB hold). Net tok/s from `bench-depth.ps1 -Depth 2000`, code / essay, one run each
+(`logs\workbench-hold-index.txt`); engine 0.1.77, both GPUs undervolted.
+
+| Config | Nothing held | 3 GiB held | 5 GiB held | 8 GiB held |
+|---|---|---|---|---|
+| Solo Q8_K_XL, both GPUs | 188.5 / 148.7 | 71.7 / 56.4 | 41.1 / 144.6 | |
+| Q8 with `--vram-reserve-mib 6144` on GPU 0, reader on GPU 1 | 160.9 / 127.6 | 61.5 / 50.9 | 39.1 / 136.3 | |
+| Q8_K_XL on GPU 1 alone, reader on the CPU | 60.8 / 86.0 | | 60.0 / 78.1 | 62.0 / 84.3 |
+
+- **A larger GPU 0 reserve does not leave room.** The engine kept 6,144 MiB back while sizing the expert cache (3,836
+  slots instead of 5,120) and reported 3,630 MiB free after load, but `nvidia-smi` showed GPU 0 as full as with the stock
+  config (21.9-22.5 GB used either way), and a busy 3 GiB program slowed it as much. It also cost 8-12% with nothing held
+  (three interleaved rounds against the stock Q8, medians: code 167.2 / 158.1 against 189.0 / 175.4 at 2k / 52k, essay
+  138.4 / 130.2 against 150.1 / 141.2). Not kept.
+- **Q8 on GPU 1 alone leaves GPU 0 whole** (349 MiB used, all the desktop's) and does not slow under an 8 GiB busy
+  program on GPU 0, but it is a third of the two-card speed (60-62 code, 78-86 essay at 2k; 56.5 / 74.7 at 52k): 40% of
+  the experts fit in VRAM. Free RAM after load: 8.8 GB, so a large Blender scene can run the PC short of memory. Tool
+  calls 3/3.
+- The single-card UD-Q4_K_XL (`qwen4-35b-a3b-ud-q4_k_xl`) leaves GPU 0 the same way at 200 / 160.
 
 ## ninfer-3090 (measured 2026-10-18)
 
