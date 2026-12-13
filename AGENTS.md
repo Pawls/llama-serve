@@ -171,7 +171,7 @@ Other moving parts (usage is in README.md):
   `model_not_found`**; `swift-1.5-iq3_s`, the Qwen4 id and non-Strata names still reach the loaded size. **Qwen4's
   six sizes share one id**, so on :8411 no client can pick between them; opencode's front-door provider lists them as
   `strata/<size>` ([sync-opencode.ps1](./sync-opencode.ps1), `SwitchTarget.Add` in [tray/Switchboard.cs](./tray/Switchboard.cs)).
-  The shared entries follow the running size's context (1M, or 262K on the 3-slot size): `start-strata.ps1` runs
+  The shared entries follow the running size's context (1M, or 262K on the 3-slot sizes): `start-strata.ps1` runs
   [sync-strata-size.ps1](./sync-strata-size.ps1), which records the size in `logs\strata-size` and rewrites opencode's
   and VS Code's entry, and Pi's extension reads `/health` (README § Using the front door, "Equal ids"). A Strata start
   therefore writes two client files; a hand launch of `run-<size>.bat` skips it.

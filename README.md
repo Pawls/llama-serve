@@ -59,7 +59,7 @@ The footer shows the context size, e.g. `0.0%/262k`, and the thinking level. Pi 
 
 On its own, Pi treats llama.cpp thinking as on/off and never sends an effort, so the preset's `xhigh` always applied. The Qwen3.8 router models get `modelOverrides` in `~\.pi\agent\models.json` (provider `llama.cpp`) that map Pi's thinking level onto the template's `reasoning_effort`, so `Shift+Tab` cycles off / low / medium / xhigh and the footer shows the effort the model really gets. Pi sends `preserve_thinking: true` for all of them except `qwen3.8-27b-nopreserve`. Each entry pins `"reasoning": true`, because Pi marks a model as able to think only if it was loaded when Pi last read the router's model list; without the pin an unloaded model gets no thinking controls and the preset's `xhigh` applies. The presets with thinking off (`ornith-35b`, `gemma4-*`) are pinned `"reasoning": false` for the same reason, so Pi never turns their thinking on. Checked 2026-10-19 by capturing Pi's request bodies at each level, on a loaded model and on unloaded ones. A new preset needs its own entry there.
 
-Strata models get their context window from the running server: the `strata-context` extension (`clients\pi\strata-context.ts` in this repo, named in `extensions` of `~\.pi\agent\settings.json`) reads Strata's `/health` before each prompt, because Qwen4's 1M sizes and its 3-slot 262K size share one entry ([Using the front door](#using-the-front-door), "Equal ids"). Moving this repo means changing that path.
+Strata models get their context window from the running server: the `strata-context` extension (`clients\pi\strata-context.ts` in this repo, named in `extensions` of `~\.pi\agent\settings.json`) reads Strata's `/health` before each prompt, because Qwen4's 1M sizes and its 3-slot 262K sizes share one entry ([Using the front door](#using-the-front-door), "Equal ids"). Moving this repo means changing that path.
 
 ### Using it from another machine
 
@@ -194,12 +194,12 @@ What it does with a request, and what it will not do:
   `headers.Authorization` is `Bearer {file:F:/AI/llama-serve/logs/switchboard-token}`, which opencode reads when it loads
   the config. (`settings.apiKey` with `{file:}` sent no request at all in opencode 2.4.1; the header does.) The front
   door must be ticked in the tray. Add `--archived` to `opencode run` for scripted runs.
-- **Background compaction in opencode: only on the 3-slot size.** opencode writes the compaction summary in the
+- **Background compaction in opencode: only on the 3-slot sizes.** opencode writes the compaction summary in the
   background as a session nears its limit; on a one-slot server that request blocks the live turn. The global switch
   (`compaction.background`) is not per model, so `sync-opencode.ps1` removes it and gives every one-slot entry
   `"settings": { "cache": { "ttl": "1s" } }`: opencode skips the summary when the last reply is older than the ttl less
-  30 s (read from opencode 2.4.5's code). Only `strata/qwen4-35b-a3b-q8-par3` goes without, so with all 3 slots busy
-  its summary waits for one. Seen in Strata's log 2026-12-10, on a session of ~180k tokens: the 3-slot size's entry
+  30 s (read from opencode 2.4.5's code). Only the two 3-slot sizes, `strata/qwen4-35b-a3b-q8-par3` and
+  `strata/qwen4-35b-a3b-swift-q8-par3`, go without, so with all 3 slots busy a summary waits for one. Seen in Strata's log 2026-12-10, on a session of ~180k tokens: the 3-slot size's entry
   sent a summary request beside the reply, a one-slot entry on the same server sent only the reply. Compaction at the
   limit itself is unchanged on every model.
 - **What "default" means in opencode's effort picker.** Picking no variant sends no effort, so the server's own default
