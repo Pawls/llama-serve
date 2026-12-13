@@ -146,7 +146,7 @@ What it does with a request, and what it will not do:
 
 - **Equal ids.** ninfer's `qwen3.8-27b` is also a router preset, so the list shows the second one as
   `ninfer/qwen3.8-27b`; the front door sends the engine its own id. Ids match exactly first, then ignoring case.
-  Qwen4's four Strata sizes share `qwen4-35b-a3b-ud-q4_k_xl`: that id goes to whichever size runs, otherwise to the
+  Qwen4's five Strata sizes share `qwen4-35b-a3b-ud-q4_k_xl`: that id goes to whichever size runs, otherwise to the
   1M UD-Q8_K_XL (to the single-card UD-Q4_K_XL while GPU 0 is reserved); `strata/qwen4-35b-a3b-custom-ud-q8-k-xl`,
   `strata/qwen4-35b-a3b-custom-swift-q8-k-xl` (the Swift fine-tune), `strata/qwen4-35b-a3b-ud-q4_k_xl` and
   `strata/qwen4-35b-a3b-q8-par3` (3 conversations at 262K each) always mean that size, and are the four entries
@@ -866,6 +866,28 @@ and arm (`logs\bench-thinking-20261211-1703` Swift, `-1709` Unsloth):
   23/24 codes (3.9 s first, 1.5 s after), needle found at 798,299 tokens (253 s).
 - Unsloth Q8 on 0.1.77 against 0.1.76 (one round on 2026-12-07): code 192.5 / 176.9 against 182.7 / 176.4, essay
   152.1 / 137.9 against 146.5 / 139.8.
+
+### Abliterated Qwen4 Q8_K_XL (installed 2026-12-13, not yet measured)
+
+[SC117/Qwen4-35B-A3B-abliterated-UD-GGUF](https://huggingface.co/SC117/Qwen4-35B-A3B-abliterated-UD-GGUF) is
+Unsloth's UD-Q8_K_XL with refusals edited out of layers 8-33 (rank-2 abliteration of the residual write projections,
+requantized with Unsloth's imatrix). Its page reports, from SC117's own 100-prompt runs, refusals falling from 99% to
+10% with thinking off and from 97% to 5% at high, and a KL divergence from the official file of 0.037. A backup for when
+the stock Qwen4 refuses, not a daily driver.
+
+**Installed as size `qwen4-35b-a3b-custom-abliterated-q8-k-xl`** (tray: *Abliterated Qwen4 35B-A3B Q8_K_XL*, tagged
+no refusals), set up like the Swift Q8 config: both GPUs, 1M, picture reader on the GPU, model id
+`qwen4-35b-a3b-ud-q4_k_xl`.
+
+- **GGUF, not SC117's `.strata` packs.** Their native-pack repo warns that `.strata` packs read prompts noticeably
+  slower than GGUF in Strata, an upstream format issue that affects the official packs too.
+- **Only shard 1 (40.5 GB) was downloaded.** Shard 2 is byte-identical to Unsloth's (SHA-256 checked), so
+  `F:\AI\Strata-data\models\abliterated-qwen4-q8_k_xl` hardlinks it, `mmproj-BF16.gguf` and `mtp-rt` from
+  `qwen4-ud-q8_k_xl`; the expert profile is a copy. SC117 synced the MTP layer to Qwen's 2026-12-07 weights, the ones
+  our `mtp-rt` is built from.
+- **No setup run.** Setup's engine check would test-start a model, so the trunk view and pack were made by calling
+  `setup.qwen4_gguf_prepare` (CPU only), and the config is the Swift Q8 one with the paths changed.
+- **Still to check on its first start:** the VRAM LOW line, tool calls, a screenshot.
 
 ## ninfer-3090 (measured 2026-10-18)
 

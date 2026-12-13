@@ -163,13 +163,13 @@ Other moving parts (usage is in README.md):
 ## Strata
 
 - **Sizes installed:** Swift 1.5 IQ3_S (default; model id `swift-1.5-iq3_s`), Qwen3.8-Flash-Next IQ3_XXS, Unsloth
-  UD-Q4_K_XL, and four Qwen4-35B-A3B configs (below). Configs are `F:\AI\strata\terminal\strata-<size>.json`; the tray's
+  UD-Q4_K_XL, and five Qwen4-35B-A3B configs (below). Configs are `F:\AI\strata\terminal\strata-<size>.json`; the tray's
   Strata submenu has one item per size (`StrataSizes` in `LlamaTray.cs`, default first) and passes `-Model` to
   [start-strata.ps1](./start-strata.ps1) (default `swift-iq3_s`). Each client lists every id. Strata answers with
   whichever size is loaded, except that **since upstream's 2026-11-23 `check_model` (`terminal\serve\server.py`) a request naming
   another Strata-shaped id** (`qwen3.8-flash-next-*`, a bare size name such as `iq3_xxs`) **gets 404
   `model_not_found`**; `swift-1.5-iq3_s`, the Qwen4 id and non-Strata names still reach the loaded size. **Qwen4's
-  four sizes share one id**, so on :8411 no client can pick between them; opencode's front-door provider lists them as
+  five sizes share one id**, so on :8411 no client can pick between them; opencode's front-door provider lists them as
   `strata/<size>` ([sync-opencode.ps1](./sync-opencode.ps1), `SwitchTarget.Add` in [tray/Switchboard.cs](./tray/Switchboard.cs)).
   The shared entries follow the running size's context (1M, or 262K on the 3-slot size): `start-strata.ps1` runs
   [sync-strata-size.ps1](./sync-strata-size.ps1), which records the size in `logs\strata-size` and rewrites opencode's
@@ -204,7 +204,8 @@ Other moving parts (usage is in README.md):
   conversations at 262K, both GPUs, picture reader pinned to GPU 1 (README § Qwen4 with three slots).
   `strata-qwen4-35b-a3b-custom-swift-q8-k-xl.json` is ukisai's Swift fine-tune at Q8_K_XL, set up like the Q8 config
   (README § Swift Qwen4 Q8_K_XL); its folder `swift-qwen4-q8_k_xl` hardlinks the Q8 folder's PLE shard (byte-identical),
-  `mmproj-BF16.gguf` and `mtp-rt`. **All use the model id `qwen4-35b-a3b-ud-q4_k_xl` on purpose**: Strata 0.2.27
+  `mmproj-BF16.gguf` and `mtp-rt`. `strata-qwen4-35b-a3b-custom-abliterated-q8-k-xl.json` is SC117's abliterated
+UD-Q8_K_XL, the same arrangement in `abliterated-qwen4-q8_k_xl` (README § Abliterated Qwen4 Q8_K_XL). **All use the model id `qwen4-35b-a3b-ud-q4_k_xl` on purpose**: Strata 0.2.27
   turns pictures and the draft layer off for a Qwen4 id it does not know, so the tray tells them apart by the size
   it started. All set `vision.max_tokens` 2048 (setup's 300 cannot read a 1080p screenshot). Its engine is a separate
   component, `%LOCALAPPDATA%\Strata\components\shapes\q4_lite\engine\<version>\`; every config names that version
