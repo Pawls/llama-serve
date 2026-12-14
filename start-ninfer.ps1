@@ -7,7 +7,7 @@
 # ninfer-profiles.json holds each profile's model id, file, context, GPUs, images, effort and other flags. Every
 # ninfer-all profile has JSON mode, and images unless its row says "vision": false.
 # The router must be stopped, not just unloaded: any client request would load a two-GPU preset beside ninfer.
-# See README § ninfer-3090, § Qwen3.8-27B on ninfer-all and § Inkling 2 Mini.
+# See README § ninfer-3090 and § Inkling 2 Mini.
 param([string]$Model, [string]$Build, [switch]$WhatIf)
 $ErrorActionPreference = 'Stop'
 

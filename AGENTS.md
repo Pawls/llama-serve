@@ -273,8 +273,7 @@ profile's `gpus` says otherwise.
   high`, in `models\inkling2-q8kxl-20261124\`. Only the routed experts split; the KV cache stays whole on GPU 1, so GPU
   1's free memory bounds the context and RAM cannot extend it.
 - Each profile answers only under its own model id (`inkling-2-mini-swift`, `inkling-2-mini-q8`); Pi,
-  VS Code and opencode list both. `start-ninfer.ps1` runs every profile from the build folder, so a relative
-  `--config` in `args` resolves there. `"vision": false` drops `--vision`.
+  VS Code and opencode list both. `"vision": false` drops `--vision`.
 - **Host context cache:** Inkling's is 20 GiB with a cache file (`--host-cache-mib 20480`, `--prefix-cache-file
   F:\AI\ninfer-3090\cache\<profile>.pfx`; 24576 fails to pin). It is saved only on a graceful stop, so
   `stop-ninfer.ps1` posts `/shutdown` with the token in `logs\ninfer-admin-token` before it kills. **Never kill

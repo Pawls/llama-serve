@@ -38,7 +38,7 @@ sealed class SwitchTarget
     // Keyed by entry, so the bare id and the strata/<size> name of one Strata size share its slot.
     public string Key { get { return Engine + ":" + EntryId; } }
 
-    // Two engines can report the same id (ninfer's qwen3.8-27b is also a router preset). The later one is listed as
+    // Two engines can report the same id (README § Using the front door, "Equal ids"). The later one is listed as
     // "<engine>/<id>"; the switchboard rewrites the request's model back to the engine's own id. entryId is the model
     // finder catalog's id for the entry, which the Load button sends. Entries of one engine that share an id (as Qwen4's
     // Strata sizes do) are listed as "<engine>/<entryId>" each, which always means that entry; the first also keeps
