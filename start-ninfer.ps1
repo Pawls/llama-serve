@@ -1,18 +1,20 @@
 # Starts ninfer at 127.0.0.1:8412, after stopping Strata and the router. Ready in 8-15 s.
 #   .\start-ninfer.ps1                  the first profile in ninfer-profiles.json (Qwen3.8-27B on GPU 1)
 #   .\start-ninfer.ps1 -Model <profile> a profile of ninfer-profiles.json, e.g. inkling2-mini-swift, inkling2-mini-q8
+#   .\start-ninfer.ps1 -Build <folder>  another ninfer-all build folder under F:\AI\ninfer-3090, for an upgrade A/B
 #   .\start-ninfer.ps1 -WhatIf          print the command line (for cmd /c) and start nothing; GPU 0's reservation is
 #                                       not checked
 # ninfer-profiles.json holds each profile's model id, file, context, GPUs, images, effort and other flags. Every
 # ninfer-all profile has JSON mode, and images unless its row says "vision": false.
 # The router must be stopped, not just unloaded: any client request would load a two-GPU preset beside ninfer.
 # See README § ninfer-3090, § Qwen3.8-27B on ninfer-all and § Inkling 2 Mini.
-param([string]$Model, [switch]$WhatIf)
+param([string]$Model, [string]$Build, [switch]$WhatIf)
 $ErrorActionPreference = 'Stop'
 
 $NinferDir = 'F:\AI\ninfer-3090'
 # ninfer-all continues the ninfer-3090 line and is the only build with Inkling 2; every "build": "all" profile runs on it.
-$InklingBuild = 'ninfer-windows-x64-cuda12.9-sm70-75-80-86-89-e8dda605407b'
+$InklingBuild = 'ninfer-windows-x64-cuda12.9-sm60-61-70-75-80-86-89-ceb26c31db78'
+if ($Build) { $InklingBuild = $Build }
 # The KV cache (format from the profile's --kv-dtype, else MXFP8; README § The rk8v4 cache) stays whole on the first device,
 # so context is bounded by GPU 1.
 # Two GPUs divide only the routed experts (--tensor-parallel); the split puts most of them on GPU 0 to leave GPU 1
@@ -37,8 +39,10 @@ if ($Spec -and $Spec.build -eq 'all') {
     }
     # --prefix-cache-file saves the host context cache when the server stops through POST /shutdown, which
     # stop-ninfer.ps1 sends with this admin token, and restores it at the next start of the same profile
-    # (README § Inkling's context cache).
+    # (README § Inkling's context cache). A -Build start skips it: a .pfx restores only on the build that wrote it,
+    # so an A/B would discard the installed build's warm cache.
     $CacheFile = Join-Path $NinferDir "cache\$Model.pfx"
+    $CacheArg = if (-not $Build) { "--prefix-cache-file `"$CacheFile`"" }
     $TokenFile = Join-Path $LogDir 'ninfer-admin-token'
     # A dry run creates nothing and shows no secret.
     $Token = '<admin token>'
@@ -55,7 +59,7 @@ if ($Spec -and $Spec.build -eq 'all') {
     # file's values wherever they stand (its header says so); the args come first, as measured.
     $Command = "cd /d `"$ServerDir`" && `"$Server`" `"$Artifact`" $($Spec.args) --model-id $($Spec.modelId)" +
         " --host 127.0.0.1 --port 8412 --max-context $($Spec.context) $Vision --structured-output $($Spec.gpus)" +
-        " $Effort --prefix-cache-file `"$CacheFile`" --admin-token $Token"
+        " $Effort $CacheArg --admin-token $Token"
 } else {
     throw "Unknown profile '$Model'. Profiles: $(@($Profiles.Keys) -join ', ')."
 }
