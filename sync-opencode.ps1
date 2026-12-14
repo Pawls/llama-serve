@@ -122,8 +122,8 @@ foreach ($pattern in $FileOutputLimits.Keys) {
 }
 
 # Front door: every id of the three engines on one port, named as the tray's SwitchTarget.Add names them. An id an
-# earlier engine already lists is <engine>/<id>: the ninfer Qwen3.8-27B profile shares qwen3.8-27b with a router
-# preset (README § Using the front door), until one of the two is removed. A Strata id that sizes share is listed only
+# earlier engine already lists is <engine>/<id>, when two engines report the same id (README § Using the front door,
+# "Equal ids"). A Strata id that sizes share is listed only
 # as strata/<size> per size, the names that always start that size; the bare id follows whichever runs.
 $door = [ordered]@{}
 function Add-DoorModel([string]$Engine, [string]$Id, $Model) {
@@ -149,7 +149,7 @@ $existing.providers = [ordered]@{
         settings = @{ baseURL = 'http://127.0.0.1:8410/v1' }; models = $router }
     strata = [ordered]@{ name = 'Strata (Qwen3.8-Flash-Next, :8411)'; package = $engine
         settings = @{ baseURL = 'http://127.0.0.1:8411/v1' }; models = $strata }
-    ninfer = [ordered]@{ name = 'ninfer (Inkling 2 Mini, Qwen3.8-27B, :8412)'; package = $engine
+    ninfer = [ordered]@{ name = 'ninfer (Inkling 2 Mini, :8412)'; package = $engine
         settings = @{ baseURL = 'http://127.0.0.1:8412/v1' }; models = $ninfer }
     # The token is read from its file when opencode loads the config, so it never lands in this file.
     'llama-serve' = [ordered]@{ name = 'llama-serve front door (all engines, :8409)'; package = $engine

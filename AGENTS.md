@@ -12,7 +12,7 @@ configs, launch scripts and a tray app. It does not contain any inference engine
 
 | | The router | Strata | ninfer-all |
 |---|---|---|---|
-| What | llama.cpp's `llama-server` in router mode, serving [presets.ini](./presets.ini) | A separate engine for Qwen3.8-Flash-Next (125B MoE) and variants, Swift 1.5, Unsloth 4-bit, and Qwen4-35B-A3B | iamwavecut/ninfer-all (the ninfer-3090 line): Swift Inkling 2 Mini, Inkling Q8, Qwen3.8-27B |
+| What | llama.cpp's `llama-server` in router mode, serving [presets.ini](./presets.ini) | A separate engine for Qwen3.8-Flash-Next (125B MoE) and variants, Swift 1.5, Unsloth 4-bit, and Qwen4-35B-A3B | iamwavecut/ninfer-all (the ninfer-3090 line): Swift Inkling 2 Mini, Inkling Q8 |
 | Port | `http://127.0.0.1:8410` | `http://127.0.0.1:8411` | `http://127.0.0.1:8412` |
 | Where | `F:\AI\llama.cpp\b12977\llama-server.exe` (`$Build` in [start-router.ps1](./start-router.ps1)) | `F:\AI\strata` (code), `F:\AI\Strata-data` (`models\`, `packs\`, `mtp\`, `dflash2\`) | `F:\AI\ninfer-3090\<build>` (`$InklingBuild` in [start-ninfer.ps1](./start-ninfer.ps1)), `.ninfer` weights in its `models\` |
 | Loading | On demand, one model at a time (`--models-max 1`), 15-60 s | One model, ~30-60 s, ~40 GB RAM pinned | 8-15 s |
@@ -272,10 +272,8 @@ profile's `gpus` says otherwise.
 - **`inkling2-mini-q8`**: UD-Q8_K_XL, both GPUs, split 1,3, 688,128 tokens on `rk8v4`, `--default-reasoning-effort
   high`, in `models\inkling2-q8kxl-20261124\`. Only the routed experts split; the KV cache stays whole on GPU 1, so GPU
   1's free memory bounds the context and RAM cannot extend it.
-- **`qwen38-27b`**: ~4-bit, GPU 1, 262K, DFlash2 with `--draft-tokens 7`. Its `args` carry `--config
-  configs\qwen3.8-27b-dflash2.ini` (relative, so `start-ninfer.ps1` starts every profile from the build folder).
-- Each profile answers only under its own model id (`inkling-2-mini-swift`, `inkling-2-mini-q8`, `qwen3.8-27b`); Pi,
-  VS Code and opencode list all three. `"vision": false` drops `--vision`.
+- Each profile answers only under its own model id (`inkling-2-mini-swift`, `inkling-2-mini-q8`); Pi,
+  VS Code and opencode list both. `"vision": false` drops `--vision`.
 - **Host context cache:** Inkling's is 20 GiB with a cache file (`--host-cache-mib 20480`, `--prefix-cache-file
   F:\AI\ninfer-3090\cache\<profile>.pfx`; 24576 fails to pin). It is saved only on a graceful stop, so
   `stop-ninfer.ps1` posts `/shutdown` with the token in `logs\ninfer-admin-token` before it kills. **Never kill

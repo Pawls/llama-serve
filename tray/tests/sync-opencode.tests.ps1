@@ -165,15 +165,7 @@ try {
         Check "$id on the router" $p.'llama-router'.models[$id].limit.output 393216
         Check "$id on the front door" $p.'llama-serve'.models[$id].limit.output 393216
     }
-    $profile27b = Get-NinferProfiles (Join-Path $Root 'ninfer-profiles.json') | Where-Object Id -eq 'qwen3.8-27b'
-    if (-not $profile27b) { Write-Host '  skip  no ninfer profile serves qwen3.8-27b' }
-    else {
-        Check 'the ninfer Qwen3.8-27B profile' $p.ninfer.models['qwen3.8-27b'].limit.output 393216
-        # The router preset of the same id takes the bare front-door name.
-        $doorId = if ($ids -contains 'qwen3.8-27b') { 'ninfer/qwen3.8-27b' } else { 'qwen3.8-27b' }
-        Check 'and on the front door' $p.'llama-serve'.models[$doorId].limit.output 393216
-    }
-    if ($ids -or $profile27b) { Check 'no file-pattern warning on the real files' ([bool]($script:Warnings -match 'FileOutputLimits')) $false }
+    if ($ids) { Check 'no file-pattern warning on the real files' ([bool]($script:Warnings -match 'FileOutputLimits')) $false }
 }
 finally { Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue }
 
