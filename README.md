@@ -8,7 +8,7 @@ Local model serving for Pi (and anything else that speaks the OpenAI API) on thi
 
 The **router** is `llama-server` started in a special mode. It doesn't load a model at startup. Instead it:
 
-1. Reads `presets.ini`, a list of named models (`qwen3.8-27b`, `gemma4-31b-mtp`, ...), each with its file path and the exact settings that model needs.
+1. Reads `presets.ini`, a list of named models (`qwen3.8-27b`, `ornith-35b`, ...), each with its file path and the exact settings that model needs.
 2. Listens on `http://127.0.0.1:8410` and tells clients which models it offers.
 3. When a request names a model, it **loads that model on demand** (a child `llama-server` process, ~15-60 s), then answers.
 4. Only one model is loaded at a time (`--models-max 1`). Asking for a different model unloads the current one first.
@@ -337,11 +337,9 @@ Every model below was loaded and checked on 2026-09-14: correct answer, image te
 | `qwen3-coder-30b` | Coding-only, never thinks | 262k | no | n/a | ~133 code / ~134 prose | both |
 | `qwen3-coder-30b-dflash` | Same, with a DFlash drafter: much faster on code, much slower on prose | 262k | no | n/a | ~166 code / ~57 prose | both |
 | `ornith-35b` | Fast MoE with a built-in speed-up drafter | 262k | yes | off | ~127 code / ~106 prose | both |
-| `gemma4-31b-mtp` | Google Gemma 4, dense, with an MTP drafter | 262k | yes | off | ~51 code / ~41 prose | both |
-| `gemma4-26b-a4b` | Google Gemma 4 MoE; the fast Gemma | 262k | yes | off | ~100 code / ~100 prose | both |
 | `muse-glimmer-30b` | Strong reasoner with a DFlash drafter | 262k | yes | always reasons | ~65 code / ~44 prose | GPU1 only |
 
-The text-only one-card lanes `qwen3.8-27b-single` and `gemma4-26b-a4b-single` were removed on 2026-12-05 (Paul's call: a lane goes only when a member of its own family bests it; the Qwen one freed 17.6 GB, the Gemma one shared its file with `gemma4-26b-a4b`). On GPU 1 alone use `muse-glimmer-30b`, ninfer's Swift Inkling 2 Mini, or the single-card Qwen4 on Strata (ninfer's Qwen3.8-27B was removed 2026-12-14, below). Swift 1.5's MTP lane `swift-qwen3.8-27b` was removed on 2026-12-09: on b12977 its DFlash2 sibling was faster on code and prose at every depth (below). It shared its model file with `swift-qwen3.8-27b-dflash2`, so nothing was freed on disk.
+The text-only one-card lanes `qwen3.8-27b-single` and `gemma4-26b-a4b-single` were removed on 2026-12-05 (Paul's call: a lane goes only when a member of its own family bests it; the Qwen one freed 17.6 GB, the Gemma one shared its file with `gemma4-26b-a4b`). On GPU 1 alone use `muse-glimmer-30b`, ninfer's Swift Inkling 2 Mini, or the single-card Qwen4 on Strata (ninfer's Qwen3.8-27B was removed 2026-12-14, below). Swift 1.5's MTP lane `swift-qwen3.8-27b` was removed on 2026-12-09: on b12977 its DFlash2 sibling was faster on code and prose at every depth (below). It shared its model file with `swift-qwen3.8-27b-dflash2`, so nothing was freed on disk. **Gemma 4 went on 2026-12-14** (Paul's call, an exception to the family rule; try again with Gemma 5): `gemma4-26b-a4b` (~100 / ~100 tok/s) and `gemma4-31b-mtp` (~51 / ~41) trailed Qwen on every published score the catalog held (GPQA Diamond 82.3 and 84.3 against Qwen4-35B-A3B's 86.9 and Qwen3.8-27B's 89.2; MMLU-Pro 82.6 and 85.2 against Swift Qwen4's 84.5 and Swift Flash-Next's 87.2), no front-door request had used them, and 37 GB were freed. Their measurements below stay as records.
 
 **Keeping GPU 0 for ComfyUI:** tick **Reserve GPU 0 for ComfyUI** in the tray. The router restarts and lists only the GPU1-only presets (those whose `device` and `spec-draft-device` lines all say `CUDA1` in `presets.ini`; now only `muse-glimmer-30b`). With `muse-glimmer-30b` loaded and its image projector, GPU 0's memory did not change (4,289 to 4,276 MiB, 2026-10-31). Ticking it also stops a two-GPU Strata size, and those cannot start (from the tray, the front door or `start-strata.ps1`) while it is ticked; a size whose config says `"gpu": 1` (the single-card Qwen4) keeps running and can start. Untick it to get the full list back. Clients that name a hidden preset get an error until then.
 

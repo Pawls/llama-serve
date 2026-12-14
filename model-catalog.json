@@ -8,8 +8,6 @@
     "qwen3.8-fable-q5": { "family": "qwen3.8-fable", "description": "DavidAU's Qwen3.8-27B coding merge, uncensored (no refusals).", "noRefusals": true, "speed": { "code": 58, "prose": 47 } },
     "qwen3-coder-30b": { "family": "qwen3-coder-30b-a3b", "description": "Coding-only MoE that never thinks.", "speed": { "code": 133, "prose": 134 } },
     "qwen3-coder-30b-dflash": { "family": "qwen3-coder-30b-a3b", "description": "Qwen3-Coder-30B with a DFlash drafter: much faster on code, much slower on prose.", "codeOnly": true, "speed": { "code": 166, "prose": 57 } },
-    "gemma4-31b-mtp": { "family": "gemma-4-31b", "description": "Gemma 4 31B with an MTP drafter: faster on code and prose.", "speed": { "code": 51, "prose": 41 } },
-    "gemma4-26b-a4b": { "family": "gemma-4-26b-a4b", "description": "Google Gemma 4 MoE; the fast Gemma.", "speed": { "code": 100, "prose": 100 } },
     "muse-glimmer-30b": { "family": "muse-glimmer-30b", "description": "Strong reasoner with a DFlash drafter; always reasons. GPU 1 only, about 1 GB spare.", "thinking": "always", "speed": { "code": 65, "prose": 44 } },
     "ornith-35b": { "family": "ornith-1.5-35b", "description": "Fast MoE with a built-in MTP drafter.", "speed": { "code": 127, "prose": 106 } },
     "swift-iq3_s": { "family": "swift-1.5-flash-next", "description": "Strata's default: Swift 1.5 of the 125B Qwen3.8-Flash-Next MoE, IQ3_S. The biggest local model; shorter thinking.", "thinking": "on", "speed": { "code": 126, "prose": 94 } },
@@ -50,24 +48,6 @@
         "ifbench": { "value": 81.3 },
         "deepswe-1.1": { "value": 58.7, "setting": "best of Claude Code and mini-SWE-agent" },
         "jobbench": { "value": 55.7 }
-      }
-    },
-    "gemma-4-31b": {
-      "source": "https://huggingface.co/google/gemma-4-31B-it", "measuredOn": "Gemma 4 31B, instruction-tuned (this PC runs its QAT build)",
-      "scores": {
-        "gpqa-diamond": { "value": 84.3 },
-        "livecodebench-v6": { "value": 80.0 },
-        "hle": { "value": 19.5, "setting": "no tools" },
-        "mmlu-pro": { "value": 85.2 }
-      }
-    },
-    "gemma-4-26b-a4b": {
-      "source": "https://huggingface.co/google/gemma-4-26B-A4B-it", "measuredOn": "Gemma 4 26B A4B, instruction-tuned",
-      "scores": {
-        "gpqa-diamond": { "value": 82.3 },
-        "livecodebench-v6": { "value": 77.1 },
-        "hle": { "value": 8.7, "setting": "no tools" },
-        "mmlu-pro": { "value": 82.6 }
       }
     },
     "muse-glimmer-30b": {
