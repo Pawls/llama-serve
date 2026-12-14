@@ -299,18 +299,14 @@ Check 'muse-glimmer-30b: always reasons, dflash, GPU 1' ((Pick $real 'muse-glimm
 Check 'Strata swift-iq3_s: 262144 with images' ((Pick $real 'swift-iq3_s') | ForEach-Object { @($_.modelId, $_.context, $_.vision) }) @('swift-1.5-iq3_s', 262144, $true)
 Check 'ninfer inkling2-mini-q8: 688128 on both GPUs' ((Pick $real 'inkling2-mini-q8') | ForEach-Object { @($_.context, $_.gpus) }) @(688128, 'both')
 Check 'ninfer inkling2-mini-swift: 360448 with images, GPU 1' ((Pick $real 'inkling2-mini-swift') | ForEach-Object { @($_.modelId, $_.context, $_.vision, $_.gpus) }) @('inkling-2-mini-swift', 360448, $true, 'gpu1')
-Check 'ninfer qwen38-27b: 262144, text, GPU 1' ((Pick $real 'qwen38-27b') | ForEach-Object { @($_.modelId, $_.context, $_.vision, $_.gpus) }) @('qwen3.8-27b', 262144, $false, 'gpu1')
-# The command lines measured in README § Qwen3.8-27B on ninfer-all, § Inkling 2 Mini and § The `rk8v4` cache.
+# The command lines measured in README § Inkling 2 Mini and § The `rk8v4` cache.
 function NinferCommand([string]$Name) { & (Join-Path $Root 'start-ninfer.ps1') -Model $Name -WhatIf }
 $allServer = 'F:\AI\ninfer-3090\' + (Get-ScriptVariable (Join-Path $Root 'start-ninfer.ps1') 'InklingBuild') + '\ninfer-serve.exe'
-$qwenCommand = NinferCommand 'qwen38-27b'
-Check 'qwen38-27b starts ninfer-all with its DFlash2 config, 262144, 7 drafts, run.bat''s loop guard, xhigh, text only' @(
-    $qwenCommand.Contains("`"$allServer`" `"F:\AI\ninfer-3090\models\qwen3_8_27b.ninfer`" --config configs\qwen3.8-27b-dflash2.ini --kv-capacity 262144 --draft-tokens 7 --min-p 0.03 --presence-penalty 0.5 "),
-    $qwenCommand.Contains(' --model-id qwen3.8-27b '), $qwenCommand.Contains(' --max-context 262144 '),
-    $qwenCommand.Contains(' --default-reasoning-effort xhigh '),
-    $qwenCommand.Contains('--structured-output'), $qwenCommand.Contains('--vision'), $qwenCommand.Contains('--host-cache-mib')) @(
-    $true, $true, $true, $true, $true, $false, $false)
 $swiftCommand = NinferCommand 'inkling2-mini-swift'
+Check 'start-ninfer.ps1 with no -Model starts the first profile, Swift Inkling, on the installed build' @(
+    ((& (Join-Path $Root 'start-ninfer.ps1') -WhatIf) -eq $swiftCommand),
+    $swiftCommand.Contains("`"$allServer`" `"F:\AI\ninfer-3090\models\swift-inkling2-iq4xs\"),
+    $swiftCommand.Contains(' --model-id inkling-2-mini-swift ')) @($true, $true, $true)
 Check 'inkling2-mini-swift: rk8v4 at 360448, images, effort max and the 20 GiB host cache' @(
     $swiftCommand.Contains(' --max-context 360448 --vision --structured-output '), $swiftCommand.Contains(' --kv-dtype rk8v4 '),
     $swiftCommand.Contains(' --default-reasoning-effort max '), $swiftCommand.Contains(' --host-cache-mib 20480 ')) @($true, $true, $true, $true)

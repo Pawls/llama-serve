@@ -34,7 +34,7 @@ The llama icon's color shows the state: grey stopped, blue ready with no model, 
 | **Router**, **Strata**, **ninfer** | One row per engine: its state in words and a dot in the icon's colors, bold while it holds the GPUs. Each opens that engine's models and actions (the next three rows) |
 | Router submenu | Click a preset to load it, replacing the current one (a notification says when it's ready or if it failed); **Unload model** frees the GPUs and keeps the router running; **Restart router** after editing `presets.ini`; **Stop / Start router** |
 | Strata submenu | Click a size to start Strata with it (the running size is ticked); **Unload model**, **Stop Strata**, **Open Strata app**; see [Strata](#strata-qwen38-flash-next-125b-moe). **Memory saver** closes the background apps you tick to give Strata more RAM; click again to reopen them ([Memory saver](#memory-saver)) |
-| ninfer submenu | One model through ninfer-all: Qwen3.8-27B on GPU 1, Swift Inkling 2 Mini on GPU 1 or Inkling 2 Mini Q8 on both GPUs, and **Stop ninfer**. Starting one stops the router and Strata, and stopping it starts the router again. Picking another profile while one runs stops ninfer and starts that one (the router stays down); the running profile is ticked. See [ninfer-3090](#ninfer-3090-measured-2026-10-18) and [Inkling 2 Mini](#inkling-2-mini-measured-2026-11-21) |
+| ninfer submenu | One model through ninfer-all: Swift Inkling 2 Mini on GPU 1 or Inkling 2 Mini Q8 on both GPUs, and **Stop ninfer**. Starting one stops the router and Strata, and stopping it starts the router again. Picking another profile while one runs stops ninfer and starts that one (the router stays down); the running profile is ticked. See [ninfer-3090](#ninfer-3090-measured-2026-10-18) and [Inkling 2 Mini](#inkling-2-mini-measured-2026-11-21) |
 | Model finder | The page that says which models fit ([Using the model finder](#using-the-model-finder)) |
 | Open chat in browser | llama.cpp's built-in chat page at `http://127.0.0.1:8410/` |
 | Reserve GPU 0 for ComfyUI | Serves only presets pinned to CUDA1, stops two-GPU Strata sizes and the two-GPU Inkling Q8 profile and blocks them from starting; restarts the router. Saved as `ReserveGpu0` in `tray-settings.json`, which `start-router.ps1` reads into `logs\presets.run.ini` |
@@ -144,9 +144,9 @@ What it does with a request, and what it will not do:
   200), prompt and completion tokens, requests without token counts, and the median `wait_s` and `decode_tps`. The window is the last `-Days` times 24 hours;
   with `-By day` it is whole local days, today included.
 
-- **Equal ids.** ninfer's `qwen3.8-27b` is also a router preset, so the list shows the second one as
-  `ninfer/qwen3.8-27b`; the front door sends the engine its own id. Ids match exactly first, then ignoring case.
-  Qwen4's six Strata sizes share `qwen4-35b-a3b-ud-q4_k_xl`: that id goes to whichever size runs, otherwise to the
+- **Equal ids.** When two engines serve one id, the list shows the second as `<engine>/<id>` (until 2026-12-14
+  ninfer's `qwen3.8-27b` was `ninfer/qwen3.8-27b`); the front door sends the engine its own id. Ids match exactly
+  first, then ignoring case. Qwen4's six Strata sizes share `qwen4-35b-a3b-ud-q4_k_xl`: that id goes to whichever size runs, otherwise to the
   1M UD-Q8_K_XL (to the single-card UD-Q4_K_XL while GPU 0 is reserved); `strata/qwen4-35b-a3b-custom-ud-q8-k-xl`,
   `strata/qwen4-35b-a3b-custom-swift-q8-k-xl` (the Swift fine-tune), `strata/qwen4-35b-a3b-custom-abliterated-q8-k-xl`
   (the abliterated backup), `strata/qwen4-35b-a3b-ud-q4_k_xl`, `strata/qwen4-35b-a3b-q8-par3` and
@@ -190,7 +190,7 @@ What it does with a request, and what it will not do:
 - **opencode** has a `llama-serve` provider for it, written by `.\sync-opencode.ps1` beside the three direct ones
   (`llama-router`, `strata`, `ninfer`; opencode reloads the file by itself). It lists every model id of `GET /v1/models`
   (checked against the live list 2026-11-25: 26 ids, no difference), so `opencode run -m llama-serve/swift-1.5-iq3_s#high "..."`
-  or `-m llama-serve/ninfer/qwen3.8-27b "..."` starts that engine. The token is not in `opencode.jsonc`: the provider's
+  or `-m llama-serve/inkling-2-mini-swift "..."` starts that engine. The token is not in `opencode.jsonc`: the provider's
   `headers.Authorization` is `Bearer {file:F:/AI/llama-serve/logs/switchboard-token}`, which opencode reads when it loads
   the config. (`settings.apiKey` with `{file:}` sent no request at all in opencode 2.4.1; the header does.) The front
   door must be ticked in the tray. Add `--archived` to `opencode run` for scripted runs.
@@ -341,7 +341,7 @@ Every model below was loaded and checked on 2026-09-14: correct answer, image te
 | `gemma4-26b-a4b` | Google Gemma 4 MoE; the fast Gemma | 262k | yes | off | ~100 code / ~100 prose | both |
 | `muse-glimmer-30b` | Strong reasoner with a DFlash drafter | 262k | yes | always reasons | ~65 code / ~44 prose | GPU1 only |
 
-The text-only one-card lanes `qwen3.8-27b-single` and `gemma4-26b-a4b-single` were removed on 2026-12-05 (Paul's call: a lane goes only when a member of its own family bests it; the Qwen one freed 17.6 GB, the Gemma one shared its file with `gemma4-26b-a4b`). On GPU 1 alone use `muse-glimmer-30b`, ninfer's Inkling 2 Mini profiles, or ninfer's Qwen3.8-27B. Swift 1.5's MTP lane `swift-qwen3.8-27b` was removed on 2026-12-09: on b12977 its DFlash2 sibling was faster on code and prose at every depth (below). It shared its model file with `swift-qwen3.8-27b-dflash2`, so nothing was freed on disk.
+The text-only one-card lanes `qwen3.8-27b-single` and `gemma4-26b-a4b-single` were removed on 2026-12-05 (Paul's call: a lane goes only when a member of its own family bests it; the Qwen one freed 17.6 GB, the Gemma one shared its file with `gemma4-26b-a4b`). On GPU 1 alone use `muse-glimmer-30b`, ninfer's Swift Inkling 2 Mini, or the single-card Qwen4 on Strata (ninfer's Qwen3.8-27B was removed 2026-12-14, below). Swift 1.5's MTP lane `swift-qwen3.8-27b` was removed on 2026-12-09: on b12977 its DFlash2 sibling was faster on code and prose at every depth (below). It shared its model file with `swift-qwen3.8-27b-dflash2`, so nothing was freed on disk.
 
 **Keeping GPU 0 for ComfyUI:** tick **Reserve GPU 0 for ComfyUI** in the tray. The router restarts and lists only the GPU1-only presets (those whose `device` and `spec-draft-device` lines all say `CUDA1` in `presets.ini`; now only `muse-glimmer-30b`). With `muse-glimmer-30b` loaded and its image projector, GPU 0's memory did not change (4,289 to 4,276 MiB, 2026-10-31). Ticking it also stops a two-GPU Strata size, and those cannot start (from the tray, the front door or `start-strata.ps1`) while it is ticked; a size whose config says `"gpu": 1` (the single-card Qwen4) keeps running and can start. Untick it to get the full list back. Clients that name a hidden preset get an error until then.
 
@@ -982,9 +982,9 @@ stock Q8 kept full speed under a 3 GiB hold). Net tok/s from `bench-depth.ps1 -D
 
 ## ninfer-3090 (measured 2026-10-18)
 
-ninfer-3090 is a third engine: a Windows build of ninfer for RTX 3090s, installed in `F:\AI\ninfer-3090` with its own `.ninfer` weights (not GGUF) and one GPU per model. Don-Chad's v0.16.1 and ashalliants's v0.17.1 (both measured below) were deleted on 2026-11-23. Installed there now: only ninfer-all, the successor of ashalliants's v0.18.0 (added 2026-11-12, [below](#ashalliants-v0180-on-windows-measured-2026-11-12), since deleted) (`$InklingBuild`; [below](#inkling-2-mini-measured-2026-11-21)). **Since 2026-12-06 `start-ninfer.ps1` runs Qwen3.8-27B on ninfer-all at 262K instead** ([below](#qwen38-27b-on-ninfer-all-2026-12-062-measured-2026-12-06)); v0.18.0 was its rollback until it was deleted; there is no rollback build now. Pi, VS Code chat and opencode list it as `qwen3.8-27b` under their ninfer provider, beside [Inkling 2 Mini](#inkling-2-mini-measured-2026-11-21). Nothing starts it at login.
+ninfer-3090 is a third engine: a Windows build of ninfer for RTX 3090s, installed in `F:\AI\ninfer-3090` with its own `.ninfer` weights (not GGUF) and one GPU per model. Don-Chad's v0.16.1 and ashalliants's v0.17.1 (both measured below) were deleted on 2026-11-23. Installed there now: only ninfer-all, the successor of ashalliants's v0.18.0 (added 2026-11-12, [below](#ashalliants-v0180-on-windows-measured-2026-11-12), since deleted) (`$InklingBuild`; [below](#inkling-2-mini-measured-2026-11-21)). From 2026-12-06 `start-ninfer.ps1` ran Qwen3.8-27B on ninfer-all at 262K ([below](#qwen38-27b-on-ninfer-all-2026-12-062-measured-2026-12-06)). **That profile, `qwen38-27b`, was removed on 2026-12-14** (Paul's call): the single-card Qwen4 Q4 on Strata uses the same GPU and beats it (235 / 163 tok/s code / prose against 204 / 100, with images and 1M context); 19 GB of weights and a 5.4 GB context cache were freed. Its measurements below stay as records. ninfer now serves only [Inkling 2 Mini](#inkling-2-mini-measured-2026-11-21). Nothing starts it at login.
 
-**Start it** from the tray (**ninfer → Qwen3.8-27B on GPU 1**) or with `F:\AI\llama-serve\start-ninfer.ps1`; stop it with **Stop ninfer** or `stop-ninfer.ps1`. Only one engine holds the GPUs at a time:
+**Start it** from the tray (**ninfer → Swift Inkling 2 Mini on GPU 1**) or with `F:\AI\llama-serve\start-ninfer.ps1`; stop it with **Stop ninfer** or `stop-ninfer.ps1`. Only one engine holds the GPUs at a time:
 
 - Starting ninfer stops Strata and the router. Unloading the router's model is not enough: any request from Pi or VS Code would load a two-GPU preset onto GPU 1 beside ninfer, and both would slow down. While ninfer runs, the router's clients get no answer.
 - Starting the router (`start-router.ps1`, or the tray's **Router → Start router (stops ninfer)**) or Strata (`start-strata.ps1`) stops ninfer first.

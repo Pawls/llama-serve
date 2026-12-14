@@ -1,5 +1,5 @@
 # Starts ninfer at 127.0.0.1:8412, after stopping Strata and the router. Ready in 8-15 s.
-#   .\start-ninfer.ps1                  the first profile in ninfer-profiles.json (Qwen3.8-27B on GPU 1)
+#   .\start-ninfer.ps1                  the first profile in ninfer-profiles.json (Swift Inkling 2 Mini on GPU 1)
 #   .\start-ninfer.ps1 -Model <profile> a profile of ninfer-profiles.json, e.g. inkling2-mini-swift, inkling2-mini-q8
 #   .\start-ninfer.ps1 -Build <folder>  another ninfer-all build folder under F:\AI\ninfer-3090, for an upgrade A/B
 #   .\start-ninfer.ps1 -WhatIf          print the command line (for cmd /c) and start nothing; GPU 0's reservation is
