@@ -14,7 +14,7 @@ configs, launch scripts and a tray app. It does not contain any inference engine
 |---|---|---|---|
 | What | llama.cpp's `llama-server` in router mode, serving [presets.ini](./presets.ini) | A separate engine for Qwen3.8-Flash-Next (125B MoE) and variants, Swift 1.5, Unsloth 4-bit, and Qwen4-35B-A3B | iamwavecut/ninfer-all (the ninfer-3090 line): Swift Inkling 2 Mini, Inkling Q8, Qwen3.8-27B |
 | Port | `http://127.0.0.1:8410` | `http://127.0.0.1:8411` | `http://127.0.0.1:8412` |
-| Where | `F:\AI\llama.cpp\b12977\llama-server.exe` (`$Build` in [start-router.ps1](./start-router.ps1)) | `F:\AI\strata` (code), `F:\AI\Strata-data` (`models\`, `packs\`, `mtp\`) | `F:\AI\ninfer-3090\<build>` (`$InklingBuild` in [start-ninfer.ps1](./start-ninfer.ps1)), `.ninfer` weights in its `models\` |
+| Where | `F:\AI\llama.cpp\b12977\llama-server.exe` (`$Build` in [start-router.ps1](./start-router.ps1)) | `F:\AI\strata` (code), `F:\AI\Strata-data` (`models\`, `packs\`, `mtp\`, `dflash2\`) | `F:\AI\ninfer-3090\<build>` (`$InklingBuild` in [start-ninfer.ps1](./start-ninfer.ps1)), `.ninfer` weights in its `models\` |
 | Loading | On demand, one model at a time (`--models-max 1`), 15-60 s | One model, ~30-60 s, ~40 GB RAM pinned | 8-15 s |
 | Autostart | Yes, through the tray | No, on purpose (below) | No |
 
@@ -285,7 +285,8 @@ profile's `gpus` says otherwise.
   (the downloader fetches a private graft when a Hugging Face login exists), as the script does.
 - Why Inkling is not a router preset, and the llama.cpp comparison (about 2x decode, 2.7x prompt reads, 64K ceiling on
   one card): README § Inkling 2 Mini. A ninfer upgrade: unpack the new build, A/B it against the old with
-  `start-ninfer.ps1 -Build <folder>`, change `$InklingBuild`, start each profile, run `test-tool-calls.ps1 -BaseUrl
+  `start-ninfer.ps1 -Build <folder>` (which passes no `--prefix-cache-file`, so the installed build's `.pfx` survives),
+  change `$InklingBuild`, start each profile, run `test-tool-calls.ps1 -BaseUrl
   http://127.0.0.1:8412 -Model <id>`, then delete the old build and archive.
 
 ## Working in this repo

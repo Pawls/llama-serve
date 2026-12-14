@@ -715,7 +715,7 @@ backup](#abliterated-qwen4-q8_k_xl-measured-2026-12-13)):
 | `qwen4-35b-a3b-custom-ud-q8-k-xl` | UD-Q8_K_XL, near full precision | both | 1M | 179 / 168 / 154 | 148 / 136 / 128 | 22-23 |
 | `qwen4-35b-a3b-ud-q4_k_xl` | UD-Q4_K_XL | GPU 1 only (runs with GPU 0 reserved) | 1M | 192 / 176 / 166 | 159 / 147 / 139 | 22-23 |
 
-Net tok/s from `bench-depth.ps1`, medians of 5, thinking off (`logs\bench-depth-20261204-1814.txt`, `logs\bench-depth-20261205-0121.txt`); both GPUs undervolted as usual. These are engine 0.1.74 with the first drafter; for what is installed now (code 4-9% faster, prose the same) see [§ The 2026-12-07 drafter](#the-2026-12-07-drafter-and-engine-0176-measured-2026-12-07). The single-card build is faster because Q4 weights are smaller; it is not the more accurate one. **Both answer as `qwen4-35b-a3b-ud-q4_k_xl`**, because Strata 0.2.27 turns pictures and the draft layer off for a Qwen4 model id it does not know; client display names say which weights run.
+Net tok/s from `bench-depth.ps1`, medians of 5, thinking off (`logs\bench-depth-20261204-1814.txt`, `logs\bench-depth-20261205-0121.txt`); both GPUs undervolted as usual. These are engine 0.1.74 with the first drafter; for what is installed now (DFlash2 on engine 0.1.79, code 22-28% faster than this table, prose 2-9%) see [§ DFlash2 drafting and engine 0.1.79](#dflash2-drafting-and-engine-0179-measured-2026-12-14). The single-card build is faster because Q4 weights are smaller; it is not the more accurate one. **Both answer as `qwen4-35b-a3b-ud-q4_k_xl`**, because Strata 0.2.27 turns pictures and the draft layer off for a Qwen4 model id it does not know; client display names say which weights run.
 
 - **Long context.** A code hidden in the prompt was found at 377,083, 798,299 and 1,031,496 tokens on the two-GPU build (96, 261 and 388 s; peak 23,742 / 21,010 MiB) and at 798,299 tokens on the single card (499 s; `logs\qwen4-needle-20261204.txt`, `logs\single_card_checks-20261205.txt`). Strata's start warning that 1M is past the trained context of 262,144 is wrong for this model: the GGUF says 1,048,576.
 - **Memory.** Two GPUs: 2,568 / 1,400 MiB of VRAM free with everything loaded on 0.1.74 (1,472 / 1,922 MiB on 0.1.76, 2026-12-07), all 10,240 experts in VRAM, ~18 GB of RAM free. Single card: 590 MiB free on GPU 1, 8,296 of 10,240 experts on the card and 6.27 GiB in page-locked RAM, ~17.5 GB of RAM free.
@@ -764,10 +764,13 @@ round medians:
   and 225.5), and the same cell on the single card ranged from 202.7 to 231.7. Logs: Swift `logs\bench-depth-20261214-{1235,1242,1249}.txt`
   (DFlash2) and `-{1222,1238,1246}.txt` (MTP), single card `-{1257,1304,1311}.txt` and `-{1253,1300,1307}.txt`.
 - **Three slots** (`qwen4-35b-a3b-q8-par3`, `bench-concurrent.py --streams 1,2,3`, two rounds per arm, restarts
-  interleaved, `logs\bench-concurrent-df2-qwen4-35b-a3b-q8-par3.jsonl`): MTP (with `STRATA_BATCH_MTP=1`) gave 167-184
-  tok/s for one stream, 159-160 total for two and 180-188 total for three (59-62 each). DFlash2 gave 207-213, 185-196
-  and 214-226 total (65-70 each), with one drafter per request. The par3 configs keep `STRATA_BATCH_MTP=1`, which only
-  takes effect when they go back to MTP. `qwen4-35b-a3b-swift-q8-par3` was set the same way but not measured.
+  interleaved, `logs\bench-concurrent-df2-qwen4-35b-a3b-q8-par3.jsonl`): MTP gave 167-184 tok/s for one
+  stream, 159-160 total for two and 180-188 total for three (59-62 each). DFlash2 gave 207-213, 185-196 and 214-226
+  total (65-70 each), with one drafter per request. The MTP arm ran without `STRATA_BATCH_MTP`: neither par3 config
+  carries it (nor did they before 0.2.31). With it, [§ Qwen4 with three slots](#qwen4-with-three-slots-measured-2026-12-10)
+  measured 188 for one stream and 213 total for three on engine 0.1.76, so against batched MTP DFlash2 gains on one
+  stream and is level to 6% ahead at three. Going back to MTP on a par3 size wants `"env": {"STRATA_BATCH_MTP": "1"}`
+  as well. `qwen4-35b-a3b-swift-q8-par3` was set the same way but not measured.
 - **The other two-GPU sizes** have the same layout and engine path as Swift. One DFlash2 round on
   `custom-ud-q8-k-xl` gave code 226.2 / 205.2 and essay 157.6 / 148.1 (`-1352.txt`; Unsloth's Q8 was level with Swift
   on MTP, [below](#swift-qwen4-q8_k_xl-measured-2026-12-11)), tool calls 3/3. `custom-abliterated-q8-k-xl` was switched

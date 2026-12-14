@@ -39,8 +39,10 @@ if ($Spec -and $Spec.build -eq 'all') {
     }
     # --prefix-cache-file saves the host context cache when the server stops through POST /shutdown, which
     # stop-ninfer.ps1 sends with this admin token, and restores it at the next start of the same profile
-    # (README § Inkling's context cache).
+    # (README § Inkling's context cache). A -Build start skips it: a .pfx restores only on the build that wrote it,
+    # so an A/B would discard the installed build's warm cache.
     $CacheFile = Join-Path $NinferDir "cache\$Model.pfx"
+    $CacheArg = if (-not $Build) { "--prefix-cache-file `"$CacheFile`"" }
     $TokenFile = Join-Path $LogDir 'ninfer-admin-token'
     # A dry run creates nothing and shows no secret.
     $Token = '<admin token>'
@@ -57,7 +59,7 @@ if ($Spec -and $Spec.build -eq 'all') {
     # file's values wherever they stand (its header says so); the args come first, as measured.
     $Command = "cd /d `"$ServerDir`" && `"$Server`" `"$Artifact`" $($Spec.args) --model-id $($Spec.modelId)" +
         " --host 127.0.0.1 --port 8412 --max-context $($Spec.context) $Vision --structured-output $($Spec.gpus)" +
-        " $Effort --prefix-cache-file `"$CacheFile`" --admin-token $Token"
+        " $Effort $CacheArg --admin-token $Token"
 } else {
     throw "Unknown profile '$Model'. Profiles: $(@($Profiles.Keys) -join ', ')."
 }
