@@ -198,6 +198,10 @@ Other moving parts (usage is in README.md):
     unloads first so a stop saves it; to go back stop Strata, remove the key, delete the file);
   - UD-Q4_K_XL: `--adapt-async 1` and `--prefill 2048`. **Every `setup.py --update` rewrites `--prefill 2048` to
     `auto`**; put it back. Free RAM is ~4 GB at load and 1-1.5 GB during a bench, so run it with the memory saver.
+  - every Qwen4 config: `"drafting": "dflash2"` (setup writes `"off"`, which with the configs' `--spec 2` means MTP).
+    DFlash2 reads `F:\AI\Strata-data\dflash2\qwen4-35b-a3b-dflash2.q4_0-selq4.pack`; without it a start falls back to
+    MTP (`Drafting: MTP (the DFlash2 drafter isn't downloaded yet)`) and `strata.py drafting fetch --config
+    strata-<size>.json` fetches it again (README § DFlash2 drafting and engine 0.1.79).
 - **Qwen4-35B-A3B** (README § Qwen4-35B-A3B on Strata): `strata-qwen4-35b-a3b-custom-ud-q8-k-xl.json` (both GPUs, 1M,
   picture reader on the GPU) and `strata-qwen4-35b-a3b-ud-q4_k_xl.json` (GPU 1 alone, 1M, picture reader on the CPU,
   allowed while GPU 0 is reserved). `strata-qwen4-35b-a3b-q8-par3.json` is the Q8 weights with `--batch 3`: three
@@ -213,14 +217,14 @@ Other moving parts (usage is in README.md):
   component, `%LOCALAPPDATA%\Strata\components\shapes\q4_lite\engine\<version>\`; every config names that version
   folder in `vision.exe`, so a new engine needs the path changed. Update it with `shape_engine.ensure("q4_lite",
   <feed>)` (the same call setup makes; it test-starts, so the GPUs must be free). **Any `setup.py --family
-  qwen4-35b-a3b` run does that too**, even with `--gguf-dir` and `--no-start`. **The draft layer (`mtp-rt` beside
-  each build's weights) is our own build** from Qwen's 2026-12-07 MTP weights; setup pins older ones and would rebuild
-  those if `mtp-rt` were deleted or the model reinstalled (README § The 2026-12-07 drafter has the rebuild). The 25 GB
+  qwen4-35b-a3b` run does that too**, even with `--gguf-dir` and `--no-start`. The MTP draft layer (`mtp-rt` beside
+  each build's weights, used only with `"drafting": "off"`) is our own build from Qwen's 2026-12-07 MTP weights, the
+  revision setup pins since 0.2.29 (README § The 2026-12-07 drafter). The 25 GB
   `Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf` in `F:\AI\Strata-data\models\qwen4-35b-a3b\` is used by none of the configs,
   but setup lists it as part of the install, so deleting it may make an update download it again (unchecked).
 - **Versions.** Installed engine: `"version"` in `F:\AI\strata\terminal\engine\BUILD.json` (Qwen engine and Inkling
-  engine 0.1.73 since 2026-12-05, Qwen4 engine 0.1.77 since 2026-12-11); the `session is up (engine X)` log line
-  shows the engine that last ran. The code tracks main (`UPDATE.bat` pulls it; `v0.2.28-350` since 2026-12-07), so
+  engine 0.1.73 since 2026-12-05, Qwen4 engine 0.1.79 since 2026-12-14); the `session is up (engine X)` log line
+  shows the engine that last ran. The code tracks main (`UPDATE.bat` pulls it; v0.2.31 (`53f58154d`) since 2026-12-14), so
   compare `git -C F:\AI\strata describe --tags` with `origin/main` after a fetch, not only with
   `gh api repos/Niko1221/Strata/releases/latest --jq .tag_name`. No config uses the Inkling
   engine component any more; it stays installed, and `--family inkling-2-mini` in setup would recreate a config.
@@ -255,7 +259,7 @@ Other moving parts (usage is in README.md):
 
 ## ninfer-all
 
-Builds from [iamwavecut/ninfer-all](https://github.com/iamwavecut/ninfer-all) (release `2026-12-07.7`, the one folder
+Builds from [iamwavecut/ninfer-all](https://github.com/iamwavecut/ninfer-all) (release `2026-12-14.6`, the one folder
 `$InklingBuild` names in `start-ninfer.ps1`; its archive stays in `F:\AI\ninfer-3090\_download\`). The
 earlier ninfer-3090 builds (v0.18.0, Don-Chad's, ashalliants's) are deleted. Profiles live in
 [ninfer-profiles.json](./ninfer-profiles.json) (its `_about` documents each key); the tray's ninfer submenu has one item
@@ -280,8 +284,9 @@ profile's `gpus` says otherwise.
 - A hand launch must stop the router itself and set `NINFER_PORT` (default 8080 is signal-cli's) and `NINFER_GRAFTS=off`
   (the downloader fetches a private graft when a Hugging Face login exists), as the script does.
 - Why Inkling is not a router preset, and the llama.cpp comparison (about 2x decode, 2.7x prompt reads, 64K ceiling on
-  one card): README § Inkling 2 Mini. A ninfer upgrade: unpack the new build, change `$InklingBuild`, start each
-  profile, run `test-tool-calls.ps1 -BaseUrl http://127.0.0.1:8412 -Model <id>`, then delete the old build and archive.
+  one card): README § Inkling 2 Mini. A ninfer upgrade: unpack the new build, A/B it against the old with
+  `start-ninfer.ps1 -Build <folder>`, change `$InklingBuild`, start each profile, run `test-tool-calls.ps1 -BaseUrl
+  http://127.0.0.1:8412 -Model <id>`, then delete the old build and archive.
 
 ## Working in this repo
 

@@ -707,7 +707,7 @@ From PowerShell: `.\memory-saver.ps1 -Mode Status` lists the candidates with the
 
 ## Qwen4-35B-A3B on Strata (measured 2026-12-04 and 2026-12-05)
 
-[Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) (released 2026-12-03, 3B active, native 1M context, images) replaced Qwen3.6-35B-A3B. It runs on Strata (code v0.2.28+ since 2026-12-07) with its own engine, `strata-q4-lite` (0.1.77 since 2026-12-11, 0.1.76 from 2026-12-07, before that 0.1.74), installed as a component in `%LOCALAPPDATA%\Strata\components\shapes\q4_lite\`. Two solo builds of Qwen's own weights, both started from the tray's Strata menu or `start-strata.ps1 -Model <size>` (a third size serves [three conversations at once](#qwen4-with-three-slots-measured-2026-12-10), a fourth runs [the Swift fine-tune](#swift-qwen4-q8_k_xl-measured-2026-12-11), and a fifth [an abliterated
+[Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) (released 2026-12-03, 3B active, native 1M context, images) replaced Qwen3.6-35B-A3B. It runs on Strata (code v0.2.31 since 2026-12-14, v0.2.28+ from 2026-12-07) with its own engine, `strata-q4-lite` (0.1.79 since 2026-12-14, 0.1.77 from 2026-12-11, 0.1.76 from 2026-12-07, before that 0.1.74), drafting with DFlash2 since 2026-12-14 ([below](#dflash2-drafting-and-engine-0179-measured-2026-12-14)), installed as a component in `%LOCALAPPDATA%\Strata\components\shapes\q4_lite\`. Two solo builds of Qwen's own weights, both started from the tray's Strata menu or `start-strata.ps1 -Model <size>` (a third size serves [three conversations at once](#qwen4-with-three-slots-measured-2026-12-10), a fourth runs [the Swift fine-tune](#swift-qwen4-q8_k_xl-measured-2026-12-11), and a fifth [an abliterated
 backup](#abliterated-qwen4-q8_k_xl-measured-2026-12-13)):
 
 | Size (`-Model`) | Weights | GPUs | Context | Code tok/s at 2k / 52k / 128k | Essay tok/s | Screenshot (24 codes) |
@@ -724,6 +724,62 @@ Net tok/s from `bench-depth.ps1`, medians of 5, thinking off (`logs\bench-depth-
 - **Handover.** `stop-strata.ps1` stops the new engine, and with Qwen4 loaded a router load made the tray unload Strata within ~12 s (2026-12-05, tray rebuilt with the two-size changes).
 - **Setup by hand.** Setup wrote one-GPU configs; the two-GPU one got `gpu` [0, 1], `layer_split` auto, `sampling`, `before_load`, `idle_unload_s`, `reasoning_effort`, and `--vram-reserve-mib 1344`, `--vram-reserve-later-mib 1728`, `--conversation-cache-mib 0`, `--resident-experts` in `args`.
 
+### DFlash2 drafting and engine 0.1.79 (measured 2026-12-14)
+
+Strata 0.2.29 added DFlash2 as an opt-in drafter for Qwen4 (RadixArk's
+[Qwen4-35B-A3B-Dflash2](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2), Apache-2.0), with MTP left as the
+default. On 2026-12-14 the clone went from `v0.2.28-350` to v0.2.31 (`53f58154d`; `UPDATE.bat` left every
+`strata-*.json` and `run-*.bat` byte-identical, copies in `F:\AI\strata-backup-pre-0.2.31`), and the Qwen4 engine went
+from 0.1.77 to 0.1.79 through `shape_engine.ensure("q4_lite", <feed>)`, which test-started it. The Qwen engine stays at
+0.1.73, still the newest. **All six Qwen4 configs now set `"drafting": "dflash2"`.** The drafter was fetched once with
+`strata.py drafting fetch --config strata-qwen4-35b-a3b-custom-swift-q8-k-xl.json`: 0.79 GB downloaded and packed to
+`F:\AI\Strata-data\dflash2\qwen4-35b-a3b-dflash2.q4_0-selq4.pack` (0.22 GB), which every Qwen4 config uses. Without
+that pack a start falls back to MTP and the log says `Drafting: MTP (the DFlash2 drafter isn't downloaded yet)`. To go
+back to MTP, set `"drafting": "off"` again (with `"off"`, the configs' own `--spec 2` and the `mtp-rt` folder give MTP).
+
+What the new versions change for these configs:
+
+- **DFlash2 (the gain, below).** In the start log, `DFlash2 drafter on ... no MTP layer is loaded`. It takes 449 MiB of
+  VRAM against MTP's 927 MiB.
+- Engine 0.1.79: according to the release notes, new options are off by default and speed is within about 1% of
+  0.1.77. A picture sent while the three-slot sizes are busy now waits for a slot instead of failing with HTTP 400.
+- Code: Qwen4 on `strata-q4-lite` now lists image input in `/v1/models`, a setup re-run keeps a GGUF build's picture
+  budget and GPU picture reader, and a custom Qwen4 GGUF keeps its MTP layer. The new main-engine route for v3
+  `.strata` tiers does not touch these configs: a saved config keeps the route its setup chose. The rest (ModelScope
+  downloads, app fixes, new community builds) does not apply here.
+
+`bench-depth.ps1 -Depth 2000,52000 -Runs 3`, thinking off, net tok/s, both GPUs undervolted as usual, memory saver
+off. Arms were interleaved, three rounds each, with a restart before each round. The table gives the median of the
+round medians:
+
+| Size | Drafter | Code 2k / 52k | Essay 2k / 52k | Acceptance code / essay |
+|---|---|---|---|---|
+| `qwen4-35b-a3b-custom-swift-q8-k-xl` (both GPUs) | MTP | 178.5 / 174.9 | 147.1 / 133.5 | 0.75-0.80 / 0.51-0.55 |
+| | **DFlash2** | **222.9 / 214.1** (+25% / +22%) | 148.5 / 144.6 (+1% / +8%) | 0.66-0.72 / 0.46-0.49 |
+| `qwen4-35b-a3b-ud-q4_k_xl` (GPU 1 alone) | MTP | 206.3 / 187.7 | 164.7 / 150.6 | 0.75-0.80 / 0.51-0.56 |
+| | **DFlash2** | **235.4 / 226.0** (+14% / +20%) | 162.8 / 156.1 (-1% / +4%) | 0.62-0.70 / 0.47-0.50 |
+
+- **Code is 14-25% faster and prose is level or a little faster.** DFlash2 drafts more tokens per step at a lower
+  acceptance rate, so more tokens land. A 52k code round on the two-GPU build fell to 192.1 (the other two were 214.1
+  and 225.5), and the same cell on the single card ranged from 202.7 to 231.7. Logs: Swift `logs\bench-depth-20261214-{1235,1242,1249}.txt`
+  (DFlash2) and `-{1222,1238,1246}.txt` (MTP), single card `-{1257,1304,1311}.txt` and `-{1253,1300,1307}.txt`.
+- **Three slots** (`qwen4-35b-a3b-q8-par3`, `bench-concurrent.py --streams 1,2,3`, two rounds per arm, restarts
+  interleaved, `logs\bench-concurrent-df2-qwen4-35b-a3b-q8-par3.jsonl`): MTP (with `STRATA_BATCH_MTP=1`) gave 167-184
+  tok/s for one stream, 159-160 total for two and 180-188 total for three (59-62 each). DFlash2 gave 207-213, 185-196
+  and 214-226 total (65-70 each), with one drafter per request. The par3 configs keep `STRATA_BATCH_MTP=1`, which only
+  takes effect when they go back to MTP. `qwen4-35b-a3b-swift-q8-par3` was set the same way but not measured.
+- **The other two-GPU sizes** have the same layout and engine path as Swift. One DFlash2 round on
+  `custom-ud-q8-k-xl` gave code 226.2 / 205.2 and essay 157.6 / 148.1 (`-1352.txt`; Unsloth's Q8 was level with Swift
+  on MTP, [below](#swift-qwen4-q8_k_xl-measured-2026-12-11)), tool calls 3/3. `custom-abliterated-q8-k-xl` was switched
+  without a bench.
+- **Checks on DFlash2:** no VRAM LOW line (two GPUs 1,456 / 1,605 MiB free with everything loaded; single card
+  1,454 MiB, up from 1,360 with MTP). Tool calls 3/3 on Swift, Unsloth Q8 and par3. The screenshot test read 23/24 codes on Swift
+  (3.9 s first, 1.2 s after) and on par3 (3.4 s). A long-context needle was not run with DFlash2: the target model
+  checks every drafted token, so a drafter changes speed, not the answer.
+- **Engine 0.1.77 against 0.1.79 on MTP** was not A/B'd. A single warm round on 0.1.77 just before the update
+  (`-1217.txt`) gave code 192.8 / 170.0 and essay 145.0 / 136.2, inside the spread of the 0.1.79 MTP rounds above
+  except for 2k code.
+
 ### The 2026-12-07 drafter and engine 0.1.76 (measured 2026-12-07)
 
 Qwen replaced the MTP (draft layer) weights in [Qwen/Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B/commit/e45bb9529f2e6c3f4c2c91984926a3e1619f296d) on 2026-12-07 ("Update MTP weights (1207)", revision `e45bb95`). Strata's setup builds the draft runtime (`mtp-rt` beside each build's weights) from the revision it pins, still the older `849378c` on Strata main of 2026-12-07, so the new one was built by hand with Strata's own chain and copied into both folders (`qwen4-35b-a3b\mtp-rt`, `qwen4-ud-q8_k_xl\mtp-rt`; the two were byte-identical before and are again):
@@ -736,7 +792,7 @@ $w = 'F:\AI\Strata-data\models\_mtp-build'
 .\.venv\Scripts\python.exe tools\mtp_rt.py --gguf "$w\mtp-bf16\mtp-q8_0.gguf" --out "$w\mtp-rt"
 ```
 
-The fetch reads 1.72 GB of BF16 tensors by range requests. With `--repo` they are not checked against a known SHA-256 the way setup's pinned revision is; `mtp_fetch.py verify` with the same `--repo` passed against the fetch's own manifest. Setup reuses an `mtp-rt` that exists, so `setup.py --update` keeps it; **a reinstall, or a deleted `mtp-rt`, rebuilds the old drafter** until Strata pins the new revision (`HF_REVISION` in `terminal\strata_control\qwen4_family.py`). Rebuild with the commands above if that happens.
+The fetch reads 1.72 GB of BF16 tensors by range requests. With `--repo` they are not checked against a known SHA-256 the way setup's pinned revision is; `mtp_fetch.py verify` with the same `--repo` passed against the fetch's own manifest. Setup reuses an `mtp-rt` that exists, so `setup.py --update` keeps it. Since Strata 0.2.29 setup pins this new revision itself (`HF_REVISION` in `terminal\strata_control\qwen4_family.py` is `e45bb95` on v0.2.31), so a reinstall no longer brings back the old drafter.
 
 Net tok/s from `bench-depth.ps1 -Depth 2000,52000`, thinking off, both GPUs undervolted as usual. Drafter A/B on the two-GPU build, engine 0.1.74, three interleaved rounds per arm, each a median of 5, medians shown (`logs\bench-depth-20261207-1528.txt` to `-1549.txt`):
 
@@ -1296,6 +1352,31 @@ python -m tools.convert --model <hf> --recipe inkling2_gguf `
 `<hf>` holds the model repo's `config.json`, `generation_config.json`, tokenizer files and `chat_template.jinja`; the GGUF is from `ukisai/Swift-Inkling-2-Mini-GGUF`. Gabt123's two ready-made Swift `.ninfer` files (24.2 GB and 18.9 GiB) should not fit 262K on one card (estimate).
 
 **ninfer-all `2026-12-03.1`** is 19 commits after `2026-12-01.4`. For Inkling they add LoopCD-Logits (off by default) and a decode change; the base model's speed is unchanged (124 / 103 code against 124.8 / 98.5). The base profile's tool calls and the two-GPU profiles have not been run on it yet. `2026-12-01.4` stayed on disk for rollback until 2026-12-05.
+
+### ninfer-all 2026-12-14.6 (measured 2026-12-14)
+
+Installed in place of `2026-12-07.7`: 259 commits (`e8dda60` to `ceb26c3`), the CUDA 12.9 package (now also built for
+Pascal, `sm60-61`), archive SHA-256 matched, and the same `configs\qwen3.8-27b-dflash2.ini`. The release's What's New
+lists, for 2026-12-08 to 12-14: concurrent prefill on by default for Qwen3.5-core models (Qwen3.8-27B) and a cap on
+prefill spans while a short request joins, a shared KV page pool for Inkling 2 (`--kv-page-budget`, off by default),
+shared active KV pages, a Vision embedding cache for Qwen4 and Flash-Next (`--vision-embedding-cache`, off), Qwen4
+DMTP drafting, Ada FP8 prefill, faster weight loading, and RTX 3090 route keys in the device profile. Most of the rest
+is Qwen4, DeepSeek-V4.1, Pascal and Blackwell work. For one conversation at a time none of the new options applies, so
+the profiles are unchanged; the page pool and concurrent prefill only matter with several requests at once.
+
+Each profile was started once on the old build and once on the new (`start-ninfer.ps1 -Build <folder>`), each a fresh
+start. One `bench-depth.ps1 -Depth 2000,52000 -Runs 3` round per build, thinking off, net tok/s, both GPUs undervolted
+as usual (`logs\bench-depth-20261214-{1322,1329,1337}.txt` old, `-{1325,1333,1343}.txt` new):
+
+| Profile | Start log free | Tool calls (new) | Code 2k / 52k, old → new | Essay 2k / 52k, old → new |
+|---|---|---|---|---|
+| `qwen38-27b` | 622 MiB, both | 3/3 | 192.3 / 166.3 → 200.6 / 170.6 | 101.9 / 88.0 → 97.7 / 87.4 |
+| `inkling2-mini-swift` | 566 MiB, both | 3/3 | 137.5 / 120.5 → 152.5 / 118.8 | 105.2 / 92.7 → 109.2 / 95.6 |
+| `inkling2-mini-q8` | 1.10 GiB, both | 3/3 | 77.6 / 64.6 → 74.8 / 66.6 | 60.6 / 55.0 → 59.8 / 54.1 |
+
+**The builds are level** within one round's spread (the 2k code cells swing with drafter acceptance). Contexts and
+VRAM did not change (peak GPU 1: 22,934 / 23,010 / 22,472 MiB). The `.pfx` context caches did not restore on the
+new build, as after every update, and no stop logged `FATAL`. The old build and its archive were deleted.
 
 ### ninfer-all 2026-12-07.7 (measured 2026-12-07)
 
