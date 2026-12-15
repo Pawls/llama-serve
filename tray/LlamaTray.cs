@@ -797,7 +797,7 @@ sealed partial class TrayApp : ApplicationContext
         new StrataSize("qwen4-35b-a3b-q8-par3", "Qwen4 35B-A3B UD-Q8_K_XL, 3 slots", "3 conversations at 262K, images", null),
         new StrataSize("qwen4-35b-a3b-swift-q8-par3", "Swift Qwen4 35B-A3B Q8_K_XL, 3 slots", "3 conversations at 262K, images, thinks less", null),
         new StrataSize("iq3_xxs", "Flash-Next IQ3_XXS", "fastest", null),
-        new StrataSize("iq3_xxs-gpu0room", "Flash-Next IQ3_XXS, room on GPU 0", "~4 GB of GPU 0 left free", null),
+        new StrataSize("iq3_xxs-gpu0room", "Flash-Next IQ3_XXS, room on GPU 0", "~4.5 GB of GPU 0 left free", null),
         new StrataSize("unsloth-ud-q4_k_xl", "Flash-Next UD-Q4_K_XL", "4-bit, more accurate, slower",
             "UD-Q4_K_XL leaves only ~4 GB of RAM free. Turn on the memory saver if other apps are open."),
     };
