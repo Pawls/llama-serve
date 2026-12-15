@@ -1027,7 +1027,11 @@ from `bench-depth.ps1 -Depth 2000`, code / essay, 5 measured runs per cell, one 
   is computed on the CPU, which rounds differently. One greedy request (`logs\coexist\probe.json`, temperature 0),
   taken twice per start: the stock size's two answers part after 222 characters and so do this size's two (221), as
   early as answers from different configs do, and all six reach the same result.
-- Not run: tool calls, 52k and 128k depths, and the real `gl` tier beside it.
+- **Tool calls pass and depth costs little** (2026-12-14, `iq3_xxs-gpu0room`, nothing held on GPU 0, 4,532 MiB free
+  after load): `test-tool-calls.ps1` 3/3, and `bench-depth.ps1`, net tok/s code / essay, 5 measured runs per cell,
+  one start, so an estimate (`logs\bench-depth-20261214-2009.txt`): 141.3 / 107.7 at 2k, 138.0 / 104.8 at 52k,
+  129.5 / 98.7 at 128k. No errors, and GPU 0 stayed at about 19.8 GiB used at every depth.
+- Not run: the real `gl` tier beside it.
 
 ## ninfer-3090 (measured 2026-10-18)
 
