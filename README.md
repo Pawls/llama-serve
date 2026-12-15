@@ -366,7 +366,7 @@ Prompt reads (median of 6 per cell) were 5-29% faster (29% for Gemma at 2k, 2,37
 
 [Strata](https://github.com/Niko1221/Strata) is a separate engine, installed in `F:\AI\strata` (model files in `F:\AI\Strata-data`). This section covers Qwen3.8-Flash-Next and its variants (the Coder, Swift 1.5, and Unsloth's 4-bit builds); Strata also runs [Qwen4-35B-A3B](#qwen4-35b-a3b-on-strata-measured-2026-12-04-and-2026-12-05) with an engine of its own ([Inkling 2 Mini](#inkling-2-mini-on-strata-measured-2026-11-24) did too, until 2026-12-05). It caches the busiest experts on both GPUs and keeps the rest in RAM (Swift and IQ3_XXS hold every other expert there; UD-Q4_K_XL holds a 36 GiB budget and reads the coldest from the SSD). The router can't host it, because every router model is a `llama-server` child, so Strata runs as its own server on `http://127.0.0.1:8411`.
 
-**Start it** from the tray (**Start Strata** lists Swift 1.5 IQ3_S, Flash-Next IQ3_XXS and Flash-Next UD-Q4_K_XL; once Strata runs, the same menu is **Strata model**: it marks the running size, loads an unloaded model now, and restarts Strata with another size), or run `F:\AI\llama-serve\start-strata.ps1` (Swift by default; `-Model iq3_xxs` or `-Model unsloth-ud-q4_k_xl` for the others). It is not started at login, because loading locks 17-36 GiB of RAM and can make the PC unresponsive for up to a minute (UD-Q4_K_XL leaves ~4 GB free, so the tray warns when the memory saver is off). Once started, it unloads its model after 15 minutes idle, and the next request loads it again (about 1.5-2 minutes for Swift and IQ3_XXS, ~70 s for UD-Q4_K_XL). **In Pi** it is `swift-1.5-iq3_s`, `qwen3.8-flash-next-iq3_xxs` or `qwen3.8-flash-next-unsloth-ud-q4_k_xl` under the `strata` provider (`~\.pi\agent\models.json`); Strata answers with whichever size is loaded, except that a `qwen3.8-flash-next-*` name other than the loaded size's gets a `model_not_found` error (Strata's own check since 2026-11-23); `swift-1.5-iq3_s` and the Qwen4 id reach whatever is loaded. Flash-Next's thinking levels are off / low / medium / high. Strata sends `high` to the model as `xhigh`, because Qwen3.8's template has no `high` level; `xhigh` is also the default (`F:\AI\strata\terminal\serve\frontend.py`). Qwen4's are off / low / high / xhigh (`medium` is sent as `high`; `serve\qwen4_dialect.py`), so its configs default to `xhigh` and Pi's Qwen4 entry, Hermes and opencode offer it; on Flash-Next a request for `xhigh` is the same level as `high`. **In Hermes** it is the `strata` provider (`hermes --provider strata`). Its first turn takes ~20 s, because Hermes sends a ~32k-token system prompt.
+**Start it** from the tray (**Start Strata** lists Swift 1.5 IQ3_S, Flash-Next IQ3_XXS and Flash-Next UD-Q4_K_XL; once Strata runs, the same menu is **Strata model**: it marks the running size, loads an unloaded model now, and restarts Strata with another size), or run `F:\AI\llama-serve\start-strata.ps1` (Swift by default; `-Model iq3_xxs` or `-Model unsloth-ud-q4_k_xl` for the others, `-Model iq3_xxs-gpu0room` for [IQ3_XXS with about 4.5 GB of GPU 0 left free](#flash-next-iq3_xxs-with-room-on-gpu-0-measured-2026-12-14)). It is not started at login, because loading locks 17-36 GiB of RAM and can make the PC unresponsive for up to a minute (UD-Q4_K_XL leaves ~4 GB free, so the tray warns when the memory saver is off). Once started, it unloads its model after 15 minutes idle, and the next request loads it again (about 1.5-2 minutes for Swift and IQ3_XXS, ~70 s for UD-Q4_K_XL). **In Pi** it is `swift-1.5-iq3_s`, `qwen3.8-flash-next-iq3_xxs` or `qwen3.8-flash-next-unsloth-ud-q4_k_xl` under the `strata` provider (`~\.pi\agent\models.json`); Strata answers with whichever size is loaded, except that a `qwen3.8-flash-next-*` name other than the loaded size's gets a `model_not_found` error (Strata's own check since 2026-11-23); `swift-1.5-iq3_s` and the Qwen4 id reach whatever is loaded. Flash-Next's thinking levels are off / low / medium / high. Strata sends `high` to the model as `xhigh`, because Qwen3.8's template has no `high` level; `xhigh` is also the default (`F:\AI\strata\terminal\serve\frontend.py`). Qwen4's are off / low / high / xhigh (`medium` is sent as `high`; `serve\qwen4_dialect.py`), so its configs default to `xhigh` and Pi's Qwen4 entry, Hermes and opencode offer it; on Flash-Next a request for `xhigh` is the same level as `high`. **In Hermes** it is the `strata` provider (`hermes --provider strata`). Its first turn takes ~20 s, because Hermes sends a ~32k-token system prompt.
 
 **Only one of the two holds the GPUs at a time:**
 
@@ -977,6 +977,55 @@ stock Q8 kept full speed under a 3 GiB hold). Net tok/s from `bench-depth.ps1 -D
   the experts fit in VRAM. Free RAM after load: 8.8 GB, so a large Blender scene can run the PC short of memory. Tool
   calls 3/3.
 - The single-card UD-Q4_K_XL (`qwen4-35b-a3b-ud-q4_k_xl`) leaves GPU 0 the same way at 200 / 160.
+- **Correction, 2026-12-14: the reserve row kept its room on GPU 1, not GPU 0**, so the first bullet's conclusion does
+  not hold. With `"layer_split": "auto"` the launcher orders the cards `1,0` (`layer split: card order 1,0 (the faster
+  card last ...)` in `logs\wbhold-start-*.txt`), so `--vram-reserve-mib` is GPU 1's reserve and
+  `--vram-reserve-later-mib` the desktop card's. The index shows it: GPU 1 at 20,183 MiB used against 22,341 for the
+  stock Q8, GPU 0 unchanged. A reserve on the later card does leave room, measured on Flash-Next
+  ([below](#flash-next-iq3_xxs-with-room-on-gpu-0-measured-2026-12-14)); it has not been repeated on Qwen4.
+
+### Flash-Next IQ3_XXS with room on GPU 0 (measured 2026-12-14)
+
+The question: can Flash-Next IQ3_XXS answer while BoxelBuilder's `gl` test tier runs? That tier opens its OpenGL
+contexts on GPU 0 only and needs 1.5 GB (`-n 1`) to 2.5 GB (`-n 4`) there; with the stock size loaded a lane saw 265 MiB
+free and would not start. **It can: the size `iq3_xxs-gpu0room` leaves about 4.5 GB of GPU 0 free and does not slow
+when another program uses 2.5 GiB of it.** It is the stock config with `--vram-reserve-later-mib 7040` (from 1310) and
+`"env": {"STRATA_VRAM_FREE": "device"}`, same model id; tray **Strata → Flash-Next IQ3_XXS, room on GPU 0**, or
+`start-strata.ps1 -Model iq3_xxs-gpu0room`.
+
+Engine 0.1.73, both GPUs undervolted, 262k context, images on. `nvidia-smi` free on GPU 0 after load, then net tok/s
+from `bench-depth.ps1 -Depth 2000`, code / essay, 5 measured runs per cell, one start per row, not interleaved
+(`logs\coexist-index.txt`). The hold is `logs\hold_vram.py`: 2,560 MiB on GPU 0, rewritten 10 times a second.
+
+| Config | GPU 0 free after load | Nothing held | 2,560 MiB held | Free RAM |
+|---|---|---|---|---|
+| Stock `iq3_xxs` | 1,791 MiB | 153.5 / 111.3 | 62.9 / 46.3 | 30.2 GB |
+| `--vram-reserve-mib 4416` (GPU 1's reserve, see below) | 1,955 MiB | 148.1 / 111.8 | 58.9 / 44.1 | 30.8 GB |
+| `--vram-reserve-mib 7040` (GPU 1's again) | 1,851 MiB | 142.6 / 107.7 | 50.5 / 40.3 | 28.7 GB |
+| **`--vram-reserve-later-mib 7040`** (`iq3_xxs-gpu0room`) | **4,556 MiB** | **134.9 / 108.3** | **133.3 / 107.5** | 28.4 GB |
+| GPU 1 alone (`"gpu": 1`) | 23,955 MiB | 58.6 / 60.9 | 57.6 / 59.7 | 8.0 GB |
+
+- **The later card is the desktop card.** The launcher orders the cards `1,0` under `"layer_split": "auto"` (the
+  faster card last), so the engine's CUDA0 is `nvidia-smi`'s GPU 1 and `--vram-reserve-mib` is its reserve. The two
+  rows that raised it freed GPU 1 (4,102 MiB free against 2,018) and left GPU 0 as full as the stock size.
+- **A card with room keeps its own prompt buffers**, 3.02 GiB at the 8,192-token chunk, where the stock size borrows
+  expert-cache slots for them (`CUDA1 keeps its own prompt buffers (3.02 GiB of 7.40 GiB free): no loan`). So of the
+  7,040 MiB reserve about 4 GB stays free (`CUDA1: 4096 MiB of VRAM free with everything loaded`), and GPU 0's expert
+  cache falls from 15.56 to 10.12 GiB (8,606 to 5,510 slots; GPU 1 keeps 16.25 GiB). That is the 12% on code.
+- **`STRATA_VRAM_FREE=device`** makes the engine size the caches from the whole card's free memory (NVML) and not
+  from CUDA's figure, which leaves out other programs, so what the desktop holds at load comes out of the cache and not
+  out of the room. Not measured apart from the reserve.
+- **GPU 1 alone** leaves GPU 0 untouched and is as fast with the hold as without, at 38% of the stock code speed and
+  55% on prose: 29% of the expert slots fit in VRAM. Its RAM copy is 38.66 GiB, because 6,405 of the 7,200 cache slots
+  are lent to the prompt path and keep their experts in RAM too; page-locking was refused and 8.0 GB of RAM stayed
+  free, under the 4.5-7.8 GB the `gl` tier's workers take. Not installed.
+- **`"vram_elastic"` was not tried:** engine 0.1.73 refuses it with `--resident-experts` (`VRAM: not with the resident
+  low-RAM mode`), and without that flag the stock size leaves about 7.5 GB of RAM free.
+- **The answers are the same model's.** Weights, quantization and sampling are unchanged; an expert outside the cache
+  is computed on the CPU, which rounds differently. One greedy request (`logs\coexist\probe.json`, temperature 0),
+  taken twice per start: the stock size's two answers part after 222 characters and so do this size's two (221), as
+  early as answers from different configs do, and all six reach the same result.
+- Not run: tool calls, 52k and 128k depths, and the real `gl` tier beside it.
 
 ## ninfer-3090 (measured 2026-10-18)
 

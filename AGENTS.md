@@ -162,8 +162,9 @@ Other moving parts (usage is in README.md):
 
 ## Strata
 
-- **Sizes installed:** Swift 1.5 IQ3_S (default; model id `swift-1.5-iq3_s`), Qwen3.8-Flash-Next IQ3_XXS, Unsloth
-  UD-Q4_K_XL, and six Qwen4-35B-A3B configs (below). Configs are `F:\AI\strata\terminal\strata-<size>.json`; the tray's
+- **Sizes installed:** Swift 1.5 IQ3_S (default; model id `swift-1.5-iq3_s`), Qwen3.8-Flash-Next IQ3_XXS, the same
+  with room left on GPU 0 (`iq3_xxs-gpu0room`, sharing IQ3_XXS's files and model id, so the front door names the two
+  `strata/<size>` as it does Qwen4's), Unsloth UD-Q4_K_XL, and six Qwen4-35B-A3B configs (below). Configs are `F:\AI\strata\terminal\strata-<size>.json`; the tray's
   Strata submenu has one item per size (`StrataSizes` in `LlamaTray.cs`, default first) and passes `-Model` to
   [start-strata.ps1](./start-strata.ps1) (default `swift-iq3_s`). Each client lists every id. Strata answers with
   whichever size is loaded, except that **since upstream's 2026-11-23 `check_model` (`terminal\serve\server.py`) a request naming
@@ -191,7 +192,12 @@ Other moving parts (usage is in README.md):
   - **`--vram-reserve-mib` / `--vram-reserve-later-mib`**: setup's values are too small for the desktop card. After
     any engine, config or desktop-app change, read `VRAM free with everything loaded` in the start log
     (`F:\AI\strata\terminal\strata-<size>.log`); a "LOW" means raise `--vram-reserve-later-mib` to the value the log
-    asks for. Swift's is 3092, IQ3_XXS's 1310, UD-Q4_K_XL's 1728, all with `--vram-reserve-mib 1344`;
+    asks for. Swift's is 3092, IQ3_XXS's 1310, UD-Q4_K_XL's 1728, all with `--vram-reserve-mib 1344`. **Under
+    `"layer_split": "auto"` the launcher orders the cards `1,0`, so `--vram-reserve-mib` is GPU 1's reserve and
+    `--vram-reserve-later-mib` the desktop card's**; `nvidia-smi` after a load shows which card a change freed;
+  - `iq3_xxs-gpu0room`: `--vram-reserve-later-mib 7040` and `"env": {"STRATA_VRAM_FREE": "device"}`, which leave about
+    4.5 GB of GPU 0 free for another program (README § Flash-Next IQ3_XXS with room on GPU 0); otherwise the IQ3_XXS
+    config, so a change to one goes into both;
   - Swift: `--adapt-async 1`, `"env": {"STRATA_PF_FUSED": "1"}` (without it Windows may refuse to pin the RAM copy and
     prompts read at a third to half the speed; check the log for `page-locking refused`), `--prompt-cache-spread`,
     `"expert_profile_save": "expert-profile-swift-learned.bin"` (saved on unload and every 10 min; `stop-strata.ps1`
