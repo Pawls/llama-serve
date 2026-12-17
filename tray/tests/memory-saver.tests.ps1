@@ -43,24 +43,39 @@ try {
     $app = New-Exe (Join-Path $out 'App\app.exe') 2
     $helper = New-Exe (Join-Path $out 'App\helper.exe') 3
     $tool = New-Exe (Join-Path $out 'Tools\tail.exe') 3
+    $terminal = New-Exe (Join-Path $out 'Git\usr\bin\mintty.exe') 2
+    $engine = New-Exe (Join-Path $out 'Engine\engine.exe') 2
+    $engineConsole = New-Exe (Join-Path $out 'Engine\engine_console.exe') 3
+    $orphan = New-Process $helper 'watch' 50    # its parent has exited: some other program's background job
     $launcher = New-Process $app '--hidden' 150
+    $console = New-Process $engineConsole '--editor' 10
     $processes = @(
+        $orphan
         $launcher
         New-Process $helper 'serve' 50 $launcher.ProcessId
-        New-Process $helper 'watch' 50               # its parent has exited, as a background job's has
         New-Process $tool '-f one.log' 150
         New-Process $tool '-f two.log' 150
-        New-Process (Join-Path $env:ProgramFiles 'Git\usr\bin\mintty.exe') '' 150
+        New-Process $terminal '' 150
+        $console
+        New-Process $engine '--editor --child' 150 $console.ProcessId
     )
 
     $groups = @(Get-OtherAppGroups $processes)
-    Check 'only the folder with a Windows program is offered: not command-line tools, not Git' ($groups.Name -join ', ') (Join-Path $out 'App')
-    $offered = $groups | Where-Object Name -eq (Join-Path $out 'App')
-    Check 'its command-line helpers count toward its memory and close with it' $offered.Group.Count 3
+    Check 'folders with a Windows program are offered: not command-line tools, not a terminal' `
+        (($groups.Name | Split-Path -Leaf | Sort-Object) -join ', ') 'App, Engine'
+    function Get-Members([string]$Folder) {
+        $group = $groups | Where-Object Name -eq (Join-Path $out $Folder)
+        (@($group.Group) | ForEach-Object { "$($_.BaseName) $(Get-Arguments $_.CommandLine $_.ExecutablePath)" } | Sort-Object) -join '; '
+    }
+    Check 'the helper the app started closes with it; one some other program started does not' (Get-Members 'App') 'app --hidden; helper serve'
+    Check 'a command-line launcher closes with the app it started' (Get-Members 'Engine') 'engine --editor --child; engine_console --editor'
 
-    $launches = @(Close-OtherApp $offered $processes)
-    Check 'the app is started again with its arguments, its command-line helpers are not' `
-        (($launches | ForEach-Object { "$(Split-Path $_.Path -Leaf) $($_.Arguments)" }) -join '; ') 'app.exe --hidden'
+    function Get-Launches([string]$Folder) {
+        $launches = @(Close-OtherApp ($groups | Where-Object Name -eq (Join-Path $out $Folder)) $processes)
+        ($launches | ForEach-Object { "$(Split-Path $_.Path -Leaf) $($_.Arguments)" }) -join '; '
+    }
+    Check 'the app is started again with its arguments, its helper is not' (Get-Launches 'App') 'app.exe --hidden'
+    Check 'an app started through a command-line launcher is started again itself' (Get-Launches 'Engine') 'engine.exe --editor --child'
 
     Check 'a file that cannot be read is not a Windows program' (Test-WindowsProgram (Join-Path $out 'gone.exe')) 'False'
 }
