@@ -7,8 +7,8 @@
 #   Get-RouterPaths <preset>              the model files a router preset names, its weights first
 #   Get-NinferDir <start-ninfer.ps1>      the folder the profiles' File paths are relative to
 #   Get-QuantName <paths>                 the quant the first weights file name that has one gives, or $null
-# Strata and ninfer rows carry Paths (weights first) and Extras (files counted only when they exist). Nothing here
-# reads the model files: sizes are model-files.ps1's.
+# Strata rows carry Paths (weights first), Weights (the model's own files among them) and Extras (files counted only
+# when they exist). Nothing here reads the model files: sizes are model-files.ps1's.
 
 function Get-KeyValueSections([string]$Path) {
     $sections = [ordered]@{}
@@ -34,7 +34,7 @@ function Get-RouterPaths($Preset) {
 # publishers write Q8_K_XL both with and without it.
 function Get-QuantName([string[]]$Paths) {
     foreach ($path in $Paths) {
-        if ([IO.Path]::GetFileName($path) -cmatch '(?<![A-Za-z0-9])I?Q\d(?:_[A-Z0-9]+)+') { return $Matches[0] }
+        if ([IO.Path]::GetFileName($path) -cmatch '(?<![A-Za-z0-9])(?:I?Q\d(?:_[A-Z0-9]+)+|BF16|F16)(?![A-Za-z0-9])') { return $Matches[0] }
     }
 }
 
@@ -66,10 +66,14 @@ function Get-StrataConfigs([string]$StrataDir) {
             Write-Warning "$($file.Name): slot count '$($args_[$batch + 1])' is not a number; counted as 1."
             $slots = 1
         }
+        $byFlag = @{}
         $paths = foreach ($flag in $StrataPathFlags) {
             $flagAt = [array]::IndexOf($args_, $flag)
-            if ($flagAt -ge 0) { $args_[$flagAt + 1] }
+            if ($flagAt -lt 0) { continue }
+            $byFlag[$flag] = $args_[$flagAt + 1]
+            $byFlag[$flag]
         }
+        $weights = $byFlag['--native', '--ple-gguf', '--native-dense-gguf']
         $paths = @($paths) + @($cfg.vision.mmproj, $cfg.qwen4_mtp, $cfg.tokenizer)
         # Inkling's --vision names its picture-reader file; Qwen's is bare or "off".
         if ($vision -ge 0 -and "$($args_[$vision + 1])" -match '^[A-Za-z]:\\') { $paths += $args_[$vision + 1] }
@@ -85,6 +89,7 @@ function Get-StrataConfigs([string]$StrataDir) {
             # Requests the size answers at once; --max-context is per slot.
             Slots     = $slots
             Paths     = @($paths | Where-Object { $_ })
+            Weights   = @($weights | Where-Object { $_ })
             # The run-*.bat files cd to the clone's root, so a relative save path lands there.
             Extras    = @(@($cfg.expert_profile_save | Where-Object { $_ } |
                 ForEach-Object { [IO.Path]::Combine((Split-Path $StrataDir), $_) }) + @($companions))

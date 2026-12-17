@@ -30,11 +30,11 @@ export function gpu0Room(e) {
 
 const ROOM_RANK = { one: 1, full: 2 };
 
-// GGUF quants, most accurate first. Strata measured Q6_K_XL, Q5_K_XL, Q4_K_XL, IQ4_XS, IQ3_S, IQ3_XXS and Q2_0 in this
-// order on one model (docs/QUANTS.md in Niko1221/Strata); the rest are placed by bits per weight. The order says how
+// GGUF quants, most accurate first, after three published tables that each measured many quants of one model: Strata's
+// docs/QUANTS.md and the cards of ukisai's Swift-1.5-Qwen3.8-27B-GGUF and Swift-Qwen4-35B-A3B-GGUF. The order says how
 // closely a file follows its own full-precision model, not which model is better.
-const QUANTS = ['Q8_K_XL', 'Q8_0', 'Q6_K_XL', 'Q6_K', 'Q5_K_XL', 'Q5_K_M', 'Q5_K_S', 'Q4_K_XL', 'Q4_K_M', 'Q4_K_S', 'IQ4_XS',
-  'Q3_K_XL', 'Q3_K_L', 'Q3_K_M', 'IQ3_M', 'IQ3_S', 'Q3_K_S', 'IQ3_XXS', 'Q2_K_XL', 'Q2_K', 'IQ2_M', 'IQ2_S', 'IQ2_XS', 'Q2_0', 'IQ2_XXS', 'IQ1_M', 'IQ1_S'];
+const QUANTS = ['BF16', 'F16', 'Q8_K_XL', 'Q8_0', 'Q6_K_XL', 'Q6_K_L', 'Q6_K', 'Q6_K_S', 'Q5_K_XL', 'Q5_K_M', 'Q5_K_S', 'Q4_K_XL', 'Q4_K_L',
+  'Q4_K_M', 'Q4_K_S', 'IQ4_NL', 'IQ4_XS', 'Q3_K_XL', 'IQ3_M', 'Q3_K_L', 'Q3_K_M', 'IQ3_S', 'Q3_K_S', 'IQ3_XS', 'IQ3_XXS', 'Q2_K_XL', 'IQ2_M', 'Q2_K', 'IQ2_S', 'IQ2_XS', 'Q2_0', 'IQ2_XXS', 'IQ1_M', 'IQ1_S'];
 
 // A quant's place in that order, 0 the most accurate; null for a name not in it.
 export function quantRank(quant) {
@@ -48,10 +48,13 @@ export function quantLadder(entries) {
   return QUANTS.filter(quant => used.has(quant));
 }
 
-// The rung a minimum stands at: the last one it keeps, the bottom one for no minimum.
-export function ladderPosition(ladder, minQuant) {
-  if (!minQuant) return Math.max(0, ladder.length - 1);
-  return Math.max(0, ladder.findLastIndex(quant => quantRank(quant) <= quantRank(minQuant)));
+// A minimum fitted to the installed quants, so the slider and the filter agree after a model is deleted: the last rung
+// it keeps, the top one when it keeps none. The bottom rung, or a ladder too short for a slider, means no minimum.
+export function fitQuant(ladder, minQuant) {
+  const rank = quantRank(minQuant);
+  if (rank === null || ladder.length < 2) return null;
+  const at = Math.max(0, ladder.findLastIndex(quant => quantRank(quant) <= rank));
+  return at === ladder.length - 1 ? null : ladder[at];
 }
 
 function meetsQuant(e, minQuant) {
@@ -675,7 +678,7 @@ function startPage() {
   // other filter. The bottom rung sets no minimum, so a less accurate model added later is not hidden.
   function showLadder(matched) {
     const ladder = quantLadder(state.entries);
-    const position = ladderPosition(ladder, state.filters.minQuant);
+    const position = state.filters.minQuant ? ladder.indexOf(state.filters.minQuant) : ladder.length - 1;
     const slider = $('quant-slider');
     $('quant-filter').hidden = ladder.length < 2;
     $('quant-ladder').style.setProperty('--rungs', ladder.length);
@@ -683,20 +686,31 @@ function startPage() {
     slider.value = position;
     slider.setAttribute('aria-valuetext', state.filters.minQuant ? ladder[position] + ' or more accurate' : 'any');
     const others = filterModels(matched, { ...state.filters, minQuant: null });
-    $('quant-rungs').replaceChildren(...ladder.map((quant, i) => {
-      const li = cell('li', null, i === position ? 'at' : i > position ? 'dropped' : '');
-      const button = cell('button', quant);
-      button.type = 'button';
-      button.tabIndex = -1;   // the slider is the keyboard's way in
-      button.addEventListener('click', () => setRung(i));
-      li.append(button, cell('span', String(others.filter(e => e.quant === quant).length), 'rung-count'));
-      return li;
-    }));
+    // The rungs are rebuilt only when the quants change, so a poll does not swallow a click in progress.
+    if (ladder.join() !== state.ladderShown) {
+      state.ladderShown = ladder.join();
+      $('quant-rungs').replaceChildren(...ladder.map(rung));
+    }
+    [...$('quant-rungs').children].forEach((li, i) => {
+      li.classList.toggle('at', i === position);
+      li.classList.toggle('dropped', i > position);
+      li.lastChild.textContent = others.filter(e => e.quant === ladder[i]).length;
+    });
+  }
+
+  function rung(quant, i) {
+    const li = cell('li');
+    const button = cell('button', quant);
+    button.type = 'button';
+    button.tabIndex = -1;   // the slider is the keyboard's way in
+    button.addEventListener('click', () => { setRung(i); $('quant-slider').focus(); });
+    li.append(button, cell('span', null, 'rung-count'));
+    return li;
   }
 
   function setRung(position) {
     const ladder = quantLadder(state.entries);
-    update(f => { f.minQuant = position >= ladder.length - 1 ? null : ladder[position]; });
+    update(f => { f.minQuant = fitQuant(ladder, ladder[position]); });
   }
 
   function render() {
@@ -768,10 +782,10 @@ function startPage() {
   $('quant-slider').addEventListener('input', ev => setRung(Number(ev.target.value)));
   // Firefox moves a top-to-bottom slider down on Arrow Up, Chromium up, so the page moves the thumb itself.
   $('quant-slider').addEventListener('keydown', ev => {
-    const step = { ArrowUp: -1, ArrowDown: 1 }[ev.key];
+    const step = { ArrowUp: -1, PageUp: -1, ArrowDown: 1, PageDown: 1 }[ev.key];
     if (!step) return;
     ev.preventDefault();
-    setRung(Math.max(0, Number(ev.target.value) + step));
+    setRung(Math.min(Number(ev.target.max), Math.max(0, Number(ev.target.value) + step)));
   });
   $('vision').addEventListener('change', ev => update(f => { f.vision = ev.target.checked; }));
   for (const id of ['gpu-any', 'gpu-1']) {
@@ -968,6 +982,8 @@ function startPage() {
       if (!response.ok) throw new Error(await response.text());
       const catalog = await response.json();
       state.entries = catalog.entries;
+      state.filters.minQuant = fitQuant(quantLadder(state.entries), state.filters.minQuant);
+      save();
       state.families = catalog.families ?? {};
       state.benchmarks = catalog.benchmarks ?? {};
       state.unused = catalog.unused ?? [];

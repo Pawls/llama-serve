@@ -83,7 +83,7 @@ foreach ($id in $routerPresets.Keys) {
     Add-Entry (New-Entry $id 'router' $id ([int]$p['ctx-size']) ([bool]$p['mmproj']) $gpu1 (Get-RouterThinking $p) $drafter $p['model']) (Get-RouterPaths $p) @()
 }
 foreach ($s in Get-StrataConfigs $StrataDir) {
-    Add-Entry (New-Entry $s.Size 'strata' $s.ModelName $s.Context $s.Vision $s.Gpu1 $null $null $s.Paths) $s.Paths $s.Extras
+    Add-Entry (New-Entry $s.Size 'strata' $s.ModelName $s.Context $s.Vision $s.Gpu1 $null $null $s.Weights) $s.Paths $s.Extras
 }
 $ninferDir = Get-NinferDir $NinferScript
 $caches = [Collections.Generic.List[object]]::new()

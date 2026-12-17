@@ -258,12 +258,12 @@ ran the older `allow-switchboard.ps1`, run `allow-tray-ports.ps1` once: it adds 
 
 **Quant accuracy.** The vertical slider has one stop per quant installed, most accurate at the top; it keeps the quant it
 stands at and everything above it. The number beside each stop is how many models at that quant pass the other filters.
-At the bottom it filters nothing. The quant is read from the weights file's name (`UD-` dropped). The order is the one
-Strata measured on one model against Q8_0 (its `docs/QUANTS.md`), with the quants it did not measure placed by bits per
-weight (`QUANTS` in `web/model-finder.js`; `.\test-model-finder.ps1` fails on an installed quant missing from it). It
+At the bottom it filters nothing. The quant is read from the weights file's name (`UD-` dropped). The order follows
+three published tables that each measured many quants of one model (named at `QUANTS` in `web/model-finder.js`; `.\test-model-finder.ps1` fails on an installed quant missing from it). It
 says how closely a file follows its own full model, not which model is better: the top stop hides every Flash-Next, the family with the highest published GPQA score here.
 The **Quant** column links to a published measurement where one exists (`quants` under `families` in
-`model-catalog.json`: KL divergence and how often the next token matches the full model's). Each publisher used its own
+`model-catalog.json`: KL divergence and how often the next token matches the reference
+each row names: BF16, or Q8_0 for Flash-Next). Each publisher used its own
 test, so those figures compare within a family only, and the filter does not use them.
 
 **Room for BoxelBuilder.** The **GPU 0 free** column is what a model leaves free on the desktop card once loaded;
