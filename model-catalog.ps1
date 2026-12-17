@@ -51,6 +51,7 @@ function New-Entry([string]$Id, [string]$Engine, [string]$ModelId, [int]$Context
     if ($row.gpu0Free) {
         $entry.gpu0FreeMiB = [int]$row.gpu0Free.mib
         $entry.gpu0FreeNote = $row.gpu0Free.note
+        $entry.gpu0FreeEstimate = [bool]$row.gpu0Free.estimate
     }
     $entry
 }

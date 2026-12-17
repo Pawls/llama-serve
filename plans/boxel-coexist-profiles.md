@@ -2,8 +2,8 @@
 
 > **Why:** BoxelBuilder lanes run almost all the time, and their `gl` test tier opens OpenGL contexts on GPU 0 only
 > (1.5 GB at `-n 1`, 2.5 GB at `-n 4`; README § Flash-Next IQ3_XXS with room on GPU 0). Most models leave GPU 0 with
-> 0.6 to 1.6 GB free, so a lane cannot start its tests. Only `iq3_xxs-gpu0room`, Swift IQ3_S (3.1 GB by its start
-> log) and the GPU-1-only entries clear the bar today.
+> 0.9 to 1.6 GB free, so a lane cannot start its tests. Only `iq3_xxs-gpu0room` and the GPU-1-only entries
+> clearly pass today; Swift IQ3_S (3.1 GB by its start log) passes for one lane.
 >
 > **Done means:** the finder's GPU 0 column and filter (shipped in the PR that adds this plan) are backed by measured
 > figures for every entry, and each model family Paul uses has at least one profile that leaves 2.5 GB free on GPU 0
@@ -39,7 +39,7 @@
 **Seam:** the finder's GPU 0 column (`model-catalog.ps1` output).
 
 - [ ] For each entry with a `gpu0Free` estimate, router preset and two-GPU ninfer profile: load it, wait for health,
-  record `nvidia-smi` GPU 0 used (MiB) idle and after one 128k request; write `24,576 - used` as `mib` with a dated note.
+  record `nvidia-smi --query-gpu=memory.free` for GPU 0 with the desktop only and after one 128k request; write the latter as `mib` (drop `estimate`) with a dated note.
 - [ ] Check `Select-String logs\server.log 'retrying without pipeline'` after each router load; a hit invalidates it.
 - [ ] `.\test-model-finder.ps1` passes; the finder shows no dash for a router preset.
 
@@ -49,13 +49,16 @@
 **Touches:** `F:\AI\strata\terminal\strata-qwen4-*.json` (hand keys, untracked there), `sync-opencode.ps1`, client lists
 **Seam:** `nvidia-smi` after load, `bench-depth.ps1`.
 
-The recipe that worked for Flash-Next: `--vram-reserve-later-mib` up about 1 to 1.5 GB plus `"env":
-{"STRATA_VRAM_FREE": "device"}` (README: untested on Qwen4). Qwen4 Q8 sits at about 1.56 GB free, Flash-Next IQ3_XXS at 1.4.
+The recipe that worked for Flash-Next: `--vram-reserve-later-mib` 1310 to 7040 (about 5.6 GB more; a card with room keeps its
+own 3 GiB of prompt buffers, so much of the reserve does not stay free) plus `"env": {"STRATA_VRAM_FREE": "device"}`
+(README: untested on Qwen4). Qwen4 Q8 sits at about 1.56 GB free after load, Flash-Next IQ3_XXS at 1.4. The 3-slot sizes
+use `"layer_split": "20"`, which keeps the card order 0,1: there `--vram-reserve-mib` is the desktop card's reserve and
+`--vram-reserve-later-mib` GPU 1's; check which card moved in `nvidia-smi`.
 
 - [ ] A `-gpu0room` variant of Qwen4 Q8 (one-slot) leaving at least 2.5 GB on GPU 0: model id shared with the stock one,
   `nvidia-smi` GPU 0 free at or above 2,560 MiB after a 128k request, tool calls 3/3, `bench-depth.ps1` code speed
-  no more than 15% under stock, no `LOW` line.
-- [ ] Same for the 3-slot Q8 (636 MiB free today; may not reach it: report the best figure).
+  no more than 12% under stock, no `LOW` line.
+- [ ] Same for the 3-slot Q8 (GPU 0 has 2,077 MiB free after load and GPU 1 636; may not reach 2.5 GB: report the best figure).
 - [ ] Each variant: a `model-catalog.json` row with `gpu0Free`, a tray item (`StrataSizes`), and entries in Pi, VS Code,
   opencode (`sync-opencode.ps1`) and Hermes, per AGENTS.md.
 

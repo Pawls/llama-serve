@@ -14,13 +14,18 @@ export function defaultFilters() {
 // 2.5 GB for four (-n 4); README § Flash-Next IQ3_XXS with room on GPU 0.
 export const BOXEL_ONE_MIB = 1536;
 export const BOXEL_FULL_MIB = 2560;
+// A figure read right after a load (the engine's start log, nvidia-smi) is an upper bound: with stock IQ3_XXS
+// nvidia-smi read 1,791 MiB after load and a lane later saw 265. Until a row is measured after a long request
+// (no gpu0FreeEstimate), it must clear each bar by this much.
+export const ESTIMATE_MARGIN_MIB = 1024;
 
 // What a loaded entry leaves free on GPU 0 for those lanes: full, one, none, or unknown (nobody measured it). An
 // entry on GPU 1 alone never touches GPU 0. gpu0FreeMiB comes from model-catalog.json (an estimate: README says where).
 export function gpu0Room(e) {
   if (e.gpus === 'gpu1') return 'full';
   if (e.gpu0FreeMiB == null) return 'unknown';
-  return e.gpu0FreeMiB >= BOXEL_FULL_MIB ? 'full' : e.gpu0FreeMiB >= BOXEL_ONE_MIB ? 'one' : 'none';
+  const mib = e.gpu0FreeMiB - (e.gpu0FreeEstimate ? ESTIMATE_MARGIN_MIB : 0);
+  return mib >= BOXEL_FULL_MIB ? 'full' : mib >= BOXEL_ONE_MIB ? 'one' : 'none';
 }
 
 const ROOM_RANK = { one: 1, full: 2 };
@@ -95,8 +100,8 @@ export const COLUMNS = [
     cell: e => {
       const room = gpu0Room(e);
       if (room === 'unknown') return { text: '–', className: 'muted', title: 'not measured' };
-      const text = e.gpus === 'gpu1' ? 'all' : e.gpu0FreeMiB.toLocaleString('en-US') + ' MiB';
-      const title = e.gpus === 'gpu1' ? 'GPU 1 only: GPU 0 is untouched' : e.gpu0FreeNote ?? 'estimate';
+      const text = e.gpus === 'gpu1' ? 'all' : (e.gpu0FreeEstimate ? '~' : '') + e.gpu0FreeMiB.toLocaleString('en-US') + ' MiB';
+      const title = e.gpus === 'gpu1' ? 'GPU 1 only: GPU 0 is untouched' : (e.gpu0FreeNote ?? '') + (e.gpu0FreeEstimate ? ' (read after load, so the filter takes ' + ESTIMATE_MARGIN_MIB + ' MiB off)' : '');
       return { text, className: 'room-' + room, title };
     } },
   { key: 'thinking', label: 'Thinking', value: e => e.thinking == null ? null : thinkingName(e.thinking), first: 'asc',

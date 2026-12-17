@@ -111,9 +111,9 @@
   .id { display: flex; align-items: center; gap: 0.6rem; font-weight: 600; }
   .desc { color: var(--muted); font-size: 0.86rem; margin-top: 0.15rem; max-width: 62ch; }
   .muted { color: var(--faint); }
-  .room-full { color: var(--ok); }
-  .room-one { color: var(--accent); }
-  .room-none { color: var(--warn); }
+  .room-full, td.sorted.room-full { color: var(--ok); }
+  .room-one, td.sorted.room-one { color: var(--accent); }
+  .room-none, td.sorted.room-none { color: var(--warn); }
   td.path { color: var(--muted); font-size: 0.86rem; }
   .loaded, .no-refusals { font-size: 0.72rem; font-weight: 600; border: 1px solid; border-radius: 999px; padding: 0 0.5rem; white-space: nowrap; }
   .loaded { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }

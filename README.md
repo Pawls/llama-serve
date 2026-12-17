@@ -262,7 +262,7 @@ IQ3_XXS with room on GPU 0). The filter keeps models that leave 1.5 or 2.5 GB. A
 always passes; one nobody measured shows a dash and is hidden by the filter unless **Keep models nobody measured** is
 ticked. The figures are `gpu0Free` rows in `model-catalog.json`, each with a note saying where it came from: most are
 the engine's own `VRAM free with everything loaded` start-log line, an estimate (it differed from `nvidia-smi` before),
-and none was taken while BoxelBuilder ran, so a lane's own VRAM is not in them. Router presets have no figure yet.
+and none was taken while BoxelBuilder ran, so a lane's own VRAM is not in them. A figure read right after a load is an upper bound (stock IQ3_XXS read 1,791 MiB after load and a lane later saw 265), so a row marked `"estimate": true` must clear each bar by 1,024 MiB; a row measured after a long request drops the flag. Router presets have no figure yet.
 Plan: [plans/boxel-coexist-profiles.md](./plans/boxel-coexist-profiles.md).
 
 **Deleting a model.** **Delete** asks the front door what removing that entry would do and shows it before anything
