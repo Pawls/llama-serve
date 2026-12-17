@@ -1,6 +1,8 @@
 # Which engines report tokens to the usage log
 
-Open since 2026-12-09. The front door's usage log takes tokens from a reply's `usage` and decode speed from
+**Done 2026-12-17:** all three send both; README § Using the front door has the detail.
+
+Opened 2026-12-09. The front door's usage log takes tokens from a reply's `usage` and decode speed from
 `timings.predicted_per_second`; no engine was loaded when it was built, so this is untested against the real servers.
 
 Once an engine is loaded (do not load one for this), send it one non-streamed and one streamed request straight to its

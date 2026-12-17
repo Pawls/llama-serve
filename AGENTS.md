@@ -186,8 +186,10 @@ Other moving parts (usage is in README.md):
     `"xhigh"` and `"effort": "xhigh"`, since Qwen4's `high` is one level below; `serve\qwen4_dialect.py`), and a
     `"sampling": {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0}` block (without it a request that sends
     no temperature decodes greedy, and greedy loops on tool calls; a request's own fields win);
-  - `--conversation-cache-mib 0` (Paul runs one conversation at a time; the default cache costs RAM and ~1 s per reply
-    at 128k) and `--resident-experts` on IQ3_XXS and Swift (leaves the GPU-cached experts out of the RAM copy: free RAM
+  - `--conversation-cache-mib 12288` with `--conversation-cache-min-free-mib 6144` on every one-slot size but Flash-Next
+    UD-Q4_K_XL: an agent and its subagent take turns without re-reading their prompts, and a conversation alone pays nothing. That size
+    (~4 GB RAM free) and the 3-slot sizes carry `0` (README § Conversation cache back on);
+  - `--resident-experts` on IQ3_XXS and Swift (leaves the GPU-cached experts out of the RAM copy: free RAM
     7.5 to 28 GB, same decode; Swift needs it, a full copy would want ~78 GB);
   - **`--vram-reserve-mib` / `--vram-reserve-later-mib`**: setup's values are too small for the desktop card. After
     any engine, config or desktop-app change, read `VRAM free with everything loaded` in the start log
@@ -252,7 +254,8 @@ Other moving parts (usage is in README.md):
   kill (~5 s, up to ~15 s more while a reply runs); `start-strata.ps1` waits up to 30 s for a held `logs\strata.log`.
   No caller needs its own pause.
 - **Sizing.** Per Strata's `docs\MODELS.md`: IQ3_XXS needs ~47 GB RAM+VRAM, IQ3_S ~55 GB, the Unsloth files 48 GB or
-  more. The RAM KV cache costs ~13.7 KB per context token. Swift slows 20-30% when another program loads the CPU: check
+  more. The RAM KV cache costs ~13.7 KB per context token; a parked conversation takes more, ~2.5 GiB at 115k tokens and
+  ~4.5 GiB at 250k on Flash-Next. Swift slows 20-30% when another program loads the CPU: check
   the CPU before a Swift bench.
 - **Untried levers** (upstream figures, `F:\AI\strata\docs\DETAILS.md`; measured ones are in README):
   `STRATA_ROUTE_TAIL_SKIP=0` (quality), `--vision cpu` with a Q8_0 mmproj (frees ~1.4 GB VRAM, ~3 s a picture; Paul has
@@ -326,6 +329,7 @@ engines). Everything else is verified by running the real thing:
 | Editing `presets.ini` or upgrading llama.cpp | `.\test-tool-calls.ps1 -Model <name>` (all presets if no `-Model`). Exit 1 means a run failed. Fixes: a corrected `chat-template-file`, or a newer build. Strata: `-BaseUrl http://127.0.0.1:8411`; ninfer: `:8412`. |
 | Comparing drafter lanes or Strata sizes | `.\bench-depth.ps1 -Model a,b` (2k / 52k / 128k context). |
 | A new context size | `python bench-needle.py <base url> <entries> <model id>`: a code hidden in a long prompt, found or missed. Aim a few thousand tokens under the context. Watch `nvidia-smi` for the peak meanwhile. |
+| Changing Strata's conversation cache, or its engine | `python bench-alternate.py <base url> <model id>`: two long conversations take turns. Each returning turn should show nearly all of its prompt cached; then compare the start log's `VRAM free` lines and the lowest free RAM. |
 | Thinking-length or logit-bias questions | `.\bench-thinking.ps1` with arms in `bench\logit-bias-arms.json`, tasks in `bench\tasks-*.jsonl`. |
 | Editing the tray or the switching logic | Run `install-tray.ps1`, then exercise it. Script-reachable parts first (status endpoints, the scripts the tray calls). |
 
