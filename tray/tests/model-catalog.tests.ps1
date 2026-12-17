@@ -279,12 +279,22 @@ ctx-size = 8192
     Check 'unused: a used model''s caches are not unused but listed under caches, with their profile' (
         @($un.caches | ForEach-Object { , @($_.profile, $_.path, $_.bytes) })) @(, @('inkling2-mini', "$disk\n\cache\inkling2-mini.pfx", 70))
     $sz = $un
+    # strata-side: weights whose names give no quant, beside sidecars whose names do.
+    Set-Content (Join-Path $strataDir 'strata-side.json') (@{ model_name = 'side'; vision = @{ mmproj = "$disk\s\mmproj-Q8_0.gguf" }
+        args = @('--max-context', '262144', '--native', "$disk\s\trunk40.gguf", '--mtp', "$disk\s\mtp-Q4_K_M.gguf") } | ConvertTo-Json)
+    Set-Content (Join-Path $strataDir 'run-side.bat') '@echo off'
+    $sidecarQuant = (Build @{ Presets = $presets; NinferScript = $ninferScript; NinferProfiles = $ninferProfiles
+        Metadata = (Join-Path $Fixtures 'model-catalog.json'); StrataDir = $strataDir }).entries | Where-Object id -eq 'side' | ForEach-Object quant
     Check 'unused: the sizes of entries are unchanged by the scan' (@(Sizes 'inkling2-mini') + @(Sizes 'q')) @(
         "$disk\n\models\ink", 670, 70, "$disk\s", 570, 570)
     Check 'Strata: the drafter and tokenizer beside the --native file are the entry''s' (Sizes 'ink') @(
         "$disk\sd\models\ink", (50 + 2 * $MiB2), (50 + 2 * $MiB2))
 }
 finally { Remove-Item $disk -Recurse -Force }
+
+Check 'Get-QuantName: BF16 and F16 count; a name with no quant gives none' @('m\A-BF16-00001-of-00002.gguf', 'A-F16.gguf', 'A-UD-Q6_K_XL.gguf', 'trunk40.gguf' |
+    ForEach-Object { "$(Get-QuantName $_)" }) @('BF16', 'F16', 'Q6_K_XL', '')
+Check 'quant: a Strata entry never takes its picture reader''s or drafter''s' $sidecarQuant $null
 
 Check 'GPU 1 alone is "gpu": 1 and nothing else' (@('{"gpu":1}', '{"gpu":[1]}', '{"gpu":[0,1]}', '{"gpu":"1"}', '{}') |
     ForEach-Object { Test-StrataGpu1 ($_ | ConvertFrom-Json) }) @($true, $false, $false, $false, $false)
