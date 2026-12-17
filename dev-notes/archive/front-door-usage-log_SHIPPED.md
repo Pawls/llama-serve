@@ -55,7 +55,7 @@ Design (decided):
       limitBytes)` in `Switchboard.cs` (the tests compile that file, not `TraySwitchboard.cs`); the tray's callback
       calls it with 10 MiB. A test with a 200-byte limit shows the roll to `.1.jsonl` and the fresh file.
 - Not done: the per-engine check (which of router, Strata and ninfer send `usage` and `timings`). No engine was
-  loaded on 2026-12-09; moved to [usage-log-engine-check.md](../handoffs/usage-log-engine-check.md).
+  loaded on 2026-12-09; moved to [usage-log-engine-check.md](./usage-log-engine-check.md).
 - [x] `test-switchboard.ps1` and `test-model-finder.ps1` pass; `install-tray.ps1` run; README § Using the front door
       and AGENTS.md (front door bullet) name the file, its fields and that it holds no prompt text.
 

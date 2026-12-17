@@ -46,11 +46,16 @@ def filler(chars: int, seed: int) -> str:
     return "".join(parts)
 
 
+def document_message(tokens: int, chars_per_token: float, seed: int, task: str) -> dict:
+    """A user message of about this many tokens: a seeded document, then the task."""
+    text = filler(int(tokens * chars_per_token * 0.97), seed)
+    return {"role": "user", "content": f"<document>\n{text}\n</document>\n\n{task}"}
+
+
 def body(model: str, tokens: int, seed: int, task: str, max_tokens: int, stream: bool) -> dict:
-    text = filler(int(tokens * CHARS_PER_TOKEN * 0.97), seed)
     b = {"model": model, "max_tokens": max_tokens, "ignore_eos": True, "stream": stream,
          "chat_template_kwargs": {"enable_thinking": False},
-         "messages": [{"role": "user", "content": f"<document>\n{text}\n</document>\n\n{task}"}]}
+         "messages": [document_message(tokens, CHARS_PER_TOKEN, seed, task)]}
     if stream:
         b["stream_options"] = {"include_usage": True}
     return b

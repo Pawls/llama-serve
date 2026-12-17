@@ -144,6 +144,11 @@ What it does with a request, and what it will not do:
   200), prompt and completion tokens, requests without token counts, and the median `wait_s` and `decode_tps`. The window is the last `-Days` times 24 hours;
   with `-By day` it is whole local days, today included.
 
+  All three engines send both: `timings` on every reply, `usage` on every unstreamed one. The router and ninfer add
+  `usage` to a stream only when the request asks for it (`"stream_options": {"include_usage": true}`), so a streaming
+  client that does not ask is logged with a speed and no token counts (checked 2026-12-17; on Strata, opencode's
+  429 streamed requests all have both).
+
 - **Equal ids.** When two engines serve one id, the list shows the second as `<engine>/<id>` (until 2026-12-14
   ninfer's `qwen3.8-27b` was `ninfer/qwen3.8-27b`); the front door sends the engine its own id. Ids match exactly
   first, then ignoring case. Qwen4's six Strata sizes share `qwen4-35b-a3b-ud-q4_k_xl`: that id goes to whichever size runs, otherwise to the
@@ -483,7 +488,7 @@ Both GPUs, 262k context, images on, `bench-depth.ps1` (5 measured runs per cell,
   | IQ2_XS, cache on (default) | 141 / 126 | 104 / 93 | 6.8 GB |
   | IQ2_XS, `--conversation-cache-mib 0` | 149 / 144 | 110 / 105 | 9.7 GB |
 
-  Both configs carry `--conversation-cache-mib 0` since 2026-11-01, for one conversation at a time. Remove it from `args` to get the cache back when sub-agents or two clients alternate.
+  Both configs carried `--conversation-cache-mib 0` from 2026-11-01, for one conversation at a time. Later engines no longer copy after each reply, and the cache is on again since 2026-12-17 ([below](#conversation-cache-back-on-measured-2026-12-17)).
 - **`--pipeline-windows 2` no longer helps and was removed from both configs on 2026-11-01.** On 0.1.44.1 it added 6-11% on code; on 0.1.55 IQ3_XXS is within 3% either way, and IQ2_XS is 6% faster without it on 2k code (159 against 149, every round) and the same elsewhere. The 0.1.55 start log notes that the draft layer sits on the last card here, and that in that arrangement the pipeline lost to the serial loop on 2x R9700 before 0.1.44. Without it the expert cache gains 188 slots.
 - **Cold prompt reading did not change.** 0.2.7's layer-major prefill (upstream's 32K-prompt first token went from 141.8 to 27.7 s on 2x A4000) never runs here: every long prompt logs `layer-major off for this prompt: no VRAM for a super-chunk (1100 MiB free)`. It saves expert reads from RAM, and on this PC ~99% of routed experts are already in the GPU caches, so the expected gain is small anyway.
 - **GPU roles are as before.** The launcher logs `cards in stage order: GPU 1, then GPU 0`: the headless card runs layers 0-22, and the desktop card runs layers 23-47, the head and the draft layer. With everything loaded the start log reports 1,172 MiB of VRAM free and 758 MiB on the desktop card (installed config), with no LOW warning, so the reserves set on 2026-10-19 still fit.
@@ -784,7 +789,8 @@ round medians:
   carries it (nor did they before 0.2.31). With it, [§ Qwen4 with three slots](#qwen4-with-three-slots-measured-2026-12-10)
   measured 188 for one stream and 213 total for three on engine 0.1.76, so against batched MTP DFlash2 gains on one
   stream and is level to 6% ahead at three. Going back to MTP on a par3 size wants `"env": {"STRATA_BATCH_MTP": "1"}`
-  as well. `qwen4-35b-a3b-swift-q8-par3` was set the same way but not measured.
+  as well. `qwen4-35b-a3b-swift-q8-par3` was set the same way and measured on 2026-12-17
+  ([below](#qwen4-with-three-slots-measured-2026-12-10)).
 - **The other two-GPU sizes** have the same layout and engine path as Swift. One DFlash2 round on
   `custom-ud-q8-k-xl` gave code 226.2 / 205.2 and essay 157.6 / 148.1 (`-1352.txt`; Unsloth's Q8 was level with Swift
   on MTP, [below](#swift-qwen4-q8_k_xl-measured-2026-12-11)), tool calls 3/3. `custom-abliterated-q8-k-xl` was switched
@@ -825,7 +831,7 @@ Engine 0.1.76 with the new drafter, one round each: two GPUs code 182.7 / 176.4,
 ### Qwen4 with three slots (measured 2026-12-10)
 
 The size kept is `qwen4-35b-a3b-q8-par3` (below). `qwen4-35b-a3b-swift-q8-par3` (added 2026-12-13) is the same
-config on the Swift Q8_K_XL files ([Swift Qwen4 Q8_K_XL](#swift-qwen4-q8_k_xl-measured-2026-12-11)), not yet measured. Through the front door three streams run side by side at a median 57
+config on the Swift Q8_K_XL files ([Swift Qwen4 Q8_K_XL](#swift-qwen4-q8_k_xl-measured-2026-12-11)), measured on 2026-12-17 at the end of this section. Through the front door three streams run side by side at a median 57
 tok/s each, 174 total, first tokens after 1.1-3.4 s (one round, `logs\bench-concurrent-c3-door.jsonl`; 62 and 189
 direct on :8411).
 
@@ -891,6 +897,18 @@ A shorter context helps less than it looks: the K/V streams from RAM, but each s
 
 - **Pin the reader to a card.** Without `cuda_device` it started on GPU 0 in one of four starts, which took GPU 0's expert cache down to 4,878 and its free VRAM to 1,510 MiB (the solo Q8 config `strata-qwen4-35b-a3b-custom-ud-q8-k-xl.json` does not pin it either).
 - **The on-demand reader does not work on a split.** `"elastic": true` with `"vram_elastic": true` would load the reader only for a picture, with the expert cache giving way while it runs. But on a layer split the engine turns `--vram-elastic` off (`logs\strata.log`: "on a layer split the expert cache cannot make room for the image encoder"), so the reader started on the CPU (41.6 s).
+
+**The Swift weights (measured 2026-12-17).** `qwen4-35b-a3b-swift-q8-par3` as installed, DFlash2, engine 0.1.79, one
+start, 3 rounds (`logs\conv-cache\concurrent-swift-par3.txt`):
+
+| 1 stream | 2 streams, each / total | 3 streams, each / total | Writers during a 50k read |
+|---|---|---|---|
+| 194 | 101 / 202 | 74 / 216 | 27.1 tok/s, 1.2 s |
+
+That is close to the Unsloth weights on DFlash2 (207-213, 185-196 total, 214-226 total), 7% lower on one stream. 9,996 of 10,240 experts sit
+in VRAM, tool calls 3/3, and the 1080p screenshot read 23/24 codes in 3.3 s, then 1.2 s. GPU 1 is the tight card: by
+`nvidia-smi`, 1,146 MiB free after load and 520 MiB after the benches, with no slowdown. The engine's own figure at load
+(`VRAM free with everything loaded`) was 636 MiB, with no LOW line.
 
 ### Swift Qwen4 Q8_K_XL (measured 2026-12-11)
 
@@ -1048,6 +1066,59 @@ from `bench-depth.ps1 -Depth 2000`, code / essay, 5 measured runs per cell, one 
   one start, so an estimate (`logs\bench-depth-20261214-2009.txt`): 141.3 / 107.7 at 2k, 138.0 / 104.8 at 52k,
   129.5 / 98.7 at 128k. No errors, and GPU 0 stayed at about 19.8 GiB used at every depth.
 - Not run: the real `gl` tier beside it.
+
+### Conversation cache back on (measured 2026-12-17)
+
+A one-slot Strata size keeps one conversation. When an agent and its subagent take turns, each request evicts the other's
+prompt, and the next one reads its whole history again. `--conversation-cache-mib N` parks the outgoing conversation in
+RAM instead. It had been `0` in every config since [engine 0.1.55](#engine-0155-strata-029-measured-2026-11-01), which
+copied each conversation after every long reply.
+
+**Kept since 2026-12-17: `--conversation-cache-mib 12288` and `--conversation-cache-min-free-mib 6144` on seven
+of the eight one-slot sizes** (Swift, both IQ3_XXS sizes, the four one-slot Qwen4 sizes). Flash-Next UD-Q4_K_XL stays at
+`0` (about 4 GB of RAM free), and so do the two 3-slot sizes, whose slots already hold a conversation each.
+
+`bench-alternate.py`: two conversations of 115k and 70k tokens take turns, 4 requests each, ~1.5k new tokens per turn,
+thinking off, 400-token replies. Both GPUs undervolted as usual, engine 0.1.73 (Qwen4: 0.1.79), one start per row, RAM
+sampled five times a second. The arms were not interleaved: off ran once, then on once, so the waits are far outside any
+noise but the totals and free RAM are single runs. Waits are to the first token of a returning turn, median of 3
+(`logs\conv-cache\index.txt`):
+
+| Size | Wait, cache off (115k / 70k) | Wait, cache on | All 8 requests, off / on | Lowest free RAM, off / on |
+|---|---|---|---|---|
+| `iq3_xxs-gpu0room` | 38.1 / 24.4 s | 1.9 / 1.7 s | 273 / 99 s | 22.8 / 19.1 GiB |
+| `iq3_xxs` | 31.9 / 20.2 s | 1.6 / 1.4 s | 234 / 84 s | 26.6 / 22.0 GiB |
+| `swift-iq3_s` | 39.5 / 25.3 s | 2.8 / 2.4 s | 340 / 161 s | 16.6 / 12.2 GiB |
+| Swift Qwen4 Q8_K_XL | 23.0 / 13.6 s | 1.4 / 1.2 s | 164 / 66 s | 26.0 / 23.1 GiB |
+| Qwen4 UD-Q8_K_XL | not run | 1.3 / 1.2 s | - / 65 s | - / 23.0 GiB |
+| Qwen4 abliterated Q8_K_XL | not run | 1.4 / 1.2 s | - / 64 s | - / 23.1 GiB |
+| Qwen4 UD-Q4_K_XL (GPU 1 alone) | not run | 1.4 / 1.3 s | - / 90 s | - / 12.9 GiB |
+
+- **A returning turn re-reads only what is new:** 98-99% of its prompt came from the cache in every row; with the cache
+  off, none of it did. Restoring takes 0.2-0.35 s on Flash-Next (0.6 s at 250k) and 0.1-0.2 s on Qwen4; the rest of the wait is the new
+  tokens and parking the other conversation (0.25 s when most of its copy is reused, 0.8-1.2 s the first time).
+- **One conversation alone pays nothing now.** The engine parks only when another conversation arrives, not after each
+  reply. On `iq3_xxs-gpu0room`, three interleaved rounds, a growing 115k conversation waits 1.2 s per turn either way,
+  and `bench-depth.ps1` gives the same speed (net tok/s, code / essay, cache on against off): 130 / 101 against 129 /
+  101 at 52k, 126 / 98 against 125 / 98 at 128k.
+- **Two conversations at the full context fit.** 245k + 245k: waits of 3.2 / 2.2 s on `iq3_xxs-gpu0room`, 2.9 / 2.0 s on
+  `iq3_xxs` and 3.9 / 3.0 s on Swift, where a re-read takes about 130 s. Lowest free RAM depends on what the cache already holds: 16.4 GiB
+  (`iq3_xxs-gpu0room`) and 9.0 (Swift) on a fresh start, but 12.4, 15.7 (`iq3_xxs`) and 6.3 once earlier conversations
+  had filled part of its 12 GiB, so plan on the second set. The second set ran on the engine's default floor, not 6,144. A
+  parked conversation takes about 2.5 GiB at 115k tokens and 4.3-4.8 GiB at 250k on Flash-Next, 1.7-1.9 GiB at 115k on
+  Qwen4.
+- **Also run on `iq3_xxs-gpu0room`:** an agent with three 40k subagents (4 conversations, waits 1.4-1.7 s), 155k + 186k
+  (2.0 / 2.1 s), and 115k + 70k with thinking on, the reasoning dropped from the history (2.5 / 3.3 s, at most 3.5k
+  tokens re-read). On Swift Qwen4, 300k + 200k came back in 2.6 / 1.6 s.
+- **The 6,144 MiB floor protects the PC when other programs need the RAM.** The engine's default is 2,560. Below the floor
+  it does not park: the log says `skip parking (physical RAM admission; ...)` and the next turn reads its prompt as if
+  the cache were off. Checked by starting both engines with a floor of 23,000-25,000 MiB; requests were answered
+  normally. No run skipped at 6,144.
+- **VRAM is untouched:** `VRAM free with everything loaded` is the same with the cache on and off (1,508 MiB on GPU 1, and
+  3,940-4,038 MiB on GPU 0 in either arm for `iq3_xxs-gpu0room`).
+- It keeps histories; it does not add a slot. Two requests at once still queue.
+- The Qwen4 sizes' `component:strata-q4-lite` runs the `strata.exe` in its component folder, which parks like the
+  Flash-Next engine; `strata-q4-lite.exe` beside it lacks the floor's flag and is not what runs.
 
 ## ninfer-3090 (measured 2026-10-18)
 
