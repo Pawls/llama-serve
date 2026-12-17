@@ -147,7 +147,7 @@ What it does with a request, and what it will not do:
   All three engines send both: `timings` on every reply, `usage` on every unstreamed one. The router and ninfer add
   `usage` to a stream only when the request asks for it (`"stream_options": {"include_usage": true}`), so a streaming
   client that does not ask is logged with a speed and no token counts (checked 2026-12-17; on Strata, opencode's
-  432 streamed requests all have both).
+  429 streamed requests all have both).
 
 - **Equal ids.** When two engines serve one id, the list shows the second as `<engine>/<id>` (until 2026-12-14
   ninfer's `qwen3.8-27b` was `ninfer/qwen3.8-27b`); the front door sends the engine its own id. Ids match exactly
@@ -890,8 +890,9 @@ start, 3 rounds (`logs\conv-cache\concurrent-swift-par3.txt`):
 | 194 | 101 / 202 | 74 / 216 | 27.1 tok/s, 1.2 s |
 
 That is close to the Unsloth weights on DFlash2 (207-213, 185-196 total, 214-226 total), 7% lower on one stream. 9,996 of 10,240 experts sit
-in VRAM, tool calls 3/3, and the 1080p screenshot read 23/24 codes in 3.3 s, then 1.2 s. GPU 1 is the tight card: 636 MiB
-free after load and 520 MiB after the benches, with no LOW line and no slowdown.
+in VRAM, tool calls 3/3, and the 1080p screenshot read 23/24 codes in 3.3 s, then 1.2 s. GPU 1 is the tight card: by
+`nvidia-smi`, 1,146 MiB free after load and 520 MiB after the benches, with no slowdown. The engine's own figure at load
+(`VRAM free with everything loaded`) was 636 MiB, with no LOW line.
 
 ### Swift Qwen4 Q8_K_XL (measured 2026-12-11)
 
@@ -1063,7 +1064,9 @@ of the eight one-slot sizes** (Swift, both IQ3_XXS sizes, the four one-slot Qwen
 
 `bench-alternate.py`: two conversations of 115k and 70k tokens take turns, 4 requests each, ~1.5k new tokens per turn,
 thinking off, 400-token replies. Both GPUs undervolted as usual, engine 0.1.73 (Qwen4: 0.1.79), one start per row, RAM
-sampled five times a second. Waits are to the first token of a returning turn, median of 3 (`logs\conv-cache\index.txt`):
+sampled five times a second. The arms were not interleaved: off ran once, then on once, so the waits are far outside any
+noise but the totals and free RAM are single runs. Waits are to the first token of a returning turn, median of 3
+(`logs\conv-cache\index.txt`):
 
 | Size | Wait, cache off (115k / 70k) | Wait, cache on | All 8 requests, off / on | Lowest free RAM, off / on |
 |---|---|---|---|---|
@@ -1083,7 +1086,9 @@ sampled five times a second. Waits are to the first token of a returning turn, m
   and `bench-depth.ps1` gives the same speed (net tok/s, code / essay, cache on against off): 130 / 101 against 129 /
   101 at 52k, 126 / 98 against 125 / 98 at 128k.
 - **Two conversations at the full context fit.** 245k + 245k: waits of 3.2 / 2.2 s on `iq3_xxs-gpu0room`, 2.9 / 2.0 s on
-  `iq3_xxs` and 3.9 / 3.0 s on Swift, where a re-read takes about 130 s; lowest free RAM 16.4, 15.7 and 9.0 GiB. A
+  `iq3_xxs` and 3.9 / 3.0 s on Swift, where a re-read takes about 130 s. Lowest free RAM depends on what the cache already holds: 16.4 GiB
+  (`iq3_xxs-gpu0room`) and 9.0 (Swift) on a fresh start, but 12.4, 15.7 (`iq3_xxs`) and 6.3 once earlier conversations
+  had filled part of its 12 GiB, so plan on the second set. The second set ran on the engine's default floor, not 6,144. A
   parked conversation takes about 2.5 GiB at 115k tokens and 4.3-4.8 GiB at 250k on Flash-Next, 1.7-1.9 GiB at 115k on
   Qwen4.
 - **Also run on `iq3_xxs-gpu0room`:** an agent with three 40k subagents (4 conversations, waits 1.4-1.7 s), 155k + 186k
