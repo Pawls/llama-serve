@@ -3,7 +3,8 @@
 # (tray\tests\remove-model.tests.ps1), sync-opencode.ps1 on fixtures and the real launch files into a temp config
 # (tray\tests\sync-opencode.tests.ps1), sync-strata-size.ps1 on a temp VS Code file
 # (tray\tests\sync-strata-size.tests.ps1), the Pi extension against a fake Strata /health
-# (tray\tests\pi-strata-context.tests.ps1), usage-report.ps1 on a fixture log (tray\tests\usage-report.tests.ps1), and the tray's listener (tray\ModelFinder.cs, built with
+# (tray\tests\pi-strata-context.tests.ps1), usage-report.ps1 on a fixture log (tray\tests\usage-report.tests.ps1),
+# what memory-saver.ps1 offers to close (tray\tests\memory-saver.tests.ps1), and the tray's listener (tray\ModelFinder.cs, built with
 # tray\tests\ModelFinderTests.cs on a free loopback port). No engine, no GPU; it writes only in the temp folder. Exit 1
 # means a failure.
 $ErrorActionPreference = 'Stop'
@@ -42,6 +43,10 @@ if ($LASTEXITCODE -ne 0) { $failed += 'Pi extension' }
 Write-Host '== usage report'
 & pwsh -NoProfile -File (Join-Path $Root 'tray/tests/usage-report.tests.ps1')
 if ($LASTEXITCODE -ne 0) { $failed += 'usage report' }
+
+Write-Host '== memory saver'
+& pwsh -NoProfile -File (Join-Path $Root 'tray/tests/memory-saver.tests.ps1')
+if ($LASTEXITCODE -ne 0) { $failed += 'memory saver' }
 
 Write-Host '== listener'
 $References = 'System.dll', 'System.Core.dll', 'System.Net.Http.dll', 'System.Web.Extensions.dll', 'System.Windows.Forms.dll' |
