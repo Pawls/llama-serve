@@ -317,7 +317,7 @@ profile's `gpus` says otherwise.
 
 ## Verifying changes
 
-Script tests: `.\test-model-finder.ps1` (catalog, finder, remove-model, opencode sync, started Strata size, Pi extension; no GPUs) and `.\test-switchboard.ps1` (fake
+Script tests: `.\test-model-finder.ps1` (catalog, finder, remove-model, opencode sync, started Strata size, Pi extension, memory saver; no GPUs) and `.\test-switchboard.ps1` (fake
 engines). Everything else is verified by running the real thing:
 
 | After | Do |
