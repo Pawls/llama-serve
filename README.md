@@ -768,7 +768,8 @@ round medians:
   carries it (nor did they before 0.2.31). With it, [§ Qwen4 with three slots](#qwen4-with-three-slots-measured-2026-12-10)
   measured 188 for one stream and 213 total for three on engine 0.1.76, so against batched MTP DFlash2 gains on one
   stream and is level to 6% ahead at three. Going back to MTP on a par3 size wants `"env": {"STRATA_BATCH_MTP": "1"}`
-  as well. `qwen4-35b-a3b-swift-q8-par3` was set the same way but not measured.
+  as well. `qwen4-35b-a3b-swift-q8-par3` was set the same way and measured on 2026-12-17
+  ([below](#qwen4-with-three-slots-measured-2026-12-10)).
 - **The other two-GPU sizes** have the same layout and engine path as Swift. One DFlash2 round on
   `custom-ud-q8-k-xl` gave code 226.2 / 205.2 and essay 157.6 / 148.1 (`-1352.txt`; Unsloth's Q8 was level with Swift
   on MTP, [below](#swift-qwen4-q8_k_xl-measured-2026-12-11)), tool calls 3/3. `custom-abliterated-q8-k-xl` was switched
@@ -809,7 +810,7 @@ Engine 0.1.76 with the new drafter, one round each: two GPUs code 182.7 / 176.4,
 ### Qwen4 with three slots (measured 2026-12-10)
 
 The size kept is `qwen4-35b-a3b-q8-par3` (below). `qwen4-35b-a3b-swift-q8-par3` (added 2026-12-13) is the same
-config on the Swift Q8_K_XL files ([Swift Qwen4 Q8_K_XL](#swift-qwen4-q8_k_xl-measured-2026-12-11)), not yet measured. Through the front door three streams run side by side at a median 57
+config on the Swift Q8_K_XL files ([Swift Qwen4 Q8_K_XL](#swift-qwen4-q8_k_xl-measured-2026-12-11)), measured on 2026-12-17 at the end of this section. Through the front door three streams run side by side at a median 57
 tok/s each, 174 total, first tokens after 1.1-3.4 s (one round, `logs\bench-concurrent-c3-door.jsonl`; 62 and 189
 direct on :8411).
 
@@ -875,6 +876,17 @@ A shorter context helps less than it looks: the K/V streams from RAM, but each s
 
 - **Pin the reader to a card.** Without `cuda_device` it started on GPU 0 in one of four starts, which took GPU 0's expert cache down to 4,878 and its free VRAM to 1,510 MiB (the solo Q8 config `strata-qwen4-35b-a3b-custom-ud-q8-k-xl.json` does not pin it either).
 - **The on-demand reader does not work on a split.** `"elastic": true` with `"vram_elastic": true` would load the reader only for a picture, with the expert cache giving way while it runs. But on a layer split the engine turns `--vram-elastic` off (`logs\strata.log`: "on a layer split the expert cache cannot make room for the image encoder"), so the reader started on the CPU (41.6 s).
+
+**The Swift weights (measured 2026-12-17).** `qwen4-35b-a3b-swift-q8-par3` as installed, DFlash2, engine 0.1.79, one
+start, 3 rounds (`logs\conv-cache\concurrent-swift-par3.txt`):
+
+| 1 stream | 2 streams, each / total | 3 streams, each / total | Writers during a 50k read |
+|---|---|---|---|
+| 194 | 101 / 202 | 74 / 216 | 27.1 tok/s, 1.2 s |
+
+That is level with the Unsloth weights on DFlash2 (207-213, 185-196 total, 214-226 total). 9,996 of 10,240 experts sit
+in VRAM, tool calls 3/3, and the 1080p screenshot read 23/24 codes in 3.3 s, then 1.2 s. GPU 1 is the tight card: 636 MiB
+free after load and 520 MiB after the benches, with no LOW line and no slowdown.
 
 ### Swift Qwen4 Q8_K_XL (measured 2026-12-11)
 
