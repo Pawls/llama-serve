@@ -72,6 +72,19 @@
   input[type=text], input[type=number] { width: 5.5rem; font-variant-numeric: tabular-nums; }
   input::placeholder { color: var(--faint); }
   input:hover, select:hover { border-color: #3a414c; }
+  /* One stop per rung: the track is inset so the thumb's center meets the middle of each row. */
+  .ladder { --row: 1.75rem; --thumb: 1rem; display: flex; gap: 0.6rem; }
+  .ladder input[type=range] {
+    flex: none; writing-mode: vertical-lr; direction: ltr; width: 1.25rem;
+    height: calc((var(--rungs) - 1) * var(--row) + var(--thumb)); margin: calc((var(--row) - var(--thumb)) / 2) 0;
+  }
+  .ladder ol { list-style: none; margin: 0; padding: 0; flex: 1; }
+  .ladder li { display: flex; align-items: center; justify-content: space-between; height: var(--row); }
+  .ladder li button { flex: 1; border: 0; padding: 0; line-height: var(--row); text-align: left; color: inherit; }
+  .ladder li button:hover { color: var(--accent); }
+  .ladder li.at { color: var(--accent); font-weight: 600; }
+  .ladder li.dropped { color: var(--faint); }
+  .rung-count { color: var(--muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; }
   .scale { display: flex; justify-content: space-between; color: var(--faint); font-size: 0.75rem; margin-top: 0.2rem; }
 
   button {
@@ -190,6 +203,16 @@
       <p class="hint">Type 32k, 262144 or 1M. Models with less drop out.</p>
     </fieldset>
 
+    <fieldset id="quant-filter" hidden>
+      <legend>Least accurate quant to accept</legend>
+      <div class="ladder" id="quant-ladder">
+        <input id="quant-slider" type="range" min="0" step="1" aria-label="Least accurate quant to accept">
+        <ol id="quant-rungs"></ol>
+      </div>
+      <p class="hint">Most accurate at the top. This is how closely a file follows its own full model, not how good
+        the model is: compare models by their benchmark scores.</p>
+    </fieldset>
+
     <fieldset>
       <legend>Input</legend>
       <label class="check"><input id="vision" type="checkbox"> Needs to read images</label>
@@ -304,6 +327,7 @@
       Context, images, GPUs and thinking come from the files each engine starts with. Speeds are net tokens a second
       at 2K context from README.md: router rows are one short reply each, so rough; a dash means not measured.
       Lanes marked code only use a drafter that guesses code well and prose badly.
+      The quant comes from the weights file's name.
       Benchmark scores are the publisher's, for the full-precision model: every lane and quant of a model shows the
       same number, each links to the page it came from, and a dash means the publisher gave none.
     </footer>

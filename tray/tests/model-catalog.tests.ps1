@@ -70,6 +70,10 @@ Check 'ninfer: Qwen3.8-27B, text, GPU 1, 188416' (Pick $fx 'qwen38-27b') ([order
 Check 'metadata: description, family and speed carried' (($fx.entries | Where-Object id -eq 'vision-mtp') |
     ForEach-Object { @($_.family, $_.description, $_.speed.code, $_.speed.prose) }) @('fam-a', 'A vision model with MTP.', 57, 50)
 Check 'metadata: gpu0Free reaches the entry as MiB and a note; an entry without it has neither key' @(($fx.entries | Where-Object id -eq 'vision-mtp' | ForEach-Object { @($_.gpu0FreeMiB, $_.gpu0FreeNote, $_.gpu0FreeEstimate) }) + @($fx.entries | Where-Object id -eq 'short-dflash' | ForEach-Object { ($_.PSObject.Properties.Name -contains 'gpu0FreeMiB') })) @(2048, 'nvidia-smi after load, 2026-12-14', $true, $false)
+Check 'quant: read from the weights file name, without the UD- prefix; null when the name has none' @(
+    $fx.entries | Where-Object id -in 'inkling2-mini', 'inkling2-mini-swift', 'inkling2-mini-q8', 'inkling2-mini-tune', 'vision-mtp' |
+        ForEach-Object { "$($_.id)=$($_.quant)" }) @('vision-mtp=', 'inkling2-mini=IQ4_XS', 'inkling2-mini-swift=IQ4_XS',
+    'inkling2-mini-q8=Q8_K_XL', 'inkling2-mini-tune=')
 Check 'noRefusals comes from the JSON row, false without it' @($fx.entries | Where-Object noRefusals | ForEach-Object id) @('short-dflash')
 Check 'an id with no metadata row is listed under missing, family = its id' (@($fx.missing) + @(($fx.entries |
     Where-Object id -eq 'not-in-json').family)) @('not-in-json', 'not-in-json')
@@ -275,12 +279,22 @@ ctx-size = 8192
     Check 'unused: a used model''s caches are not unused but listed under caches, with their profile' (
         @($un.caches | ForEach-Object { , @($_.profile, $_.path, $_.bytes) })) @(, @('inkling2-mini', "$disk\n\cache\inkling2-mini.pfx", 70))
     $sz = $un
+    # strata-side: weights whose names give no quant, beside sidecars whose names do.
+    Set-Content (Join-Path $strataDir 'strata-side.json') (@{ model_name = 'side'; vision = @{ mmproj = "$disk\s\mmproj-Q8_0.gguf" }
+        args = @('--max-context', '262144', '--native', "$disk\s\trunk40.gguf", '--mtp', "$disk\s\mtp-Q4_K_M.gguf") } | ConvertTo-Json)
+    Set-Content (Join-Path $strataDir 'run-side.bat') '@echo off'
+    $sidecarQuant = (Build @{ Presets = $presets; NinferScript = $ninferScript; NinferProfiles = $ninferProfiles
+        Metadata = (Join-Path $Fixtures 'model-catalog.json'); StrataDir = $strataDir }).entries | Where-Object id -eq 'side' | ForEach-Object quant
     Check 'unused: the sizes of entries are unchanged by the scan' (@(Sizes 'inkling2-mini') + @(Sizes 'q')) @(
         "$disk\n\models\ink", 670, 70, "$disk\s", 570, 570)
     Check 'Strata: the drafter and tokenizer beside the --native file are the entry''s' (Sizes 'ink') @(
         "$disk\sd\models\ink", (50 + 2 * $MiB2), (50 + 2 * $MiB2))
 }
 finally { Remove-Item $disk -Recurse -Force }
+
+Check 'Get-QuantName: BF16 and F16 count; a name with no quant gives none' @('m\A-BF16-00001-of-00002.gguf', 'A-F16.gguf', 'A-UD-Q6_K_XL.gguf', 'trunk40.gguf' |
+    ForEach-Object { "$(Get-QuantName $_)" }) @('BF16', 'F16', 'Q6_K_XL', '')
+Check 'quant: a Strata entry never takes its picture reader''s or drafter''s' $sidecarQuant $null
 
 Check 'GPU 1 alone is "gpu": 1 and nothing else' (@('{"gpu":1}', '{"gpu":[1]}', '{"gpu":[0,1]}', '{"gpu":"1"}', '{}') |
     ForEach-Object { Test-StrataGpu1 ($_ | ConvertFrom-Json) }) @($true, $false, $false, $false, $false)
@@ -321,6 +335,15 @@ Check 'the installed build saves its context cache; a -Build start leaves it alo
 $ninferFiles = (Get-NinferProfiles (Join-Path $Root 'ninfer-profiles.json')).File
 Check 'ninfer-profiles.json names files' ($ninferFiles.Count -gt 0) $true
 Check 'every .ninfer file ninfer-profiles.json names is on disk' @($ninferFiles | Where-Object { -not (Test-Path (Join-Path 'F:\AI\ninfer-3090' $_)) }) @()
+# Strata's Qwen4 runs trunk40.gguf, so its quant comes from shard 2; a drafter's quant (Q4_K_M here) is never the model's.
+Check 'real quants: a router preset, its DFlash lane, a Strata shard pair, a Strata trunk file, a ninfer artifact' @(
+    foreach ($id in 'qwen3.8-27b', 'swift-qwen3.8-27b-dflash2', 'swift-iq3_s', 'qwen4-35b-a3b-custom-ud-q8-k-xl', 'inkling2-mini-swift') {
+        ($real.entries | Where-Object id -eq $id).quant }) @('Q5_K_XL', 'Q5_K_M', 'IQ3_S', 'Q8_K_XL', 'IQ4_XS')
+# An entry whose quant the page cannot rank would vanish as soon as the quant filter is used.
+$pageUrl = ([uri](Join-Path $Root 'web\model-finder.js')).AbsoluteUri
+$unranked = & node --input-type=module -e "import { quantRank } from '$pageUrl'; console.log(process.argv.slice(1).filter(q => quantRank(q.split('=')[1]) === null).join(' '))" @(
+    $real.entries | ForEach-Object { "$($_.id)=$($_.quant)" })
+Check 'every real entry has a quant the page can rank' "$LASTEXITCODE $unranked" '0 '
 Check 'every real entry has a model-catalog.json row' (@($real.missing)) @()
 # The tag is written by hand, so a lane whose file names say it refuses nothing must not slip in without it.
 $unrestrictedName = 'uncensor|ablitera|heretic|decensor'

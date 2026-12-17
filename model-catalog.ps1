@@ -1,5 +1,5 @@
 # Builds the model finder's catalog (README.md § Using the model finder): one entry per router preset, Strata size and ninfer
-# profile, with context, images, GPUs, thinking and drafter read from the launch files (model-sources.ps1), the
+# profile, with quant, context, images, GPUs, thinking and drafter read from the launch files (model-sources.ps1), the
 # description, family, measured speed, GPU 0 room left for BoxelBuilder (gpu0Free), code-only and no-refusals flags
 # from model-catalog.json, and its files on disk
 # (model-files.ps1): location, files, bytes (each file once) and freeBytes (files no other entry uses). Beside the
@@ -28,7 +28,7 @@ $meta = Get-Content $Metadata -Raw | ConvertFrom-Json -AsHashtable
 $missing = [Collections.Generic.List[string]]::new()
 
 function New-Entry([string]$Id, [string]$Engine, [string]$ModelId, [int]$Context, [bool]$Vision, [bool]$Gpu1,
-                   [string]$Thinking, [string]$Drafter) {
+                   [string]$Thinking, [string]$Drafter, [string[]]$Weights) {
     $row = $meta.entries[$Id]
     if (-not $row) { $missing.Add($Id); $row = @{} }
     $entry = [ordered]@{
@@ -37,6 +37,7 @@ function New-Entry([string]$Id, [string]$Engine, [string]$ModelId, [int]$Context
         modelId     = $ModelId
         family      = $row.family ?? $Id
         description = $row.description ?? ''
+        quant       = Get-QuantName $Weights
         context     = $Context
         vision      = $Vision
         gpus        = if ($Gpu1) { 'gpu1' } else { 'both' }
@@ -79,16 +80,16 @@ foreach ($id in $routerPresets.Keys) {
     $devices = @($p['device'], $p['spec-draft-device']) | Where-Object { $_ }
     $gpu1 = $devices.Count -gt 0 -and -not ($devices | Where-Object { $_ -ne 'CUDA1' })
     $drafter = switch ($p['spec-type']) { 'draft-mtp' { 'mtp' } 'draft-dflash' { 'dflash' } default { $null } }
-    Add-Entry (New-Entry $id 'router' $id ([int]$p['ctx-size']) ([bool]$p['mmproj']) $gpu1 (Get-RouterThinking $p) $drafter) (Get-RouterPaths $p) @()
+    Add-Entry (New-Entry $id 'router' $id ([int]$p['ctx-size']) ([bool]$p['mmproj']) $gpu1 (Get-RouterThinking $p) $drafter $p['model']) (Get-RouterPaths $p) @()
 }
 foreach ($s in Get-StrataConfigs $StrataDir) {
-    Add-Entry (New-Entry $s.Size 'strata' $s.ModelName $s.Context $s.Vision $s.Gpu1 $null $null) $s.Paths $s.Extras
+    Add-Entry (New-Entry $s.Size 'strata' $s.ModelName $s.Context $s.Vision $s.Gpu1 $null $null $s.Weights) $s.Paths $s.Extras
 }
 $ninferDir = Get-NinferDir $NinferScript
 $caches = [Collections.Generic.List[object]]::new()
 foreach ($n in Get-NinferProfiles $NinferProfiles) {
     $cache = Join-Path $ninferDir "cache\$($n.Profile).pfx"
-    Add-Entry (New-Entry $n.Profile 'ninfer' $n.Id $n.Context $n.Vision $n.Gpu1 $null $null) (Join-Path $ninferDir $n.File) $cache
+    Add-Entry (New-Entry $n.Profile 'ninfer' $n.Id $n.Context $n.Vision $n.Gpu1 $null $null $n.File) (Join-Path $ninferDir $n.File) $cache
     if (Test-Path -LiteralPath $cache) {
         $caches.Add([ordered]@{ profile = $n.Profile; path = [IO.Path]::GetFullPath($cache); bytes = (Get-Item -LiteralPath $cache).Length })
     }

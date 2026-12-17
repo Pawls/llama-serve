@@ -235,7 +235,7 @@ Tests: `.\test-switchboard.ps1` runs the proxy against fake engines on loopback 
 
 Tray menu: **Model finder (which models fit)** opens `http://127.0.0.1:8407/`, a page that lists every router
 preset, Strata size and ninfer profile and drops the ones that miss what you need: the context (a slider from 8K to
-1M, or type `32k`, `262144` or `1M`), images, GPU 1 only (ticked by itself while Reserve GPU 0 is on), engine,
+1M, or type `32k`, `262144` or `1M`), **the least accurate quant to accept** (below), images, GPU 1 only (ticked by itself while Reserve GPU 0 is on), engine,
 thinking, code-only drafter lanes, a minimum speed and **room for BoxelBuilder** (below). Models tagged **no refusals** (uncensored) carry that badge
 beside their name, and **Only no-refusal (uncensored) models** lists just those. Click a column heading to sort by it (numbers start largest
 first, text A to Z; click again to reverse; a missing value stays last either way). **Columns** shows or hides each
@@ -255,6 +255,16 @@ without one). The tray rebuilds the list with `model-catalog.ps1` when one of th
 answers on the LAN and Tailscale at `http://<this PC>:8407/`. It needs no token: it lists only what a router client
 could list (the Load button below needs the front-door token, not the page). Without the reservation the tray says so (at every start while Share is ticked) and the page stays on this PC. If you
 ran the older `allow-switchboard.ps1`, run `allow-tray-ports.ps1` once: it adds port 8407.
+
+**Quant accuracy.** The vertical slider has one stop per quant installed, most accurate at the top; it keeps the quant it
+stands at and everything above it. The number beside each stop is how many models at that quant pass the other filters.
+At the bottom it filters nothing. The quant is read from the weights file's name (`UD-` dropped). The order follows
+three published tables that each measured many quants of one model (named at `QUANTS` in `web/model-finder.js`; `.\test-model-finder.ps1` fails on an installed quant missing from it). It
+says how closely a file follows its own full model, not which model is better: the top stop hides every Flash-Next, the family with the highest published GPQA score here.
+The **Quant** column links to a published measurement where one exists (`quants` under `families` in
+`model-catalog.json`: KL divergence and how often the next token matches the reference
+each row names: BF16, or Q8_0 for Flash-Next). Each publisher used its own
+test, so those figures compare within a family only, and the filter does not use them.
 
 **Room for BoxelBuilder.** The **GPU 0 free** column is what a model leaves free on the desktop card once loaded;
 BoxelBuilder's `gl` test tier needs 1.5 GB there for one lane and 2.5 GB for four (measured 2026-12-14, § Flash-Next

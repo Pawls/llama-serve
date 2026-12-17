@@ -326,7 +326,7 @@ const { columnList, mergeColumnState, resolveSort, fuzzyMatch } = finder;
 
 test('columnList: the name first, the fixed columns in their old order, then one column per benchmark', () => {
   const keys = columnList(families, { gpqa: { name: 'GPQA Diamond' } }).map(c => c.key);
-  assert.deepEqual(keys, ['name', 'engine', 'context', 'images', 'gpus', 'gpu0room', 'thinking', 'speed', 'prose', 'disk', 'frees',
+  assert.deepEqual(keys, ['name', 'engine', 'quant', 'context', 'images', 'gpus', 'gpu0room', 'thinking', 'speed', 'prose', 'disk', 'frees',
     'location', 'bench:gpqa', 'bench:swe']);
   const gpqa = columnList(families, { gpqa: { name: 'GPQA Diamond' } }).find(c => c.key === 'bench:gpqa');
   assert.equal(gpqa.label, 'GPQA Diamond');
@@ -539,4 +539,82 @@ test('the gpu0room column sorts most room first; unmeasured last; one-card entri
   assert.match(column.cell(roomEntries[0]).text, /4,?556/);
   assert.equal(column.cell(roomEntries[5]).text, 'all');
   assert.equal(column.cell(roomEntries[6]).text, '–');
+});
+
+// ---- Quant accuracy ----
+// The order of Q6_K_XL, Q5_K_XL, Q4_K_XL, IQ4_XS, IQ3_S, IQ3_XXS, Q2_0 is the one Strata measured on one model
+// against Q8_0 (docs/QUANTS.md in Niko1221/Strata: same top token 94.61, 94.55, 93.09, 88.91, 87.69, 84.46, 80.60%).
+
+const { quantRank, quantLadder, fitQuant } = finder;
+const quantEntries = [
+  { id: 'tiny', engine: 'strata', context: 262144, quant: 'IQ3_XXS' },
+  { id: 'near-full', engine: 'ninfer', context: 688128, quant: 'Q8_K_XL' },
+  { id: 'mid', engine: 'strata', context: 262144, quant: 'Q4_K_XL' },
+  { id: 'mid-twin', engine: 'router', context: 65536, quant: 'Q4_K_XL' },
+  { id: 'mid-small', engine: 'ninfer', context: 360448, quant: 'IQ4_XS' },
+  { id: 'unnamed', engine: 'router', context: 262144, quant: null },
+];
+
+test('quantRank follows the measured order, and a name it does not know has no rank', () => {
+  const measured = ['Q6_K_XL', 'Q5_K_XL', 'Q4_K_XL', 'IQ4_XS', 'IQ3_S', 'IQ3_XXS', 'Q2_0'];
+  assert.deepEqual([...measured].reverse().sort((a, b) => quantRank(a) - quantRank(b)), measured);
+  // KL divergence at 32K context on ukisai's Swift-1.5-Qwen3.8-27B-GGUF card.
+  const card = { Q8_0: 0.0006, Q6_K_L: 0.0014, Q5_K_M: 0.0061, Q5_K_S: 0.0069, Q4_K_L: 0.0103, Q4_K_M: 0.0134, Q4_K_S: 0.0154,
+    IQ4_XS: 0.0173, IQ3_M: 0.0380, Q3_K_L: 0.0410, Q3_K_M: 0.0562, Q3_K_S: 0.0658, IQ2_M: 0.1493, Q2_K: 0.1546, IQ2_S: 0.2589, IQ2_XS: 0.2622 };
+  const byKl = Object.keys(card).sort((a, b) => card[a] - card[b]);
+  assert.deepEqual([...byKl].reverse().sort((a, b) => quantRank(a) - quantRank(b)), byKl);
+  assert.ok(quantRank('BF16') < quantRank('Q8_K_XL'));
+  for (const name of ['F16', 'Q6_K_S', 'IQ4_NL', 'IQ3_XS']) assert.notEqual(quantRank(name), null, name);
+  for (const unknown of ['Q9_Z', undefined, null]) assert.equal(quantRank(unknown), null);
+});
+
+test('quantLadder lists each installed quant once, most accurate first, and leaves out unranked ones', () => {
+  assert.deepEqual(quantLadder(quantEntries), ['Q8_K_XL', 'Q4_K_XL', 'IQ4_XS', 'IQ3_XXS']);
+  assert.deepEqual(quantLadder([...quantEntries, { quant: 'Q9_Z' }]), ['Q8_K_XL', 'Q4_K_XL', 'IQ4_XS', 'IQ3_XXS']);
+});
+
+test('the quant filter keeps that quant and more accurate ones; unset it keeps every entry', () => {
+  assert.deepEqual(ids(filterModels(quantEntries, defaultFilters())), ids(quantEntries));
+  assert.deepEqual(ids(filterModels(quantEntries, filters({ minQuant: 'Q4_K_XL' }))), ['near-full', 'mid', 'mid-twin']);
+  assert.deepEqual(ids(filterModels(quantEntries, filters({ minQuant: 'Q8_K_XL' }))), ['near-full']);
+  assert.equal(whyHidden(quantEntries[0], filters({ minQuant: 'Q4_K_XL' })), 'quant');
+  assert.equal(whyHidden(quantEntries[5], filters({ minQuant: 'IQ3_XXS' })), 'quant');
+});
+
+test('fitQuant: a minimum always stands on a rung above the bottom, or is no minimum', () => {
+  const ladder = ['Q8_K_XL', 'Q4_K_XL', 'IQ4_XS', 'IQ3_XXS'];
+  assert.equal(fitQuant(ladder, null), null);
+  assert.equal(fitQuant(ladder, 'Q4_K_XL'), 'Q4_K_XL');
+  assert.equal(fitQuant(ladder, 'Q4_K_M'), 'Q4_K_XL');             // deleted: the last rung it still kept
+  assert.equal(fitQuant(['Q5_K_M', 'IQ3_S'], 'Q8_K_XL'), 'Q5_K_M'); // everything it kept is deleted: the top rung
+  assert.equal(fitQuant(ladder, 'IQ3_XXS'), null);                  // the bottom rung filters nothing
+  assert.equal(fitQuant(ladder, 'Q2_K'), null);
+  assert.equal(fitQuant(['Q8_K_XL'], 'Q8_K_XL'), null);             // one rung: the page shows no slider
+  assert.equal(fitQuant(ladder, 'Q9_Z'), null);
+});
+
+test('the quant column sorts most accurate first with unnamed ones last, and links a published figure to its source', () => {
+  assert.deepEqual(ids(sortModels(quantEntries, 'quant')), ['near-full', 'mid', 'mid-twin', 'mid-small', 'tiny', 'unnamed']);
+  const column = finder.COLUMNS.find(c => c.key === 'quant');
+  const measured = { fam: { quants: { Q4_K_XL: { kl: 0.056, topToken: 93.09, against: 'Q8_0', test: 'a text set', source: 'https://example.test/q' } } } };
+  const cell = column.cell({ ...quantEntries[2], family: 'fam' }, measured);
+  assert.equal(cell.text, 'Q4_K_XL');
+  assert.equal(cell.href, 'https://example.test/q');
+  for (const part of ['93.09%', '0.056', 'Q8_0', 'a text set']) assert.ok(cell.title.includes(part), part);
+  const klOnly = { fam: { quants: { Q4_K_XL: { kl: 0.1, against: 'BF16', test: 't', source: 'https://example.test/q' } } } };
+  assert.doesNotMatch(column.cell({ ...quantEntries[2], family: 'fam' }, klOnly).title, /undefined|%/);
+  assert.equal(column.cell({ ...quantEntries[0], family: 'fam' }, measured).href, undefined);
+  assert.equal(column.cell(quantEntries[5], {}).text, '–');
+});
+
+test('model-catalog.json: every published quant figure is for a ranked quant and names its test and source', () => {
+  const rows = Object.entries(shipped.families).flatMap(([family, row]) =>
+    Object.entries(row.quants ?? {}).map(([quant, figure]) => ({ where: family + ' / ' + quant, quant, figure })));
+  assert.ok(rows.length > 0, 'no quant figures');
+  for (const { where, quant, figure } of rows) {
+    assert.notEqual(quantRank(quant), null, where + ': unranked');
+    assert.equal(typeof figure.kl, 'number', where + ': kl');
+    assert.ok(figure.against && figure.test, where + ': against and test');
+    assert.match(figure.source, /^https:\/\/\S+$/, where + ': source');
+  }
 });
