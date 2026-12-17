@@ -85,14 +85,13 @@ $KnownApps = @(
 # parent tool), the editors and agents doing work, and the servers this repo runs.
 $NeverCloseNames = @(
     'explorer', 'LlamaTray', 'llama-server', 'strata', 'strata-vision',
-    'pwsh', 'powershell', 'cmd', 'conhost', 'OpenConsole', 'WindowsTerminal', 'bash', 'sh', 'git', 'ssh',
+    'pwsh', 'powershell', 'cmd', 'conhost', 'OpenConsole', 'WindowsTerminal', 'mintty', 'bash', 'sh', 'git', 'ssh',
     'python', 'pythonw', 'node', 'java', 'javaw', 'uv',
     'Code', 'claude', 'msedgewebview2', 'Taskmgr'
 )
-# Paths whose processes belong to drivers, security software or Store apps (which cannot be relaunched by path), or to
-# Git for Windows, whose tail, grep and sleep run under other programs' shells.
+# Paths whose processes belong to drivers, security software or Store apps (which cannot be relaunched by path).
 $NeverClosePathPatterns = @(
-    "$env:windir\*", "$env:ProgramFiles\Git\*", '*\NVIDIA Corporation\*', '*\Realtek\*', '*\Intel\*', '*\WindowsApps\*',
+    "$env:windir\*", '*\NVIDIA Corporation\*', '*\Realtek\*', '*\Intel\*', '*\WindowsApps\*',
     '*\Windows Defender\*', '*\Microsoft\EdgeWebView\*'
 )
 
@@ -159,18 +158,48 @@ function Test-WindowsProgram([string]$path) {
     return $subsystemAt -ge 0 -and $subsystemAt + 2 -le $length -and [BitConverter]::ToUInt16($header, $subsystemAt) -eq 2
 }
 
+# A process and its ancestors within the group, nearest first.
+function Get-Ancestry($process, $byId) {
+    $seen = @{}
+    while ($process -and -not $seen.ContainsKey($process.ProcessId)) {
+        $seen[$process.ProcessId] = $true
+        $process
+        $process = $byId[$process.ParentProcessId]
+    }
+}
+
+# The processes of an install folder that are its app: the Windows programs, the command-line programs they started,
+# and a command-line launcher that started one. Any other command-line program there is a tool some other program runs.
+function Select-AppProcesses($members) {
+    $byId = @{}
+    foreach ($member in $members) { $byId[$member.ProcessId] = $member }
+    $windows = @{}
+    foreach ($member in $members) { if (Test-WindowsProgram $member.ExecutablePath) { $windows[$member.ProcessId] = $true } }
+    $launchers = @{}
+    foreach ($id in $windows.Keys) { foreach ($step in Get-Ancestry $byId[$id] $byId) { $launchers[$step.ProcessId] = $true } }
+    $members | Where-Object {
+        $launchers.ContainsKey($_.ProcessId) -or (Get-Ancestry $_ $byId | Where-Object { $windows.ContainsKey($_.ProcessId) })
+    }
+}
+
 function Get-OtherAppGroups($processes) {
     $knownNames = $KnownApps | ForEach-Object { $_.Processes }
     $processes | Where-Object { Test-OfferedAsOther $_ $knownNames } |
         Group-Object { Get-InstallFolder $_.ExecutablePath } |
-        Where-Object { ($_.Group | Measure-Object PrivateMB -Sum).Sum -ge $MinOtherMB } |
-        Where-Object { $_.Group.ExecutablePath | Sort-Object -Unique | Where-Object { Test-WindowsProgram $_ } }
+        ForEach-Object { [pscustomobject]@{ Name = $_.Name; Group = @(Select-AppProcesses $_.Group) } } |
+        Where-Object { ($_.Group | Measure-Object PrivateMB -Sum).Sum -ge $MinOtherMB }
+}
+
+# The Windows programs a root process stands for: itself, or the ones a command-line launcher started.
+function Get-TopPrograms($process, $members) {
+    if (Test-WindowsProgram $process.ExecutablePath) { return $process }
+    foreach ($child in $members | Where-Object ParentProcessId -eq $process.ProcessId) { Get-TopPrograms $child $members }
 }
 
 function Get-OtherAppRows($processes) {
     foreach ($group in Get-OtherAppGroups $processes) {
-        $roots = @(Get-RootProcesses $group.Group)
-        $description = (Get-Item $roots[0].ExecutablePath).VersionInfo.FileDescription
+        $programs = @(Get-RootProcesses $group.Group | ForEach-Object { Get-TopPrograms $_ $group.Group })
+        $description = (Get-Item $programs[0].ExecutablePath).VersionInfo.FileDescription
         [pscustomobject]@{
             Id = "other:$($group.Name)"; Kind = 'other'; CanClose = $true
             Name = if ("$description".Trim()) { "$description".Trim() } else { Split-Path $group.Name -Leaf }
@@ -262,14 +291,16 @@ function Test-UserLaunched($root, $processes) {
     return $parent.BaseName -in @('explorer', 'svchost', 'sihost', 'userinit')
 }
 
-# Outputs how to start the app again: one entry per Windows program the user or logon launched. The app starts its own
-# command-line helpers.
+# Outputs how to start the app again: one entry per Windows program the user or logon launched, directly or through a
+# command-line launcher. The app starts its own command-line helpers.
 function Close-OtherApp($group, $processes) {
     $members = @($group.Group)
     $memberIds = $members.ProcessId
     foreach ($root in Get-RootProcesses $members) {
-        if (-not (Test-UserLaunched $root $processes) -or -not (Test-WindowsProgram $root.ExecutablePath)) { continue }
-        [pscustomobject]@{ Path = $root.ExecutablePath; Arguments = Get-Arguments $root.CommandLine $root.ExecutablePath }
+        if (-not (Test-UserLaunched $root $processes)) { continue }
+        foreach ($program in Get-TopPrograms $root $members) {
+            [pscustomobject]@{ Path = $program.ExecutablePath; Arguments = Get-Arguments $program.CommandLine $program.ExecutablePath }
+        }
     }
 
     foreach ($member in $members) {
