@@ -333,7 +333,7 @@ Check 'real quants: a router preset, its DFlash lane, a Strata shard pair, a Str
 $pageUrl = ([uri](Join-Path $Root 'web\model-finder.js')).AbsoluteUri
 $unranked = & node --input-type=module -e "import { quantRank } from '$pageUrl'; console.log(process.argv.slice(1).filter(q => quantRank(q.split('=')[1]) === null).join(' '))" @(
     $real.entries | ForEach-Object { "$($_.id)=$($_.quant)" })
-Check 'every real entry has a quant the page can rank' "$unranked" ''
+Check 'every real entry has a quant the page can rank' "$LASTEXITCODE $unranked" '0 '
 Check 'every real entry has a model-catalog.json row' (@($real.missing)) @()
 # The tag is written by hand, so a lane whose file names say it refuses nothing must not slip in without it.
 $unrestrictedName = 'uncensor|ablitera|heretic|decensor'

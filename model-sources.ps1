@@ -6,6 +6,7 @@
 #   Get-NinferProfiles <ninfer-profiles.json> one row per profile, the default first
 #   Get-RouterPaths <preset>              the model files a router preset names, its weights first
 #   Get-NinferDir <start-ninfer.ps1>      the folder the profiles' File paths are relative to
+#   Get-QuantName <paths>                 the quant the first weights file name that has one gives, or $null
 # Strata and ninfer rows carry Paths (weights first) and Extras (files counted only when they exist). Nothing here
 # reads the model files: sizes are model-files.ps1's.
 
@@ -27,6 +28,14 @@ function Get-RouterPresets([string]$Path) {
 
 function Get-RouterPaths($Preset) {
     @($Preset['model'], $Preset['mmproj'], $Preset['spec-draft-model']) | Where-Object { $_ }
+}
+
+# Pass weights files only: a drafter's name carries its own quant. The UD- prefix (Unsloth's dynamic mix) is dropped, as
+# publishers write Q8_K_XL both with and without it.
+function Get-QuantName([string[]]$Paths) {
+    foreach ($path in $Paths) {
+        if ([IO.Path]::GetFileName($path) -cmatch '(?<![A-Za-z0-9])I?Q\d(?:_[A-Z0-9]+)+') { return $Matches[0] }
+    }
 }
 
 # The args flags and config keys that name model files or folders. vision.model repeats --native, and

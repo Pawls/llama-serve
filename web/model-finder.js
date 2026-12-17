@@ -5,7 +5,7 @@
 export const ENGINES = ['router', 'strata', 'ninfer'];
 
 export function defaultFilters() {
-  return { minContext: 0, vision: false, gpu1Only: false, engines: [...ENGINES],
+  return { minContext: 0, minQuant: null, vision: false, gpu1Only: false, engines: [...ENGINES],
     thinking: 'any', hideCodeOnly: false, minSpeed: 0, noRefusalsOnly: false,
     boxelRoom: 'any', boxelRoomUnmeasured: false };
 }
@@ -30,12 +30,42 @@ export function gpu0Room(e) {
 
 const ROOM_RANK = { one: 1, full: 2 };
 
+// GGUF quants, most accurate first. Strata measured Q6_K_XL, Q5_K_XL, Q4_K_XL, IQ4_XS, IQ3_S, IQ3_XXS and Q2_0 in this
+// order on one model (docs/QUANTS.md in Niko1221/Strata); the rest are placed by bits per weight. The order says how
+// closely a file follows its own full-precision model, not which model is better.
+const QUANTS = ['Q8_K_XL', 'Q8_0', 'Q6_K_XL', 'Q6_K', 'Q5_K_XL', 'Q5_K_M', 'Q5_K_S', 'Q4_K_XL', 'Q4_K_M', 'Q4_K_S', 'IQ4_XS',
+  'Q3_K_XL', 'Q3_K_L', 'Q3_K_M', 'IQ3_M', 'IQ3_S', 'Q3_K_S', 'IQ3_XXS', 'Q2_K_XL', 'Q2_K', 'IQ2_M', 'IQ2_S', 'IQ2_XS', 'Q2_0', 'IQ2_XXS', 'IQ1_M', 'IQ1_S'];
+
+// A quant's place in that order, 0 the most accurate; null for a name not in it.
+export function quantRank(quant) {
+  const at = QUANTS.indexOf(quant);
+  return at < 0 ? null : at;
+}
+
+// The rungs of the quant filter: each ranked quant the entries use, most accurate first.
+export function quantLadder(entries) {
+  const used = new Set(entries.map(e => e.quant));
+  return QUANTS.filter(quant => used.has(quant));
+}
+
+// The rung a minimum stands at: the last one it keeps, the bottom one for no minimum.
+export function ladderPosition(ladder, minQuant) {
+  if (!minQuant) return Math.max(0, ladder.length - 1);
+  return Math.max(0, ladder.findLastIndex(quant => quantRank(quant) <= quantRank(minQuant)));
+}
+
+function meetsQuant(e, minQuant) {
+  const rank = quantRank(e.quant);
+  return rank !== null && rank <= quantRank(minQuant);
+}
+
 const THINKS = new Set(['on', 'always']);
 
 // The first filter an entry fails, or null when it fits. The order is the order of the filter panel.
 export function whyHidden(e, filters) {
   if (filters.noRefusalsOnly && !e.noRefusals) return 'noRefusals';
   if (e.context < filters.minContext) return 'context';
+  if (filters.minQuant && !meetsQuant(e, filters.minQuant)) return 'quant';
   if (filters.vision && !e.vision) return 'images';
   if (filters.gpu1Only && e.gpus !== 'gpu1') return 'gpus';
   if (!filters.engines.includes(e.engine)) return 'engine';
@@ -80,6 +110,18 @@ export function benchOf(key) {
 const ENGINE_NAMES = { router: 'Router', strata: 'Strata', ninfer: 'ninfer' };
 const exactBytes = bytes => bytes == null ? '' : bytes.toLocaleString('en-US') + ' bytes';
 
+// A quant and, where someone published it, how closely that file follows the full model (families' "quants" in
+// model-catalog.json).
+function quantCell(e, families) {
+  if (!e.quant) return { text: '–', className: 'muted', title: 'the file name does not say' };
+  const figure = families?.[e.family]?.quants?.[e.quant];
+  if (!figure) return { text: e.quant, title: 'no published accuracy figure for this file' };
+  const agreement = figure.topToken ? 'picks the same next token ' + figure.topToken + '% of the time, ' : '';
+  return { text: e.quant, href: figure.source,
+    title: 'Against ' + figure.against + ': ' + agreement + 'KL divergence ' + figure.kl + ' (0 is identical). Test: ' + figure.test
+      + '. Other models were tested differently, so their figures do not compare. Opens the source.' };
+}
+
 // The table's columns. `value(e, families)` is what a column sorts by (null or undefined sorts last both ways);
 // `first` is the direction a first click sorts in, numbers largest first and text A to Z; `cell(e, families)` is
 // what a row shows: {text, className, title, href}. The name column is drawn by the page, with its Load button.
@@ -87,6 +129,9 @@ export const COLUMNS = [
   { key: 'name', label: 'Model', value: e => e.id, first: 'asc' },
   { key: 'engine', label: 'Engine', value: e => ENGINE_NAMES[e.engine] ?? e.engine, first: 'asc',
     cell: e => ({ text: ENGINE_NAMES[e.engine] ?? String(e.engine) }) },
+  { key: 'quant', label: 'Quant', value: e => quantRank(e.quant), first: 'asc',
+    title: 'How far the weights are compressed, most accurate first. A link opens a published measurement of that file.',
+    cell: quantCell },
   { key: 'context', label: 'Context', numeric: true, value: e => e.context, first: 'desc',
     cell: e => ({ text: e.context ? formatContext(e.context) : '–' }) },
   { key: 'images', label: 'Images', value: e => e.vision ? 1 : 0, first: 'desc',
@@ -342,6 +387,7 @@ const CONTEXT_MIN_LOG = 13, CONTEXT_MAX_LOG = 20;   // the slider runs 8K to 1M 
 const HIDDEN_REASONS = {
   noRefusals: () => 'can refuse requests',
   context: e => 'context ' + formatContext(e.context),
+  quant: e => e.quant ? 'quant ' + e.quant : 'quant not known',
   images: () => 'no images',
   gpus: () => 'needs both GPUs',
   engine: e => ENGINE_NAMES[e.engine] + ' is unticked',
@@ -625,6 +671,34 @@ function startPage() {
     return tr;
   }
 
+  // The quant ladder: one rung per installed quant beside the slider, with how many models at that quant pass every
+  // other filter. The bottom rung sets no minimum, so a less accurate model added later is not hidden.
+  function showLadder(matched) {
+    const ladder = quantLadder(state.entries);
+    const position = ladderPosition(ladder, state.filters.minQuant);
+    const slider = $('quant-slider');
+    $('quant-filter').hidden = ladder.length < 2;
+    $('quant-ladder').style.setProperty('--rungs', ladder.length);
+    slider.max = Math.max(0, ladder.length - 1);
+    slider.value = position;
+    slider.setAttribute('aria-valuetext', state.filters.minQuant ? ladder[position] + ' or more accurate' : 'any');
+    const others = filterModels(matched, { ...state.filters, minQuant: null });
+    $('quant-rungs').replaceChildren(...ladder.map((quant, i) => {
+      const li = cell('li', null, i === position ? 'at' : i > position ? 'dropped' : '');
+      const button = cell('button', quant);
+      button.type = 'button';
+      button.tabIndex = -1;   // the slider is the keyboard's way in
+      button.addEventListener('click', () => setRung(i));
+      li.append(button, cell('span', String(others.filter(e => e.quant === quant).length), 'rung-count'));
+      return li;
+    }));
+  }
+
+  function setRung(position) {
+    const ladder = quantLadder(state.entries);
+    update(f => { f.minQuant = position >= ladder.length - 1 ? null : ladder[position]; });
+  }
+
   function render() {
     const f = state.filters;
     state.loaded = loadedIds(state.status, state.entries);
@@ -657,6 +731,7 @@ function startPage() {
     explainSort(sort);
 
     const matched = state.entries.filter(e => fuzzyMatch(state.query, e));
+    showLadder(matched);
     const sorted = list => sortModels(list, sort.key, sort.dir, state.families);
     const fitting = sorted(filterModels(matched, f));
     const rest = sorted(matched.filter(e => whyHidden(e, f) !== null));
@@ -689,6 +764,14 @@ function startPage() {
     if (tokens === null) { ev.target.setCustomValidity('Type a size such as 32k, 262144 or 1M.'); ev.target.reportValidity(); return; }
     ev.target.setCustomValidity('');
     update(f => { f.minContext = tokens; });
+  });
+  $('quant-slider').addEventListener('input', ev => setRung(Number(ev.target.value)));
+  // Firefox moves a top-to-bottom slider down on Arrow Up, Chromium up, so the page moves the thumb itself.
+  $('quant-slider').addEventListener('keydown', ev => {
+    const step = { ArrowUp: -1, ArrowDown: 1 }[ev.key];
+    if (!step) return;
+    ev.preventDefault();
+    setRung(Math.max(0, Number(ev.target.value) + step));
   });
   $('vision').addEventListener('change', ev => update(f => { f.vision = ev.target.checked; }));
   for (const id of ['gpu-any', 'gpu-1']) {
