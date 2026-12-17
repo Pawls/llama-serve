@@ -6,8 +6,29 @@ export const ENGINES = ['router', 'strata', 'ninfer'];
 
 export function defaultFilters() {
   return { minContext: 0, vision: false, gpu1Only: false, engines: [...ENGINES],
-    thinking: 'any', hideCodeOnly: false, minSpeed: 0, noRefusalsOnly: false };
+    thinking: 'any', hideCodeOnly: false, minSpeed: 0, noRefusalsOnly: false,
+    boxelRoom: 'any', boxelRoomUnmeasured: false };
 }
+
+// BoxelBuilder's gl test tier opens its OpenGL contexts on GPU 0 and needs 1.5 GB there for one lane (-n 1) and
+// 2.5 GB for four (-n 4); README § Flash-Next IQ3_XXS with room on GPU 0.
+export const BOXEL_ONE_MIB = 1536;
+export const BOXEL_FULL_MIB = 2560;
+// A figure read right after a load (the engine's start log, nvidia-smi) is an upper bound: with stock IQ3_XXS
+// nvidia-smi read 1,791 MiB after load and a lane later saw 265. Until a row is measured after a long request
+// (no gpu0FreeEstimate), it must clear each bar by this much.
+export const ESTIMATE_MARGIN_MIB = 1024;
+
+// What a loaded entry leaves free on GPU 0 for those lanes: full, one, none, or unknown (nobody measured it). An
+// entry on GPU 1 alone never touches GPU 0. gpu0FreeMiB comes from model-catalog.json (an estimate: README says where).
+export function gpu0Room(e) {
+  if (e.gpus === 'gpu1') return 'full';
+  if (e.gpu0FreeMiB == null) return 'unknown';
+  const mib = e.gpu0FreeMiB - (e.gpu0FreeEstimate ? ESTIMATE_MARGIN_MIB : 0);
+  return mib >= BOXEL_FULL_MIB ? 'full' : mib >= BOXEL_ONE_MIB ? 'one' : 'none';
+}
+
+const ROOM_RANK = { one: 1, full: 2 };
 
 const THINKS = new Set(['on', 'always']);
 
@@ -21,6 +42,11 @@ export function whyHidden(e, filters) {
   if (filters.thinking !== 'any' && (filters.thinking === 'thinks') !== THINKS.has(e.thinking)) return 'thinking';
   if (filters.hideCodeOnly && e.codeOnly) return 'codeOnly';
   if (filters.minSpeed && (e.speed?.code ?? 0) < filters.minSpeed) return 'speed';
+  if (filters.boxelRoom !== 'any') {
+    const room = gpu0Room(e);
+    const fits = (ROOM_RANK[room] ?? 0) >= ROOM_RANK[filters.boxelRoom];
+    if (!fits && !(room === 'unknown' && filters.boxelRoomUnmeasured)) return 'room';
+  }
   return null;
 }
 
@@ -67,6 +93,17 @@ export const COLUMNS = [
     cell: e => ({ text: e.vision ? 'yes' : 'no', className: e.vision ? '' : 'muted' }) },
   { key: 'gpus', label: 'GPUs', value: e => e.gpus === 'gpu1' ? 'GPU 1' : 'both', first: 'asc',
     cell: e => ({ text: e.gpus === 'gpu1' ? 'GPU 1' : 'both' }) },
+  { key: 'gpu0room', label: 'GPU 0 free', numeric: true, first: 'desc',
+    title: 'VRAM left free on GPU 0 once the model is loaded (an estimate; the tooltip says where it came from). '
+      + 'BoxelBuilder\'s gl tests need 1.5 GB for one lane, 2.5 GB for four.',
+    value: e => e.gpus === 'gpu1' ? Number.MAX_SAFE_INTEGER : e.gpu0FreeMiB,
+    cell: e => {
+      const room = gpu0Room(e);
+      if (room === 'unknown') return { text: '–', className: 'muted', title: 'not measured' };
+      const text = e.gpus === 'gpu1' ? 'all' : (e.gpu0FreeEstimate ? '~' : '') + e.gpu0FreeMiB.toLocaleString('en-US') + ' MiB';
+      const title = e.gpus === 'gpu1' ? 'GPU 1 only: GPU 0 is untouched' : (e.gpu0FreeNote ?? '') + (e.gpu0FreeEstimate ? ' (read after load, so the filter takes ' + ESTIMATE_MARGIN_MIB + ' MiB off)' : '');
+      return { text, className: 'room-' + room, title };
+    } },
   { key: 'thinking', label: 'Thinking', value: e => e.thinking == null ? null : thinkingName(e.thinking), first: 'asc',
     cell: e => ({ text: e.thinking == null ? '–' : thinkingName(e.thinking) }) },
   { key: 'speed', label: 'Code t/s', numeric: true, value: e => e.speed?.code, first: 'desc',
@@ -310,6 +347,8 @@ const HIDDEN_REASONS = {
   engine: e => ENGINE_NAMES[e.engine] + ' is unticked',
   thinking: e => 'thinking: ' + thinkingName(e.thinking).toLowerCase(),
   codeOnly: () => 'code-only drafter',
+  room: e => gpu0Room(e) === 'unknown' ? 'GPU 0 room not measured'
+    : 'leaves ' + (e.gpu0FreeMiB ?? 0).toLocaleString('en-US') + ' MiB on GPU 0',
   speed: e => e.speed?.code ? e.speed.code + ' t/s on code' : 'speed not measured',
 };
 
@@ -604,6 +643,8 @@ function startPage() {
     $('code-only').checked = f.hideCodeOnly;
     $('no-refusals').checked = f.noRefusalsOnly;
     $('min-speed').value = f.minSpeed || '';
+    $('boxel-room-' + f.boxelRoom).checked = true;
+    $('boxel-unmeasured').checked = f.boxelRoomUnmeasured;
     $('reserved').hidden = !state.status?.reserve_gpu0;
     const door = doorBlocker(state.status, location.hostname);
     $('door').hidden = door === null;
@@ -662,6 +703,10 @@ function startPage() {
   }
   $('no-refusals').addEventListener('change', ev => update(f => { f.noRefusalsOnly = ev.target.checked; }));
   $('code-only').addEventListener('change', ev => update(f => { f.hideCodeOnly = ev.target.checked; }));
+  for (const value of ['any', 'one', 'full']) {
+    $('boxel-room-' + value).addEventListener('change', () => update(f => { f.boxelRoom = value; }));
+  }
+  $('boxel-unmeasured').addEventListener('change', ev => update(f => { f.boxelRoomUnmeasured = ev.target.checked; }));
   $('min-speed').addEventListener('input', ev => update(f => { f.minSpeed = Math.max(0, Number(ev.target.value) || 0); }));
   $('search').addEventListener('input', ev => { state.query = ev.target.value; render(); });
   $('columns-button').addEventListener('click', () => toggleColumnPanel($('columns-panel').hidden));

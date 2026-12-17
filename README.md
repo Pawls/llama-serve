@@ -236,7 +236,7 @@ Tests: `.\test-switchboard.ps1` runs the proxy against fake engines on loopback 
 Tray menu: **Model finder (which models fit)** opens `http://127.0.0.1:8407/`, a page that lists every router
 preset, Strata size and ninfer profile and drops the ones that miss what you need: the context (a slider from 8K to
 1M, or type `32k`, `262144` or `1M`), images, GPU 1 only (ticked by itself while Reserve GPU 0 is on), engine,
-thinking, code-only drafter lanes and a minimum speed. Models tagged **no refusals** (uncensored) carry that badge
+thinking, code-only drafter lanes, a minimum speed and **room for BoxelBuilder** (below). Models tagged **no refusals** (uncensored) carry that badge
 beside their name, and **Only no-refusal (uncensored) models** lists just those. Click a column heading to sort by it (numbers start largest
 first, text A to Z; click again to reverse; a missing value stays last either way). **Columns** shows or hides each
 column and moves it up or down; dragging a heading onto another also moves it, just before that one. The search field
@@ -255,6 +255,15 @@ without one). The tray rebuilds the list with `model-catalog.ps1` when one of th
 answers on the LAN and Tailscale at `http://<this PC>:8407/`. It needs no token: it lists only what a router client
 could list (the Load button below needs the front-door token, not the page). Without the reservation the tray says so (at every start while Share is ticked) and the page stays on this PC. If you
 ran the older `allow-switchboard.ps1`, run `allow-tray-ports.ps1` once: it adds port 8407.
+
+**Room for BoxelBuilder.** The **GPU 0 free** column is what a model leaves free on the desktop card once loaded;
+BoxelBuilder's `gl` test tier needs 1.5 GB there for one lane and 2.5 GB for four (measured 2026-12-14, § Flash-Next
+IQ3_XXS with room on GPU 0). The filter keeps models that leave 1.5 or 2.5 GB. A model on GPU 1 alone shows **all** and
+always passes; one nobody measured shows a dash and is hidden by the filter unless **Keep models nobody measured** is
+ticked. The figures are `gpu0Free` rows in `model-catalog.json`, each with a note saying where it came from: most are
+the engine's own `VRAM free with everything loaded` start-log line, an estimate (it differed from `nvidia-smi` before),
+and none was taken while BoxelBuilder ran, so a lane's own VRAM is not in them. A figure read right after a load is an upper bound (stock IQ3_XXS read 1,791 MiB after load and a lane later saw 265), so a row marked `"estimate": true` must clear each bar by 1,024 MiB; a row measured after a long request drops the flag. Router presets have no figure yet.
+Plan: [plans/boxel-coexist-profiles.md](./plans/boxel-coexist-profiles.md).
 
 **Deleting a model.** **Delete** asks the front door what removing that entry would do and shows it before anything
 happens: every file it deletes with its size and every other path that names it (a hardlink in `models\llm\hub`, the

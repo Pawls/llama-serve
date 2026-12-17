@@ -111,6 +111,9 @@
   .id { display: flex; align-items: center; gap: 0.6rem; font-weight: 600; }
   .desc { color: var(--muted); font-size: 0.86rem; margin-top: 0.15rem; max-width: 62ch; }
   .muted { color: var(--faint); }
+  .room-full, td.sorted.room-full { color: var(--ok); }
+  .room-one, td.sorted.room-one { color: var(--accent); }
+  .room-none, td.sorted.room-none { color: var(--warn); }
   td.path { color: var(--muted); font-size: 0.86rem; }
   .loaded, .no-refusals { font-size: 0.72rem; font-weight: 600; border: 1px solid; border-radius: 999px; padding: 0 0.5rem; white-space: nowrap; }
   .loaded { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
@@ -221,6 +224,14 @@
         <input id="min-speed" type="number" min="0" step="10" placeholder="0">
         <span class="muted">t/s on code</span>
       </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Room for BoxelBuilder</legend>
+      <label class="check"><input id="boxel-room-any" type="radio" name="boxel-room"> Any</label>
+      <label class="check"><input id="boxel-room-one" type="radio" name="boxel-room"> One gl lane (1.5 GB free on GPU 0)</label>
+      <label class="check"><input id="boxel-room-full" type="radio" name="boxel-room"> Four lanes (2.5 GB free on GPU 0)</label>
+      <label class="check"><input id="boxel-unmeasured" type="checkbox"> Keep models nobody measured</label>
     </fieldset>
 
     <button id="reset" type="button">Clear filters</button>

@@ -326,7 +326,7 @@ const { columnList, mergeColumnState, resolveSort, fuzzyMatch } = finder;
 
 test('columnList: the name first, the fixed columns in their old order, then one column per benchmark', () => {
   const keys = columnList(families, { gpqa: { name: 'GPQA Diamond' } }).map(c => c.key);
-  assert.deepEqual(keys, ['name', 'engine', 'context', 'images', 'gpus', 'thinking', 'speed', 'prose', 'disk', 'frees',
+  assert.deepEqual(keys, ['name', 'engine', 'context', 'images', 'gpus', 'gpu0room', 'thinking', 'speed', 'prose', 'disk', 'frees',
     'location', 'bench:gpqa', 'bench:swe']);
   const gpqa = columnList(families, { gpqa: { name: 'GPQA Diamond' } }).find(c => c.key === 'bench:gpqa');
   assert.equal(gpqa.label, 'GPQA Diamond');
@@ -486,4 +486,57 @@ test('"no refusals only" keeps the tagged entries and says why the others are hi
   assert.deepEqual(ids(filterModels(list, filters({ noRefusalsOnly: true }))), ['no-refusals']);
   assert.equal(whyHidden(entries[0], filters({ noRefusalsOnly: true })), 'noRefusals');
   assert.equal(whyHidden(entries[0], defaultFilters()), null);
+});
+
+// ---- Room for BoxelBuilder's gl tier on GPU 0 ----
+// Source figures: README § Flash-Next IQ3_XXS with room on GPU 0 (a lane needs 1.5 GB at -n 1, 2.5 GB at -n 4).
+
+const { BOXEL_ONE_MIB, BOXEL_FULL_MIB, ESTIMATE_MARGIN_MIB, gpu0Room } = finder;
+const roomEntries = [
+  { id: 'roomy', engine: 'strata', context: 262144, gpus: 'both', gpu0FreeMiB: 4556 },
+  { id: 'edge-full', engine: 'strata', context: 262144, gpus: 'both', gpu0FreeMiB: 2560 },
+  { id: 'one-lane', engine: 'strata', context: 262144, gpus: 'both', gpu0FreeMiB: 1557 },
+  { id: 'edge-one', engine: 'strata', context: 262144, gpus: 'both', gpu0FreeMiB: 1536 },
+  { id: 'tight', engine: 'strata', context: 262144, gpus: 'both', gpu0FreeMiB: 636 },
+  { id: 'single-card', engine: 'router', context: 262144, gpus: 'gpu1' },
+  { id: 'unmeasured', engine: 'router', context: 262144, gpus: 'both' },
+];
+
+test('gpu0Room: thresholds are 1.5 and 2.5 GB, a one-card entry never touches GPU 0, no figure is unknown', () => {
+  assert.equal(BOXEL_ONE_MIB, 1536);
+  assert.equal(BOXEL_FULL_MIB, 2560);
+  const room = id => gpu0Room(roomEntries.find(e => e.id === id));
+  assert.deepEqual(['roomy', 'edge-full', 'one-lane', 'edge-one', 'tight', 'single-card', 'unmeasured'].map(room),
+    ['full', 'full', 'one', 'one', 'none', 'full', 'unknown']);
+});
+
+test('gpu0Room: a start-log estimate must clear each bar by the margin; a measured figure need not', () => {
+  assert.equal(ESTIMATE_MARGIN_MIB, 1024);
+  const room = (mib, estimate) => gpu0Room({ gpus: 'both', gpu0FreeMiB: mib, gpu0FreeEstimate: estimate });
+  assert.equal(room(1557, true), 'none');            // 1,557 - 1,024 is under 1,536
+  assert.equal(room(1557, false), 'one');
+  assert.equal(room(2560 + 1024, true), 'full');
+  assert.equal(room(2560 + 1023, true), 'one');
+  assert.equal(room(1536 + 1023, true), 'none');
+});
+
+test('the room filter: "one" keeps entries with room for a lane, "full" for four; unmeasured hide until asked for', () => {
+  assert.deepEqual(ids(filterModels(roomEntries, filters({ boxelRoom: 'any' }))), ids(roomEntries));
+  assert.deepEqual(ids(filterModels(roomEntries, filters({ boxelRoom: 'one' }))),
+    ['roomy', 'edge-full', 'one-lane', 'edge-one', 'single-card']);
+  assert.deepEqual(ids(filterModels(roomEntries, filters({ boxelRoom: 'full' }))),
+    ['roomy', 'edge-full', 'single-card']);
+  assert.deepEqual(ids(filterModels(roomEntries, filters({ boxelRoom: 'one', boxelRoomUnmeasured: true }))),
+    ['roomy', 'edge-full', 'one-lane', 'edge-one', 'single-card', 'unmeasured']);
+  assert.equal(whyHidden(roomEntries[4], filters({ boxelRoom: 'one' })), 'room');
+});
+
+test('the gpu0room column sorts most room first; unmeasured last; one-card entries first', () => {
+  const column = finder.columnList({}, {}).find(c => c.key === 'gpu0room');
+  assert.ok(column);
+  assert.deepEqual(ids(sortModels(roomEntries, 'gpu0room')),
+    ['single-card', 'roomy', 'edge-full', 'one-lane', 'edge-one', 'tight', 'unmeasured']);
+  assert.match(column.cell(roomEntries[0]).text, /4,?556/);
+  assert.equal(column.cell(roomEntries[5]).text, 'all');
+  assert.equal(column.cell(roomEntries[6]).text, '–');
 });

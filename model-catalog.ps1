@@ -1,6 +1,7 @@
 # Builds the model finder's catalog (README.md § Using the model finder): one entry per router preset, Strata size and ninfer
 # profile, with context, images, GPUs, thinking and drafter read from the launch files (model-sources.ps1), the
-# description, family, measured speed, code-only and no-refusals flags from model-catalog.json, and its files on disk
+# description, family, measured speed, GPU 0 room left for BoxelBuilder (gpu0Free), code-only and no-refusals flags
+# from model-catalog.json, and its files on disk
 # (model-files.ps1): location, files, bytes (each file once) and freeBytes (files no other entry uses). Beside the
 # entries: unused (folders and files under the model roots no entry uses) and caches (each ninfer profile's context
 # cache). The tray runs
@@ -30,7 +31,7 @@ function New-Entry([string]$Id, [string]$Engine, [string]$ModelId, [int]$Context
                    [string]$Thinking, [string]$Drafter) {
     $row = $meta.entries[$Id]
     if (-not $row) { $missing.Add($Id); $row = @{} }
-    [ordered]@{
+    $entry = [ordered]@{
         id          = $Id
         engine      = $Engine
         modelId     = $ModelId
@@ -46,6 +47,13 @@ function New-Entry([string]$Id, [string]$Engine, [string]$ModelId, [int]$Context
         noRefusals  = [bool]$row.noRefusals
         speed       = $row.speed
     }
+    # What the model leaves free on GPU 0 for BoxelBuilder's gl tier; only rows someone measured carry it.
+    if ($row.gpu0Free) {
+        $entry.gpu0FreeMiB = [int]$row.gpu0Free.mib
+        $entry.gpu0FreeNote = $row.gpu0Free.note
+        $entry.gpu0FreeEstimate = [bool]$row.gpu0Free.estimate
+    }
+    $entry
 }
 
 # A budget of 0 turns thinking off whatever reasoning says; -1 is llama-server's default (unlimited), so it says

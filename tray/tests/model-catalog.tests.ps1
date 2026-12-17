@@ -69,6 +69,7 @@ Check 'ninfer: Qwen3.8-27B, text, GPU 1, 188416' (Pick $fx 'qwen38-27b') ([order
     context = 188416; vision = $false; gpus = 'gpu1'; thinking = 'on'; drafter = $null; codeOnly = $false })
 Check 'metadata: description, family and speed carried' (($fx.entries | Where-Object id -eq 'vision-mtp') |
     ForEach-Object { @($_.family, $_.description, $_.speed.code, $_.speed.prose) }) @('fam-a', 'A vision model with MTP.', 57, 50)
+Check 'metadata: gpu0Free reaches the entry as MiB and a note; an entry without it has neither key' @(($fx.entries | Where-Object id -eq 'vision-mtp' | ForEach-Object { @($_.gpu0FreeMiB, $_.gpu0FreeNote, $_.gpu0FreeEstimate) }) + @($fx.entries | Where-Object id -eq 'short-dflash' | ForEach-Object { ($_.PSObject.Properties.Name -contains 'gpu0FreeMiB') })) @(2048, 'nvidia-smi after load, 2026-12-14', $true, $false)
 Check 'noRefusals comes from the JSON row, false without it' @($fx.entries | Where-Object noRefusals | ForEach-Object id) @('short-dflash')
 Check 'an id with no metadata row is listed under missing, family = its id' (@($fx.missing) + @(($fx.entries |
     Where-Object id -eq 'not-in-json').family)) @('not-in-json', 'not-in-json')
