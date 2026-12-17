@@ -346,6 +346,10 @@ Open handoffs live in [dev-notes/handoffs/](./dev-notes/handoffs/), one file per
 unused list, starting a throwaway loopback test engine (:8413) the front door serves once loaded; finder-only
 loads, slices S1-S5. Written 2026-12-07; build not started.
 
+[plans/boxel-coexist-profiles.md](./plans/boxel-coexist-profiles.md): profiles that leave 2.5 GB free on GPU 0 for
+BoxelBuilder's `gl` tests (the finder's GPU 0 column and "Room for BoxelBuilder" filter are shipped; measuring every
+entry and the new profiles need both GPUs free of BoxelBuilder). Written 2026-12-17; M1, P1, P2 not started.
+
 [plans/ubuntu-dual-boot.md](./plans/ubuntu-dual-boot.md), with the how-to in [docs/ubuntu-setup.md](./docs/ubuntu-setup.md):
 dual-boot Ubuntu 26.04 on the spare 477 GB NVMe (disk 3) to measure whether Strata gains on Linux. Slices U1-U5; U1 is
 Paul's hands-on install and nothing is started. Windows stays the main OS and the four 2 TB drives must not be touched.
