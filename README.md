@@ -331,7 +331,7 @@ Every model below was loaded and checked on 2026-09-14: correct answer, image te
 |---|---|---|---|---|---|---|
 | `qwen3.8-27b` | Default. Best all-rounder, the most-validated config | 262k | yes | on | ~60 code / ~50 prose | both |
 | `qwen3.8-27b-dflash2` | Same model, DFlash2 speed-up drafter; faster than the default on code, most at long context, slightly slower on prose | 262k | yes | on | ~71 code / ~47 prose (~42 at 128k, 2026-09-14) | both |
-| `swift-qwen3.8-27b-dflash2` | Swift 1.5: Qwen3.8 retrained to think less (1.0 used about a quarter fewer thinking tokens, same answers in our tests) | 262k | yes | on | ~79 code / ~51 prose (~52 / ~32 at 128k, 2026-09-28) | both |
+| `swift-qwen3.8-27b-dflash2` | Swift 1.5: Qwen3.8 retrained to think less (a 50-task set 1.7x sooner than `qwen3.8-27b-dflash2`, as many solved; [measured 2026-12-17](#swift-15-27b-against-unsloth-31-ud-q5_k_xl-measured-2026-12-17)) | 262k | yes | on | ~79 code / ~51 prose (~52 / ~32 at 128k, 2026-09-28) | both |
 | `qwen3.8-27b-nopreserve` | Same as default, but earlier turns' thinking is dropped (BoxelBuilder) | 262k | yes | on | ~62 code / ~50 prose | both |
 | `qwen3.8-fable-q5` | Qwen3.8 fine-tune tuned for coding (uncensored) | 262k | yes | on | ~58 code / ~47 prose | both |
 | `qwen3-coder-30b` | Coding-only, never thinks | 262k | no | n/a | ~133 code / ~134 prose | both |
@@ -361,6 +361,22 @@ The router moved from b10951 to b12977 (release v1.1.1, 2026-12-04, CUDA 13.5 bu
 Prompt reads (median of 6 per cell) were 5-29% faster (29% for Gemma at 2k, 2,371 → 3,061 tok/s): at 52k, 973 → 1,097 tok/s for the DFlash2 lane, 968 → 1,062 for the MTP lane (`swift-qwen3.8-27b`), 2,343 → 2,733 for Gemma. Drafter acceptance and peak VRAM did not change (within ~200 MiB per card). The DFlash2 gain is the largest, so DFlash2 now leads the MTP lane on prose too. No boot on either build hit `retrying without pipeline`. `test-tool-calls.ps1` passed 3/3 on all 14 presets on b12977, every one loaded without a spill (highest card 23,206 MiB, `gemma4-31b-mtp`). The other rows in the table above were not remeasured. Logs: `logs\upgrade-20261209-1034\` (`summary.txt`, per-arm bench and tool-call output, server logs).
 
 "Thinking by default" is the preset's setting. **Pi overrides it** on the Qwen3.8 models: Pi sends its own thinking level, and Pi's choice wins. Press `Shift+Tab` to change it (off for fast answers); that also sets the effort (low / medium / xhigh). On the other presets Pi sends nothing and the preset decides (see the pins above). In Hermes, `hermes --provider llama-router` with `/reasoning low|medium|xhigh` sends a top-level `reasoning_effort`, which the router passes to the template like the kwarg (checked 2026-10-19 with `/apply-template`; the Hermes request itself was read from its code, not captured). The template rejects any other value with an HTTP 500; the local `pawl-patches` Hermes plugin lowers other levels to the nearest one the provider declares (`high` becomes `medium`). `qwen3-coder-30b` has no thinking mode, and Muse-Glimmer always reasons.
+
+### Swift 1.5 27B against Unsloth 3.1 UD-Q5_K_XL (measured 2026-12-17)
+
+Unsloth re-uploaded its Qwen3.8-27B files as "Dynamic 3.1" under the same names. `Qwen3.8-27B-UD-Q5_K_XL.gguf` was replaced with that version on 2026-12-17 (Hugging Face commit `4af51b3542f775b0a8e4b310bfb3f17e01c306c9`, 20,976,962,464 bytes, SHA-256 matched) and the old file deleted, with no old-against-new comparison. The presets `qwen3.8-27b`, `qwen3.8-27b-dflash2` and `qwen3.8-27b-nopreserve` use it: each passed `test-tool-calls.ps1` 3/3, loaded without `retrying without pipeline` and without a spill (highest card 20,874 MiB), and the file still carries the built-in MTP drafter.
+
+It was then compared with Swift 1.5 (ukisai's Q5_K_M, 20.92 GB) at the same size and with the same DFlash2 drafter, so only the weights differ: `swift-qwen3.8-27b-dflash2` against `qwen3.8-27b-dflash2`, b12977, both GPUs, 262k context, both cards undervolted (1680 / 1650 MHz at 850 mV). Three rounds of `bench-thinking.ps1 -Arms off -Effort xhigh` (30 MATH and 20 HumanEval tasks, 32,768-token cap), alternating which arm went first. The speeds are `bench-depth.ps1`, thinking off, one load per arm and the median of 3 runs per cell.
+
+| | Solved, math / code | Wall s per task, median | Wall s per 50-task round, median (range) | Thinking tokens, median | Net t/s, code 2k / 52k / 128k | Net t/s, essay 2k / 52k / 128k | Tool calls |
+|---|---|---|---|---|---|---|---|
+| Swift 1.5 Q5_K_M | 88/90, 59/60 | 7.3 | 1,532 (1,242-1,766) | 342 | 91 / 77 / 59 | 60 / 48 / 37 | 3/3 |
+| Unsloth 3.1 UD-Q5_K_XL | 90/90, 57/60 | 10.6 | 2,594 (2,558-2,805) | 471 | 89 / 71 / 55 | 57 / 48 / 36 | 3/3 |
+
+- **Swift finishes the 50 tasks 1.7x sooner** and solved as many (147 of 150 each). On the 47 tasks both arms solved in every round, Swift took a median 0.76x the time (2.0 s less per task, 16.8 s less on average) and was faster on 45; their summed time was 1,172 s against 1,961 s per round.
+- **The gain is shorter thinking, not speed.** Swift's median was 847 thinking tokens against 1,745 on math and 234 against 339 on code. Its tok/s lead is 3-8% on code and 0-6% on prose, from a single load per arm.
+- **Failures.** Unsloth 3.1 failed one task, HumanEval/32, in all three rounds: it thought until the 32,768-token cap (about 500 s) and gave no answer. Swift solved it in two rounds of three. Swift's two math failures were wrong answers on two different problems, each solved in the other two rounds.
+- `swift-qwen3.8-27b-dflash2` stays Pi's default. Logs: `logs\bench-thinking-20261217-{0354,0544,0610}` (Swift), `-{0416,0500,0641}` (Unsloth), `logs\bench-depth-20261217-0336`, `logs\conv-cache\q5-index.txt`.
 
 ## Strata: Qwen3.8-Flash-Next (125B MoE)
 

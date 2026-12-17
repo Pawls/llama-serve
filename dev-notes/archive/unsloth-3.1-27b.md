@@ -1,6 +1,6 @@
 # Handoff: Qwen3.8-27B to Unsloth Dynamic 3.1, then Swift 1.5 against it · Opus 5.5 / high
 
-**Status:** open. Written 2026-11-12. Move to `dev-notes/archive/` when done. **Since 2026-12-05 only UD-Q5_K_XL
+**Status:** done 2026-12-17; results in [README.md](../../README.md#swift-15-27b-against-unsloth-31-ud-q5_k_xl-measured-2026-12-17). Written 2026-11-12. **Since 2026-12-05 only UD-Q5_K_XL
 is in use:** the `qwen3.8-27b-single` preset and its UD-Q4_K_XL file were removed, and UD-Q3_K_XL is used by no
 preset, so swap only Q5_K_XL.
 **Repo:** `F:\AI\llama-serve` @ `main`. Use a branch for any script change. Docs-only results go straight to
