@@ -59,7 +59,7 @@ The footer shows the context size, e.g. `0.0%/262k`, and the thinking level. Pi 
 
 On its own, Pi treats llama.cpp thinking as on/off and never sends an effort, so the preset's `xhigh` always applied. The Qwen3.8 router models get `modelOverrides` in `~\.pi\agent\models.json` (provider `llama.cpp`) that map Pi's thinking level onto the template's `reasoning_effort`, so `Shift+Tab` cycles off / low / medium / xhigh and the footer shows the effort the model really gets. Pi sends `preserve_thinking: true` for all of them except `qwen3.8-27b-nopreserve`. Each entry pins `"reasoning": true`, because Pi marks a model as able to think only if it was loaded when Pi last read the router's model list; without the pin an unloaded model gets no thinking controls and the preset's `xhigh` applies. The presets with thinking off (`ornith-35b`) are pinned `"reasoning": false` for the same reason, so Pi never turns their thinking on. Checked 2026-10-19 by capturing Pi's request bodies at each level, on a loaded model and on unloaded ones. A new preset needs its own entry there.
 
-Strata models get their context window from the running server: the `strata-context` extension (`clients\pi\strata-context.ts` in this repo, named in `extensions` of `~\.pi\agent\settings.json`) reads Strata's `/health` before each prompt, because Qwen4's 1M sizes and its 3-slot 262K sizes share one entry ([Using the front door](#using-the-front-door), "Equal ids"). Moving this repo means changing that path.
+Strata models get their context window from the running server: the `strata-context` extension (`clients\pi\strata-context.ts` in this repo, named in `extensions` of `~\.pi\agent\settings.json`) reads Strata's `/health` before each prompt, because Qwen4's 1M sizes and its 3-slot sizes (262K or 384K) share one entry ([Using the front door](#using-the-front-door), "Equal ids"). Moving this repo means changing that path.
 
 ### Using it from another machine
 
@@ -151,20 +151,20 @@ What it does with a request, and what it will not do:
 
 - **Equal ids.** When two engines serve one id, the list shows the second as `<engine>/<id>` (until 2026-12-14
   ninfer's `qwen3.8-27b` was `ninfer/qwen3.8-27b`); the front door sends the engine its own id. Ids match exactly
-  first, then ignoring case. Qwen4's six Strata sizes share `qwen4-35b-a3b-ud-q4_k_xl`: that id goes to whichever size runs, otherwise to the
+  first, then ignoring case. Qwen4's seven Strata sizes share `qwen4-35b-a3b-ud-q4_k_xl`: that id goes to whichever size runs, otherwise to the
   1M UD-Q8_K_XL (to the single-card UD-Q4_K_XL while GPU 0 is reserved); `strata/qwen4-35b-a3b-custom-ud-q8-k-xl`,
   `strata/qwen4-35b-a3b-custom-swift-q8-k-xl` (the Swift fine-tune), `strata/qwen4-35b-a3b-custom-abliterated-q8-k-xl`
   (the abliterated backup), `strata/qwen4-35b-a3b-ud-q4_k_xl`, `strata/qwen4-35b-a3b-q8-par3` and
-  `strata/qwen4-35b-a3b-swift-q8-par3` (3 conversations at 262K each, Qwen's weights or Swift's) always mean that size,
-  and are the six entries
+  `strata/qwen4-35b-a3b-swift-q8-par3` (3 conversations at 262K each, Qwen's weights or Swift's), and
+  `strata/qwen4-35b-a3b-q6-par3` (3 at 384K, room on GPU 0) always mean that size, and are the seven entries
   opencode's front-door provider lists. On :8411 itself the id cannot pick a size, so opencode's `strata` provider has
-  one entry naming all six, and Pi and VS Code have one for it ("1M, or 3 slots of
-  262K"). **Those shared entries follow the size that runs** (since 2026-12-10), so a client compacts before the
+  one entry naming all seven, and Pi and VS Code have one for it ("1M, or 3 slots of
+  262K or 384K"). **Those shared entries follow the size that runs** (since 2026-12-10), so a client compacts before the
   running size's limit and 1M stays on the solo sizes:
   - `start-strata.ps1` runs `.\sync-strata-size.ps1 -Size <size>` before every launch. It records the size in
     `logs\strata-size`, regenerates opencode's config (the `strata` entry takes that size's context, pictures and
     slots, so the 3-slot size also gets background compaction) and sets `maxInputTokens` on VS Code's entry (context
-    less the entry's `maxOutputTokens`: 229,376 or 1,015,808). Both clients reload their file by themselves: opencode
+    less the entry's `maxOutputTokens`: 229,376, 360,448 or 1,015,808). Both clients reload their file by themselves: opencode
     2.4.5's running service showed the new limit within 2 s of the write, both ways (`opencode api GET /api/model`,
     2026-12-10); VS Code watches `chatLanguageModels.json` (read from its code, not watched in the picker). A file is
     written only when its text changes, and replaced in one step. A failed write is a warning and Strata still
@@ -181,7 +181,7 @@ What it does with a request, and what it will not do:
     was back at 1,048,576, VS Code's at 1,015,808, and Pi ran the same two turns to 229,239 without compacting. VS
     Code's picker was not looked at.
   - Not covered: Strata started by hand from `run-<size>.bat`, and a start that fails after the clients were told
-    (they name the size until the next start). opencode and VS Code then keep the last started size's limit, and past 262K on the 3-slot size Strata answers 400 "request exceeds the context window"; Pi 1.6.0 and
+    (they name the size until the next start). opencode and VS Code then keep the last started size's limit, and past the running size's own context (262K, or 384K on `q6-par3`) Strata answers 400 "request exceeds the context window"; Pi 1.6.0 and
     opencode 2.4.5 each compacted and resent by themselves (tried 2026-12-10 with two attached files of ~170k tokens
     each, with the 1M entries of that day; VS Code not tried). Near the limit Strata also shortens `max_tokens`
     without a word, which the lower limit avoids.
@@ -203,8 +203,8 @@ What it does with a request, and what it will not do:
   background as a session nears its limit; on a one-slot server that request blocks the live turn. The global switch
   (`compaction.background`) is not per model, so `sync-opencode.ps1` removes it and gives every one-slot entry
   `"settings": { "cache": { "ttl": "1s" } }`: opencode skips the summary when the last reply is older than the ttl less
-  30 s (read from opencode 2.4.5's code). Only the two 3-slot sizes, `strata/qwen4-35b-a3b-q8-par3` and
-  `strata/qwen4-35b-a3b-swift-q8-par3`, go without, so with all 3 slots busy a summary waits for one. Seen in Strata's log 2026-12-10, on a session of ~180k tokens: the 3-slot size's entry
+  30 s (read from opencode 2.4.5's code). Only the three 3-slot sizes, `strata/qwen4-35b-a3b-q8-par3`,
+  `strata/qwen4-35b-a3b-swift-q8-par3` and `strata/qwen4-35b-a3b-q6-par3`, go without, so with all 3 slots busy a summary waits for one. Seen in Strata's log 2026-12-10, on a session of ~180k tokens: the 3-slot size's entry
   sent a summary request beside the reply, a one-slot entry on the same server sent only the reply. Compaction at the
   limit itself is unchanged on every model.
 - **What "default" means in opencode's effort picker.** Picking no variant sends no effort, so the server's own default
@@ -929,6 +929,50 @@ in VRAM, tool calls 3/3, and the 1080p screenshot read 23/24 codes in 3.3 s, the
 `nvidia-smi`, 1,146 MiB free after load and 520 MiB after the benches, with no slowdown. The engine's own figure at load
 (`VRAM free with everything loaded`) was 636 MiB, with no LOW line.
 
+### Qwen4 Q6_K_XL with 3 slots and room on GPU 0 (measured 2026-12-18)
+
+`qwen4-35b-a3b-q6-par3` (tray: *Qwen4 35B-A3B UD-Q6_K_XL, 3 slots, room on GPU 0*) is the 3-slot size to run beside
+Godot or BoxelBuilder's `gl` tests. It is the Q8 3-slot config on Unsloth's UD-Q6_K_XL weights, with
+`--max-context 393216`: three conversations of 384K each, picture reader pinned to GPU 1, DFlash2 drafting. The room on
+GPU 0 comes from smaller weights, not from a reserve that pushes experts to the CPU: all 10,240 experts stay in VRAM,
+so another program loading the CPU should matter little (an expectation: no run here loaded the CPU). In Strata's own probe against BF16 the two quants are close: 97.83% same
+top token for Q6_K_XL, 97.97% for Q8_K_XL.
+
+Free VRAM by `nvidia-smi`, with the desktop itself holding 1.6 GB of GPU 0:
+
+| State | GPU 0 free | GPU 1 free |
+|---|---|---|
+| After load | 4,207-4,243 MiB | 3,230 MiB |
+| After a 122k-token request | 4,207 MiB | 3,200 MiB |
+| Three prompts of 382k-387k tokens at once (lowest) | 4,129 MiB | 3,132 MiB |
+| After the concurrency bench (lowest) | 3,755 MiB | 2,752 MiB |
+| Same, with another program holding 2,560 MiB of GPU 0 | 973 MiB | 2,752 MiB |
+| 3 slots of 524,288, after load (not kept) | 3,583 MiB | 2,606 MiB |
+| Q8 with 3 slots, after load / lowest in the bench | 1,565 / 941 MiB | 1,146 / 524 MiB |
+
+`bench-concurrent.py` against the Q8 3-slot size: engine 0.1.79, both GPUs undervolted as usual, three restarts per arm,
+interleaved, 3 rounds per restart, medians (`logs\bench-concurrent-q6par3.txt` and `-reader.txt`, driver
+`logs\q6_par3_ab.sh`). The last column is two writers while a third request reads 50k tokens, one round per restart.
+
+| Arm | 1 stream | 2 streams, each / total | 3 streams, each / total | Time to first token at 3 | Writers during a 50k read: mean, longest pause |
+|---|---|---|---|---|---|
+| Q6_K_XL, 3 slots of 393,216 | 218 | 106 / 212 | 82 / 237 | 1.2 s | 39.6 tok/s, 1.1 s |
+| Q8_K_XL, 3 slots of 262,144 (9,937 experts in VRAM) | 202 | 96 / 192 | 72 / 215 | 1.9 s | 27.9 tok/s, 1.2 s |
+
+- **Another program on GPU 0 costs about 1%.** One stream with `logs\hold_vram.py` holding 2,560 MiB of GPU 0, rewritten
+  10 times a second as a viewport would: 217 tok/s against 220 without it, 9 alternating pairs over three starts
+  (`logs\bench-concurrent-q6par3-hold.txt`). Strata's log warns at that point that under 1,024 MiB is free. Nothing
+  slowed, but there is no room for much more than that.
+- **Long context.** The hidden code was found at 386,630 tokens (81 s), and in all three of the simultaneous prompts
+  above (answered after 87, 220 and 351 s). 24.2 GB of RAM stayed free.
+- Tool calls 3/3, and the 1080p screenshot read 23/24 codes in 3.9 s, then 2.0 s. No LOW line.
+- **The start log's `past the model's trained context of 262144` warning is wrong for Qwen4** (the GGUF says
+  1,048,576), as on the 1M sizes.
+- Files: `F:\AI\Strata-data\models\qwen4-ud-q6_k_xl` holds the trunk view `trunk40-UD-Q6_K_XL.gguf` (29.5 GB) and hardlinks
+  shard 2, `mmproj-BF16.gguf` and `mtp-rt` from `qwen4-ud-q8_k_xl`. Shard 1 (30.5 GB), from which Strata's
+  `setup.qwen4_gguf_prepare` made the view and the pack, was deleted once a load had worked.
+- Not measured: a game's frame rate while the model writes. GPU 0 still runs layers 0-19.
+
 ### Swift Qwen4 Q8_K_XL (measured 2026-12-11)
 
 [ukisai/Swift-Qwen4-35B-A3B-GGUF](https://huggingface.co/ukisai/Swift-Qwen4-35B-A3B-GGUF) is ukisai's fine-tune of
@@ -1095,7 +1139,7 @@ copied each conversation after every long reply.
 
 **Kept since 2026-12-17: `--conversation-cache-mib 12288` and `--conversation-cache-min-free-mib 6144` on seven
 of the eight one-slot sizes** (Swift, both IQ3_XXS sizes, the four one-slot Qwen4 sizes). Flash-Next UD-Q4_K_XL stays at
-`0` (about 4 GB of RAM free), and so do the two 3-slot sizes, whose slots already hold a conversation each.
+`0` (about 4 GB of RAM free), and so do the three 3-slot sizes, whose slots already hold a conversation each.
 
 `bench-alternate.py`: two conversations of 115k and 70k tokens take turns, 4 requests each, ~1.5k new tokens per turn,
 thinking off, 400-token replies. Both GPUs undervolted as usual, engine 0.1.73 (Qwen4: 0.1.79), one start per row, RAM
