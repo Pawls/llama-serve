@@ -1,5 +1,5 @@
 # Tells the clients that keep one entry per Strata model id which size :8411 is about to serve, so an id that sizes
-# share (Qwen4's: 1M alone, or 3 slots of 262K) carries the running size's context instead of the largest.
+# share (Qwen4's: 1M alone, or 3 slots of 262K or 384K) carries the running size's context instead of the largest.
 #   .\sync-strata-size.ps1 -Size <size>    <size> as start-strata.ps1 -Model takes it
 # start-strata.ps1 runs it before every launch. It
 #   - records the size in logs\strata-size, which sync-opencode.ps1 reads on any later run;

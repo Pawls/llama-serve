@@ -164,15 +164,15 @@ Other moving parts (usage is in README.md):
 
 - **Sizes installed:** Swift 1.5 IQ3_S (default; model id `swift-1.5-iq3_s`), Qwen3.8-Flash-Next IQ3_XXS, the same
   with room left on GPU 0 (`iq3_xxs-gpu0room`, sharing IQ3_XXS's files and model id, so the front door names the two
-  `strata/<size>` as it does Qwen4's), Unsloth UD-Q4_K_XL, and six Qwen4-35B-A3B configs (below). Configs are `F:\AI\strata\terminal\strata-<size>.json`; the tray's
+  `strata/<size>` as it does Qwen4's), Unsloth UD-Q4_K_XL, and seven Qwen4-35B-A3B configs (below). Configs are `F:\AI\strata\terminal\strata-<size>.json`; the tray's
   Strata submenu has one item per size (`StrataSizes` in `LlamaTray.cs`, default first) and passes `-Model` to
   [start-strata.ps1](./start-strata.ps1) (default `swift-iq3_s`). Each client lists every id. Strata answers with
   whichever size is loaded, except that **since upstream's 2026-11-23 `check_model` (`terminal\serve\server.py`) a request naming
   another Strata-shaped id** (`qwen3.8-flash-next-*`, a bare size name such as `iq3_xxs`) **gets 404
   `model_not_found`**; `swift-1.5-iq3_s`, the Qwen4 id and non-Strata names still reach the loaded size. **Qwen4's
-  six sizes share one id**, so on :8411 no client can pick between them; opencode's front-door provider lists them as
+  seven sizes share one id**, so on :8411 no client can pick between them; opencode's front-door provider lists them as
   `strata/<size>` ([sync-opencode.ps1](./sync-opencode.ps1), `SwitchTarget.Add` in [tray/Switchboard.cs](./tray/Switchboard.cs)).
-  The shared entries follow the running size's context (1M, or 262K on the 3-slot sizes): `start-strata.ps1` runs
+  The shared entries follow the running size's context (1M, or 262K or 384K on the 3-slot sizes): `start-strata.ps1` runs
   [sync-strata-size.ps1](./sync-strata-size.ps1), which records the size in `logs\strata-size` and rewrites opencode's
   and VS Code's entry, and Pi's extension reads `/health` (README § Using the front door, "Equal ids"). A Strata start
   therefore writes two client files; a hand launch of `run-<size>.bat` skips it.
@@ -215,6 +215,9 @@ Other moving parts (usage is in README.md):
   allowed while GPU 0 is reserved). `strata-qwen4-35b-a3b-q8-par3.json` is the Q8 weights with `--batch 3`: three
   conversations at 262K, both GPUs, picture reader pinned to GPU 1 (README § Qwen4 with three slots);
   `strata-qwen4-35b-a3b-swift-q8-par3.json` is the same on the Swift Q8_K_XL files.
+  `strata-qwen4-35b-a3b-q6-par3.json` is the 3-slot size that leaves about 4 GB of GPU 0 free: UD-Q6_K_XL weights,
+  three conversations at 384K (README § Qwen4 Q6_K_XL with 3 slots and room on GPU 0); its folder `qwen4-ud-q6_k_xl`
+  hardlinks the Q8 folder's PLE shard, `mmproj-BF16.gguf` and `mtp-rt`.
   `strata-qwen4-35b-a3b-custom-swift-q8-k-xl.json` is ukisai's Swift fine-tune at Q8_K_XL, set up like the Q8 config
   (README § Swift Qwen4 Q8_K_XL); its folder `swift-qwen4-q8_k_xl` hardlinks the Q8 folder's PLE shard (byte-identical),
   `mmproj-BF16.gguf` and `mtp-rt`. `strata-qwen4-35b-a3b-custom-abliterated-q8-k-xl.json` is SC117's abliterated

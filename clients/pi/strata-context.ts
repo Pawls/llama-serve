@@ -1,7 +1,7 @@
 /**
  * Strata context: gives Pi the context window of the Strata size that is running.
  *
- * Several Strata sizes can share one model id (Qwen4: 1M alone, or 3 slots of 262,144), and models.json has one
+ * Several Strata sizes can share one model id (Qwen4: 1M alone, or 3 slots of 262,144 or 393,216), and models.json has one
  * entry per id, set to the largest. Strata's /health reports the loaded size's `max_context`, so before each prompt
  * this sets the active Strata model's `contextWindow` to it. Pi then compacts at the real limit instead of after
  * Strata's "request exceeds the context window" refusal. Loaded from Pi's settings.json (`extensions`); the reasoning

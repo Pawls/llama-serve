@@ -13,7 +13,7 @@
 > (M1 box) · a spill on GPU 1 from moving load onto it (P1/P2 boxes) · a new profile missing from a client's list
 > (P-slices' client box).
 >
-> **Next:** Q1 — load and measure the 3-slot Q6_K_XL size (files prepared on the CPU first; every load needs Paul's go)
+> **Next:** M1 — measure GPU 0 free per entry (Q1 is measured; it waits on its PR and Paul's frame-rate check)
 >
 > **Branch:** `feat/qwen4-q6-par3` (Q1); the others not cut yet
 >
@@ -36,14 +36,13 @@
 
 ## Q1 — Qwen4 Q6_K_XL with 3 slots and room on GPU 0 · Opus 5.5 / high {#q1}
 
-**Status:** in progress (2026-12-17): Paul picked it after the Q8 3-slot size left the game no room on GPU 0.
+**Status:** measured 2026-12-18, every box but Paul's frame-rate check ticked; its PR waits for the merge.
 **Touches:** `F:\AI\Strata-data\models\qwen4-ud-q6_k_xl`, `F:\AI\strata\terminal\strata-qwen4-35b-a3b-q6-par3.json` and
 `run-*.bat` (untracked there), `tray/LlamaTray.cs` (`StrataSizes`), `model-catalog.json`, AGENTS.md, README, client files
 through the sync scripts
-**Note (2026-12-17):** stopped before the first load; Paul was using the single-card Q4 size. Done so far: shard 1
-downloaded and its SHA-256 matched, links made, trunk view (29,535,837,312 bytes, as Strata's table) and pack prepared,
-config and `run-*.bat` written, opencode synced. Still to do before the boxes below: `install-tray.ps1` (restarts the
-tray), and deleting shard 1 once a load has worked.
+**Ruling:** kept at 3 × 393,216. Why: at 524,288 GPU 0 had 3,583 MiB free before any request, under the 4,096 bar; at
+393,216 it has 4,207 after a 122k request. It reaches 3,755 after three streams at once, which the catalog row
+carries. If wrong: set `--max-context` back to 524288 in the config, for about 620 MiB of GPU 0.
 **After:** none (does not wait for M1)
 **Seam:** `start-strata.ps1 -Model qwen4-35b-a3b-q6-par3`, then `nvidia-smi` and the bench scripts; `.\test-model-finder.ps1`.
 
@@ -57,16 +56,16 @@ The config is `strata-qwen4-35b-a3b-q8-par3.json` with the Q6 paths, `--max-cont
 (`qwen4-35b-a3b-ud-q4_k_xl`), reader pinned to GPU 1, `"layer_split": "20"` (card order 0,1: `--vram-reserve-mib` is
 GPU 0's reserve).
 
-- [ ] Shard 1 downloaded at Strata's pinned revision, SHA-256 `078773c0...7b8d` as in `GGUF_QUANTS`; shard 2,
+- [x] Shard 1 downloaded at Strata's pinned revision, SHA-256 `078773c0...7b8d` as in `GGUF_QUANTS`; shard 2,
   `mmproj-BF16.gguf` and `mtp-rt` hardlinked from `qwen4-ud-q8_k_xl`; trunk view and pack made with
   `setup.qwen4_gguf_prepare` (CPU only: a `setup.py --family` run would test-start the engine); shard 1 deleted after.
 - [x] Catalog row, tray item, `.\test-model-finder.ps1` green (red first: the new config has no row).
-- [ ] First load (Paul's go): no `LOW` line, all 10,240 experts in VRAM, `nvidia-smi` GPU 0 free at or above 4,096 MiB
+- [x] First load (Paul's go): no `LOW` line, all 10,240 experts in VRAM, `nvidia-smi` GPU 0 free at or above 4,096 MiB
   after a 128k request. Below that, `--max-context 393216` and measure again; report the figure kept.
-- [ ] Tool calls 3/3, screenshot test 22+/24, `bench-needle.py` near 520k found.
-- [ ] `bench-concurrent.py --streams 1,2,3` with `--reader`, against the Q8 3-slot size in the same window (interleaved
+- [x] Tool calls 3/3, screenshot test 22+/24, `bench-needle.py` near the size's context found (386,630 tokens at 393,216).
+- [x] `bench-concurrent.py --streams 1,2,3` with `--reader`, against the Q8 3-slot size in the same window (interleaved
   rounds); `logs\hold_vram.py` holding 2,560 MiB on GPU 0 costs no more than 5% on one stream.
-- [ ] Clients list it (opencode through `sync-opencode.ps1`; Pi and VS Code share the Qwen4 id and follow
+- [x] Clients list it (opencode through `sync-opencode.ps1`; Pi and VS Code share the Qwen4 id and follow
   `sync-strata-size.ps1`), README section with the dated figures, AGENTS.md § Strata.
 - [ ] Not automatable here: the game's frame rate with the Godot editor and Firefox open while the model writes (GPU 0
   still runs layers 0-19). Paul's check.
@@ -76,6 +75,9 @@ Cancel if GPU 0 keeps under 2,560 MiB at 3 × 393,216, or one stream runs more t
 ## M1 — Measure GPU 0 free per entry · Sonnet 5.5 / medium {#m1}
 
 **Status:** not started; blocked on Paul freeing both GPUs.
+**Note (from Q1):** both Qwen4 Unsloth 3-slot rows are measured. A start log is no guide to the room in use: the Q8 3-slot size
+logs 1,462-1,500 MiB and falls to 941 once three streams have run, and Q6's falls from 4,207 to 3,755. A single 128k request does not
+show that drop, so give the 3-slot sizes a `bench-concurrent.py` round as well.
 **Touches:** `model-catalog.json` (`gpu0Free` rows), README
 **After:** none
 **Seam:** the finder's GPU 0 column (`model-catalog.ps1` output).
@@ -100,7 +102,8 @@ use `"layer_split": "20"`, which keeps the card order 0,1: there `--vram-reserve
 - [ ] A `-gpu0room` variant of Qwen4 Q8 (one-slot) leaving at least 2.5 GB on GPU 0: model id shared with the stock one,
   `nvidia-smi` GPU 0 free at or above 2,560 MiB after a 128k request, tool calls 3/3, `bench-depth.ps1` code speed
   no more than 12% under stock, no `LOW` line.
-- [ ] Same for the 3-slot Q8 (GPU 0 has 2,077 MiB free after load and GPU 1 636; may not reach 2.5 GB: report the best figure).
+- [ ] Same for the 3-slot Q8 (measured 2026-12-18: GPU 0 has 1,565 MiB free after load and 941 after three streams; GPU 1 1,146 and
+  524). Q1's Q6 3-slot size may be enough: ask Paul before building this one.
 - [ ] Each variant: a `model-catalog.json` row with `gpu0Free`, a tray item (`StrataSizes`), and entries in Pi, VS Code,
   opencode (`sync-opencode.ps1`) and Hermes, per AGENTS.md.
 
