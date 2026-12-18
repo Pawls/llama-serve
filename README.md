@@ -181,7 +181,7 @@ What it does with a request, and what it will not do:
     was back at 1,048,576, VS Code's at 1,015,808, and Pi ran the same two turns to 229,239 without compacting. VS
     Code's picker was not looked at.
   - Not covered: Strata started by hand from `run-<size>.bat`, and a start that fails after the clients were told
-    (they name the size until the next start). opencode and VS Code then keep the last started size's limit, and past 262K on the 3-slot size Strata answers 400 "request exceeds the context window"; Pi 1.6.0 and
+    (they name the size until the next start). opencode and VS Code then keep the last started size's limit, and past the running size's own context (262K, or 384K on `q6-par3`) Strata answers 400 "request exceeds the context window"; Pi 1.6.0 and
     opencode 2.4.5 each compacted and resent by themselves (tried 2026-12-10 with two attached files of ~170k tokens
     each, with the 1M entries of that day; VS Code not tried). Near the limit Strata also shortens `max_tokens`
     without a word, which the lower limit avoids.
@@ -935,7 +935,7 @@ in VRAM, tool calls 3/3, and the 1080p screenshot read 23/24 codes in 3.3 s, the
 Godot or BoxelBuilder's `gl` tests. It is the Q8 3-slot config on Unsloth's UD-Q6_K_XL weights, with
 `--max-context 393216`: three conversations of 384K each, picture reader pinned to GPU 1, DFlash2 drafting. The room on
 GPU 0 comes from smaller weights, not from a reserve that pushes experts to the CPU: all 10,240 experts stay in VRAM,
-so another program loading the CPU does not slow it. In Strata's own probe against BF16 the two quants are close: 97.83% same
+so another program loading the CPU should matter little (an expectation: no run here loaded the CPU). In Strata's own probe against BF16 the two quants are close: 97.83% same
 top token for Q6_K_XL, 97.97% for Q8_K_XL.
 
 Free VRAM by `nvidia-smi`, with the desktop itself holding 1.6 GB of GPU 0:

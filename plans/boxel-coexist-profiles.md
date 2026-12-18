@@ -52,7 +52,7 @@ Q8_K_XL 97.97% same top token, KL 0.0120; Q6_K_XL 97.83%, 0.0122. The trunk is 8
 about 4.3 GiB per card, so GPU 0 should keep 4-5.5 GB (estimate; the Q8 3-slot start of 2026-12-17 left 1,800 MiB).
 A slot costs 0.36 GiB of VRAM per card at 262K and 0.64 at 512K, and 2.58 GiB of pinned RAM per 262K.
 
-The config is `strata-qwen4-35b-a3b-q8-par3.json` with the Q6 paths, `--max-context 524288`, same model id
+The config is `strata-qwen4-35b-a3b-q8-par3.json` with the Q6 paths, `--max-context 393216` (524288 was tried first), same model id
 (`qwen4-35b-a3b-ud-q4_k_xl`), reader pinned to GPU 1, `"layer_split": "20"` (card order 0,1: `--vram-reserve-mib` is
 GPU 0's reserve).
 

@@ -351,7 +351,8 @@ loads, slices S1-S5. Written 2026-12-07; build not started.
 
 [plans/boxel-coexist-profiles.md](./plans/boxel-coexist-profiles.md): profiles that leave 2.5 GB free on GPU 0 for
 BoxelBuilder's `gl` tests (the finder's GPU 0 column and "Room for BoxelBuilder" filter are shipped; measuring every
-entry and the new profiles need both GPUs free of BoxelBuilder). Written 2026-12-17; M1, P1, P2 not started.
+entry and the new profiles need both GPUs free of BoxelBuilder). Written 2026-12-17; Q1 (`qwen4-35b-a3b-q6-par3`, Qwen4
+Q6_K_XL with 3 slots) measured 2026-12-18; M1, P1, P2 not started.
 
 [plans/ubuntu-dual-boot.md](./plans/ubuntu-dual-boot.md), with the how-to in [docs/ubuntu-setup.md](./docs/ubuntu-setup.md):
 dual-boot Ubuntu 26.04 on the spare 477 GB NVMe (disk 3) to measure whether Strata gains on Linux. Slices U1-U5; U1 is
