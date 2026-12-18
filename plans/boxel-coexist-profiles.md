@@ -40,6 +40,10 @@
 **Touches:** `F:\AI\Strata-data\models\qwen4-ud-q6_k_xl`, `F:\AI\strata\terminal\strata-qwen4-35b-a3b-q6-par3.json` and
 `run-*.bat` (untracked there), `tray/LlamaTray.cs` (`StrataSizes`), `model-catalog.json`, AGENTS.md, README, client files
 through the sync scripts
+**Note (2026-12-17):** stopped before the first load; Paul was using the single-card Q4 size. Done so far: shard 1
+downloaded and its SHA-256 matched, links made, trunk view (29,535,837,312 bytes, as Strata's table) and pack prepared,
+config and `run-*.bat` written, opencode synced. Still to do before the boxes below: `install-tray.ps1` (restarts the
+tray), and deleting shard 1 once a load has worked.
 **After:** none (does not wait for M1)
 **Seam:** `start-strata.ps1 -Model qwen4-35b-a3b-q6-par3`, then `nvidia-smi` and the bench scripts; `.\test-model-finder.ps1`.
 
@@ -56,7 +60,7 @@ GPU 0's reserve).
 - [ ] Shard 1 downloaded at Strata's pinned revision, SHA-256 `078773c0...7b8d` as in `GGUF_QUANTS`; shard 2,
   `mmproj-BF16.gguf` and `mtp-rt` hardlinked from `qwen4-ud-q8_k_xl`; trunk view and pack made with
   `setup.qwen4_gguf_prepare` (CPU only: a `setup.py --family` run would test-start the engine); shard 1 deleted after.
-- [ ] Catalog row, tray item, `.\test-model-finder.ps1` green (red first: the new config has no row).
+- [x] Catalog row, tray item, `.\test-model-finder.ps1` green (red first: the new config has no row).
 - [ ] First load (Paul's go): no `LOW` line, all 10,240 experts in VRAM, `nvidia-smi` GPU 0 free at or above 4,096 MiB
   after a 128k request. Below that, `--max-context 393216` and measure again; report the figure kept.
 - [ ] Tool calls 3/3, screenshot test 22+/24, `bench-needle.py` near 520k found.
