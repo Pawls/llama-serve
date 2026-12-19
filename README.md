@@ -208,7 +208,7 @@ What it does with a request, and what it will not do:
   sent a summary request beside the reply, a one-slot entry on the same server sent only the reply. Compaction at the
   limit itself is unchanged on every model.
 - **What "default" means in opencode's effort picker.** Picking no variant sends no effort, so the server's own default
-  applies. Each is pinned since 2026-11-30: router Qwen3.8 presets `xhigh` (`chat-template-kwargs` in `presets.ini`),
+  applies. Each is pinned since 2026-11-30: router Qwen3.8 and Muse Glimmer 1.5 presets `xhigh` (`chat-template-kwargs` in `presets.ini`),
   every Strata config `high` (`"reasoning_effort"` in each `strata-*.json`; Strata accepts only none, low, medium and
   high there, and `xhigh` made it exit at start; it serves `high` to the Qwen sizes as `xhigh`, so they match the
   router), ninfer Inkling `high`, Swift Inkling `max`, ninfer Qwen3.8-27B `xhigh` since 2026-12-06 (`--default-reasoning-effort` from each profile's `effort` in `ninfer-profiles.json`; Inkling's own template defaults
@@ -227,7 +227,8 @@ What it does with a request, and what it will not do:
   on one build prompt the Swift MTP, Swift DFlash2 and Qwen DFlash2 runs at `xhigh` each used all 32,000 on the first
   reply. opencode also trims `max_tokens` to what is left of the context, and the limit does not move where
   compaction starts (read from opencode 2.4.6). A thinking loop now runs correspondingly longer before it is cut:
-  stop it by hand. Other models keep opencode's default.
+  stop it by hand. The Muse Glimmer 1.5 presets get 131,072 (our choice: its hardest coding tasks ran past 65,536).
+  Other models keep opencode's default.
 
 Tests: `.\test-switchboard.ps1` runs the proxy against fake engines on loopback ports (no GPU use).
 
@@ -349,7 +350,7 @@ Invoke-RestMethod http://127.0.0.1:8410/models/unload -Method Post -ContentType 
 
 ## The models
 
-Every model below was loaded and checked on 2026-09-14: correct answer, image test where it has vision, clean load log, and VRAM under the limit. Speeds are net tok/s at 2k context, code / prose, from [bench-depth.ps1](./bench-depth.ps1) on 2026-12-06: an 800-token code and a 1,000-token essay reply, thinking off, 3 measured runs, one round per preset (an estimate), b10951, driver 621.47, both GPUs undervolted, every preset in the same two back-to-back runs (`logs\bench-depth-20261206-0606.txt` and `-0630.txt`). `muse-glimmer-30b` always reasons and ignores thinking off, so its two numbers are the speed of its reasoning on each prompt. The figures in parentheses are from earlier runs, dated. Until 2026-12-06 the rows without a drafter suffix showed one short coding reply each (Ornith 176 and Muse Glimmer 90 t/s, 38-39% above this run), and the drafter rows a 2026-09-14 benchmark. These are b10951 figures; on b12977 the three presets remeasured were 2-27% faster (§ llama.cpp b12977 against b10951).
+Every model below was loaded and checked on 2026-09-14: correct answer, image test where it has vision, clean load log, and VRAM under the limit. Speeds are net tok/s at 2k context, code / prose, from [bench-depth.ps1](./bench-depth.ps1) on 2026-12-06: an 800-token code and a 1,000-token essay reply, thinking off, 3 measured runs, one round per preset (an estimate), b10951, driver 621.47, both GPUs undervolted, every preset in the same two back-to-back runs (`logs\bench-depth-20261206-0606.txt` and `-0630.txt`). The two `muse-glimmer-1.5` rows are from real 1,200-token replies on b13494 instead (2026-12-19): told to run past the end of its answer, as `bench-depth.ps1` does, Glimmer repeats itself and the drafter guesses that too well. The figures in parentheses are from earlier runs, dated. Until 2026-12-06 the rows without a drafter suffix showed one short coding reply each (Ornith 176 and Muse Glimmer 90 t/s, 38-39% above this run), and the drafter rows a 2026-09-14 benchmark. These are b10951 figures; on b12977 the three presets remeasured were 2-27% faster (§ llama.cpp b12977 against b10951).
 
 | Pi name | What it is | Context | Images | Thinking by default | Speed | GPUs |
 |---|---|---|---|---|---|---|
@@ -361,11 +362,12 @@ Every model below was loaded and checked on 2026-09-14: correct answer, image te
 | `qwen3-coder-30b` | Coding-only, never thinks | 262k | no | n/a | ~133 code / ~134 prose | both |
 | `qwen3-coder-30b-dflash` | Same, with a DFlash drafter: much faster on code, much slower on prose | 262k | no | n/a | ~166 code / ~57 prose | both |
 | `ornith-35b` | Fast MoE with a built-in speed-up drafter | 262k | yes | off | ~127 code / ~106 prose | both |
-| `muse-glimmer-30b` | Strong reasoner with a DFlash drafter | 262k | yes | always reasons | ~65 code / ~44 prose | GPU1 only |
+| `muse-glimmer-1.5-q4` | Muse Glimmer 1.5 30B, 4-bit, with a DFlash2 drafter ([measured 2026-12-19](#muse-glimmer-15-measured-2026-12-19)) | 262k | yes, and video | always reasons | ~82 code / ~63 prose | GPU1 only |
+| `muse-glimmer-1.5-q8` | The same at Q8_0, with about 6 GB of GPU 0 left free | 512k | yes, and video | always reasons | ~50 code / ~38 prose | both |
 
-The text-only one-card lanes `qwen3.8-27b-single` and `gemma4-26b-a4b-single` were removed on 2026-12-05 (Paul's call: a lane goes only when a member of its own family bests it; the Qwen one freed 17.6 GB, the Gemma one shared its file with `gemma4-26b-a4b`). On GPU 1 alone use `muse-glimmer-30b`, ninfer's Swift Inkling 2 Mini, or the single-card Qwen4 on Strata (ninfer's Qwen3.8-27B was removed 2026-12-14, below). Swift 1.5's MTP lane `swift-qwen3.8-27b` was removed on 2026-12-09: on b12977 its DFlash2 sibling was faster on code and prose at every depth (below). It shared its model file with `swift-qwen3.8-27b-dflash2`, so nothing was freed on disk. **Gemma 4 went on 2026-12-14** (Paul's call, an exception to the family rule; try again with Gemma 5): `gemma4-26b-a4b` (~100 / ~100 tok/s) and `gemma4-31b-mtp` (~51 / ~41) trailed the best Qwen family on each benchmark the catalog held (GPQA Diamond 82.3 / 84.3 against Flash-Next's 91.7, LiveCodeBench 77.1 / 80.0 against 91.9, HLE 8.7 / 19.5 against 35.9, MMLU-Pro 82.6 / 85.2 against Swift Flash-Next's 87.2; the 31B did beat Swift Qwen4-35B-A3B on LiveCodeBench and MMLU-Pro), no front-door request had used them, and 37 GB were freed. Their measurements below stay as records.
+The text-only one-card lanes `qwen3.8-27b-single` and `gemma4-26b-a4b-single` were removed on 2026-12-05 (Paul's call: a lane goes only when a member of its own family bests it; the Qwen one freed 17.6 GB, the Gemma one shared its file with `gemma4-26b-a4b`). On GPU 1 alone use `muse-glimmer-1.5-q4`, ninfer's Swift Inkling 2 Mini, or the single-card Qwen4 on Strata (ninfer's Qwen3.8-27B was removed 2026-12-14, below). Swift 1.5's MTP lane `swift-qwen3.8-27b` was removed on 2026-12-09: on b12977 its DFlash2 sibling was faster on code and prose at every depth (below). It shared its model file with `swift-qwen3.8-27b-dflash2`, so nothing was freed on disk. **Gemma 4 went on 2026-12-14** (Paul's call, an exception to the family rule; try again with Gemma 5): `gemma4-26b-a4b` (~100 / ~100 tok/s) and `gemma4-31b-mtp` (~51 / ~41) trailed the best Qwen family on each benchmark the catalog held (GPQA Diamond 82.3 / 84.3 against Flash-Next's 91.7, LiveCodeBench 77.1 / 80.0 against 91.9, HLE 8.7 / 19.5 against 35.9, MMLU-Pro 82.6 / 85.2 against Swift Flash-Next's 87.2; the 31B did beat Swift Qwen4-35B-A3B on LiveCodeBench and MMLU-Pro), no front-door request had used them, and 37 GB were freed. Their measurements below stay as records.
 
-**Keeping GPU 0 for ComfyUI:** tick **Reserve GPU 0 for ComfyUI** in the tray. The router restarts and lists only the GPU1-only presets (those whose `device` and `spec-draft-device` lines all say `CUDA1` in `presets.ini`; now only `muse-glimmer-30b`). With `muse-glimmer-30b` loaded and its image projector, GPU 0's memory did not change (4,289 to 4,276 MiB, 2026-10-31). Ticking it also stops a two-GPU Strata size, and those cannot start (from the tray, the front door or `start-strata.ps1`) while it is ticked; a size whose config says `"gpu": 1` (the single-card Qwen4) keeps running and can start. Untick it to get the full list back. Clients that name a hidden preset get an error until then.
+**Keeping GPU 0 for ComfyUI:** tick **Reserve GPU 0 for ComfyUI** in the tray. The router restarts and lists only the GPU1-only presets (those whose `device` and `spec-draft-device` lines all say `CUDA1` in `presets.ini`; now only `muse-glimmer-1.5-q4`). With it loaded, image projector included, GPU 0's memory does not change. Ticking it also stops a two-GPU Strata size, and those cannot start (from the tray, the front door or `start-strata.ps1`) while it is ticked; a size whose config says `"gpu": 1` (the single-card Qwen4) keeps running and can start. Untick it to get the full list back. Clients that name a hidden preset get an error until then.
 
 Names ending in `-dflash`, `-dflash2` or `-mtp` are the same model plus a small "drafter" that guesses tokens ahead for the big model to check. The output is the same model's; only speed changes. A drafter that guesses code well can guess prose badly, so the `-dflash` coder and 26B lanes are for coding sessions.
 
@@ -384,7 +386,54 @@ The router moved from b10951 to b12977 (release v1.1.1, 2026-12-04, CUDA 13.5 bu
 
 Prompt reads (median of 6 per cell) were 5-29% faster (29% for Gemma at 2k, 2,371 → 3,061 tok/s): at 52k, 973 → 1,097 tok/s for the DFlash2 lane, 968 → 1,062 for the MTP lane (`swift-qwen3.8-27b`), 2,343 → 2,733 for Gemma. Drafter acceptance and peak VRAM did not change (within ~200 MiB per card). The DFlash2 gain is the largest, so DFlash2 now leads the MTP lane on prose too. No boot on either build hit `retrying without pipeline`. `test-tool-calls.ps1` passed 3/3 on all 14 presets on b12977, every one loaded without a spill (highest card 23,206 MiB, `gemma4-31b-mtp`). The other rows in the table above were not remeasured. Logs: `logs\upgrade-20261209-1034\` (`summary.txt`, per-arm bench and tool-call output, server logs).
 
-"Thinking by default" is the preset's setting. **Pi overrides it** on the Qwen3.8 models: Pi sends its own thinking level, and Pi's choice wins. Press `Shift+Tab` to change it (off for fast answers); that also sets the effort (low / medium / xhigh). On the other presets Pi sends nothing and the preset decides (see the pins above). In Hermes, `hermes --provider llama-router` with `/reasoning low|medium|xhigh` sends a top-level `reasoning_effort`, which the router passes to the template like the kwarg (checked 2026-10-19 with `/apply-template`; the Hermes request itself was read from its code, not captured). The template rejects any other value with an HTTP 500; the local `pawl-patches` Hermes plugin lowers other levels to the nearest one the provider declares (`high` becomes `medium`). `qwen3-coder-30b` has no thinking mode, and Muse-Glimmer always reasons.
+"Thinking by default" is the preset's setting. **Pi overrides it** on the Qwen3.8 models: Pi sends its own thinking level, and Pi's choice wins. Press `Shift+Tab` to change it (off for fast answers); that also sets the effort (low / medium / xhigh). On the other presets Pi sends nothing and the preset decides (see the pins above). In Hermes, `hermes --provider llama-router` with `/reasoning low|medium|xhigh` sends a top-level `reasoning_effort`, which the router passes to the template like the kwarg (checked 2026-10-19 with `/apply-template`; the Hermes request itself was read from its code, not captured). The template rejects any other value with an HTTP 500; the local `pawl-patches` Hermes plugin lowers other levels to the nearest one the provider declares (`high` becomes `medium`). `qwen3-coder-30b` has no thinking mode, and Muse Glimmer always reasons: its template takes `low`, `medium`, `high` or `xhigh` and answers any other level, `none` included, with an HTTP 500.
+
+### Muse Glimmer 1.5 (measured 2026-12-19)
+
+Meta's 30B dense model (text, images and video in, native 1M context) replaced Muse Glimmer 1.0 on 2026-12-19. Files: Unsloth's `UD-Q4_K_XL` and `Q8_0`, one drafter and one image projector for both, in `F:\AI\models\llm\unsloth\Muse-Glimmer-1.5-30B-GGUF`. It needs llama.cpp b13489 or newer. Everything here is on b13494, both cards undervolted (1680 / 1650 MHz at 850 mV), effort `xhigh`.
+
+| | `muse-glimmer-1.5-q4` | `muse-glimmer-1.5-q8` |
+|---|---|---|
+| GPUs, context | GPU 1 alone, 262,144 | both (38 / 62), 524,288 |
+| Free on GPU 0 / GPU 1 at the peak | untouched / 1,767 MiB | 5,610 / ~1,500 MiB |
+| Decode: code / bug hunt / prose / 55k-token question, tok/s | 82 / 70 / 63 / 73 | 50 / 45 / 38 / 50 |
+| Prompt reading at 55k tokens, tok/s | 1,307 | 1,947 |
+| A code hidden in a near-full prompt | found at 254,453 tokens (303 s) | found at 509,222 tokens (606 s) |
+| Tool calls, image text, a line of a 1080p screenshot, a known video | 3/3, all right but the video | the same |
+
+Decode is the median of 3 interleaved rounds on 1,200-token replies. On the known video both models named every shape and text at the right time, and both wrongly said a level-moving square drifts downward.
+
+**On a harder coding set it ties Swift 27B in half the time.** The 50-task set is saturated (both 27B models solve 147 of 150), so this one is 24 LiveCodeBench problems rated hard (18 AtCoder, 6 LeetCode, March-April 2025), graded by their hidden tests, one try each with a 65,536-token cap:
+
+| | Solved | Hours for all 24 | Tokens written, median | Ran into the cap |
+|---|---|---|---|---|
+| `muse-glimmer-1.5-q4` | 17 | 2.2 | 16,900 | 5 |
+| Glimmer 1.5 NVFP4 on ninfer | 19 | 3.1 | 24,800 | 4 |
+| `swift-qwen3.8-27b-dflash2` | 16 | 4.4 | 44,700 | 6 |
+| `inkling2-mini-swift` (effort `max`, 131k context) | 11 | 1.9 | 34,000 | 8 |
+
+One try each makes a gap of a problem or two luck, so the first three are level; Inkling is behind, and solved nothing Q4 missed. On the 15 problems that Q4 and Swift 27B both solved, Q4 took 3,127 s against 7,039 s and wrote 275,000 tokens against 446,000. The first two rows and Inkling's had the other GPU busy part of the time. The problems have been public since 2025, so any of these models may have seen them.
+
+- **Contexts that fit.** Q4 at 384k leaves 679 MiB of GPU 1, and 512k does not fit. Q8 at 640k leaves 4,954 / 715 MiB (GPU 0 / GPU 1), 768k 3,820 / 407, and the full 1M loads with 2,713 / 395 (micro-batch 256), so 512k is the most with real slack on both cards and room for BoxelBuilder.
+- **Pipeline parallelism is off on Q8** through an `override-tensor` pattern that matches nothing. It kept four copies of the compute buffers, about 2.7 GB a card at 512k; without it prompts read 3% slower (1,947 against 2,013 tok/s). This is the chosen kind: `retrying without pipeline` never appeared in a log.
+- **Drafter length.** Q4: 69.5 tok/s guessing 3 tokens ahead, 71.0 at 4, 69.8 at 6, 65.5 at 8. Q8: 45.8, 45.3 and 46.8 at 3, 4 and 6, a tie. Without a drafter Q4 runs at ~44.
+- **On ninfer-all** 2026-12-19.6 (Meta's NVFP4 file, one GPU): 52 tok/s, or 61 with `--nvfp4-w4a8-int`, prompts at 987 and 1,187, and no Q8 or two-card mode. The router is faster, so Glimmer runs there.
+- **The same run moved the router from b12977 to b13494.** All eight other presets passed `test-tool-calls.ps1` 3/3, no boot fell back, and `swift-qwen3.8-27b-dflash2` kept its speed (mean of three interleaved rounds 52.8 tok/s on b13494, 52.4 on b12977).
+
+Logs, the hard task set and its runner: `logs\glimmer-1.5-20261219\`.
+
+#### Asking about a video
+
+```powershell
+python ask-video.py recording.mp4 "What goes wrong, and at what time?"
+python ask-video.py recording.mp4 "Does the door clip the wall?" --start 1:20 --length 5 --slow 8
+```
+
+[ask-video.py](./ask-video.py) sends a clip to `muse-glimmer-1.5-q4` (`--model muse-glimmer-1.5-q8` for the other) and prints the answer with times in the original recording. The router loads the model if it has to, which unloads whatever Strata holds. `--start`, `--length`, `--slow` and `--width` need `ffmpeg`.
+
+- **The model sees about one frame a second**, whatever llama.cpp's `video-fps` says (2, 4, 8 and 16 all gave the same token count). For anything quicker, send a few seconds with `--slow 8`: it then sees about eight frames for each second of the original. A shape that appears at 7.0 s was placed between 6.86 and 7.0 that way.
+- **A second of video costs about 260 tokens**, so 262k holds roughly 15 minutes (an estimate; the longest clip tried was 73 s, 19,143 tokens, answered in 94 s).
+- It is good at what appears, what text says and when; check its claims about small movements yourself.
 
 ### Swift 1.5 27B against Unsloth 3.1 UD-Q5_K_XL (measured 2026-12-17)
 
@@ -1693,10 +1742,11 @@ To try it on another model, add its preset, then run `.\bench-thinking.ps1 -Mode
 | `install-tray.ps1` | Builds the tray app into `tray\bin\` (with the C# compiler built into Windows, no SDK), adds the Start menu shortcut, points the logon task at it, and launches it. Re-run after editing any `tray\*.cs`. |
 | `bench-depth.ps1` | Speed bench at ~2k / 52k / 128k context, for choosing between drafter lanes. Results in `logs\bench-depth-*.txt`. |
 | `bench-thinking.ps1` | Thinking-token and accuracy A/B of logit-bias arms (`bench\logit-bias-arms.json`) on math and code tasks (`bench\tasks-*.jsonl`). Results in `logs\bench-thinking-*.txt`. |
+| `ask-video.py` | Asks Muse Glimmer 1.5 about a video file ([Asking about a video](#asking-about-a-video)). |
 | `test-tool-calls.ps1` | Checks that every model's tool calls parse and round-trip. |
 | `link-hub-models.ps1` | Hardlinks Unsloth Studio downloads into the library. |
 | `docs/ubuntu-setup.md`, `plans/ubuntu-dual-boot.md` | Guide and plan for an Ubuntu 26.04 dual boot on the spare NVMe, to measure Strata on Linux. |
 
 Why port 8410: 8080 is taken by signal-cli in WSL, and the club-3090 WSL stack uses 8020-8213. Pi finds the router through the user environment variable `LLAMA_BASE_URL=http://127.0.0.1:8410/v1`.
 
-The llama.cpp build lives in `F:\AI\llama.cpp\b12977\`. To upgrade, unzip a new build next to it, A/B it with `start-router.ps1 -Build <folder>` (one boot), change the `$Build` default once the checks pass, then delete the old build.
+The llama.cpp build lives in `F:\AI\llama.cpp\b13494\`. To upgrade, unzip a new build next to it, A/B it with `start-router.ps1 -Build <folder>` (one boot), change the `$Build` default once the checks pass, then delete the old build.

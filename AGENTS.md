@@ -14,7 +14,7 @@ configs, launch scripts and a tray app. It does not contain any inference engine
 |---|---|---|---|
 | What | llama.cpp's `llama-server` in router mode, serving [presets.ini](./presets.ini) | A separate engine for Qwen3.8-Flash-Next (125B MoE) and variants, Swift 1.5, Unsloth 4-bit, and Qwen4-35B-A3B | iamwavecut/ninfer-all (the ninfer-3090 line): Swift Inkling 2 Mini, Inkling Q8 |
 | Port | `http://127.0.0.1:8410` | `http://127.0.0.1:8411` | `http://127.0.0.1:8412` |
-| Where | `F:\AI\llama.cpp\b12977\llama-server.exe` (`$Build` in [start-router.ps1](./start-router.ps1)) | `F:\AI\strata` (code), `F:\AI\Strata-data` (`models\`, `packs\`, `mtp\`, `dflash2\`) | `F:\AI\ninfer-3090\<build>` (`$InklingBuild` in [start-ninfer.ps1](./start-ninfer.ps1)), `.ninfer` weights in its `models\` |
+| Where | `F:\AI\llama.cpp\b13494\llama-server.exe` (`$Build` in [start-router.ps1](./start-router.ps1)) | `F:\AI\strata` (code), `F:\AI\Strata-data` (`models\`, `packs\`, `mtp\`, `dflash2\`) | `F:\AI\ninfer-3090\<build>` (`$InklingBuild` in [start-ninfer.ps1](./start-ninfer.ps1)), `.ninfer` weights in its `models\` |
 | Loading | On demand, one model at a time (`--models-max 1`), 15-60 s | One model, ~30-60 s, ~40 GB RAM pinned | 8-15 s |
 | Autostart | Yes, through the tray | No, on purpose (below) | No |
 
@@ -118,7 +118,7 @@ Other moving parts (usage is in README.md):
   `[*]` and the presets whose `device` and `spec-draft-device` lines are all `CUDA1`. `start-strata.ps1` (except for a
   GPU 1 config such as single-card Qwen4) and the two-GPU ninfer profiles refuse to run, and the tray greys out their
   items. A new single-GPU preset needs `device = CUDA1`, plus entries in Pi's `models.json` and VS Code's
-  `chatLanguageModels.json`. The only such preset is `muse-glimmer-30b`. Paul's rule: a lane goes only when a member of
+  `chatLanguageModels.json`. The only such preset is `muse-glimmer-1.5-q4`. Paul's rule: a lane goes only when a member of
   its own family bests it (README § The models).
 - **Share on network.** `ShareOnNetwork` makes `start-router.ps1` pass `--host 0.0.0.0`, so the router also answers on
   LAN and Tailscale IPv4 addresses. Who gets in is decided by the `llama-server` firewall rules (README § Using it from
@@ -323,7 +323,7 @@ profile's `gpus` says otherwise.
 
 ## Verifying changes
 
-Script tests: `.\test-model-finder.ps1` (catalog, finder, remove-model, opencode sync, started Strata size, Pi extension, memory saver, `bench-alternate.py`; no GPUs) and `.\test-switchboard.ps1` (fake
+Script tests: `.\test-model-finder.ps1` (catalog, finder, remove-model, opencode sync, started Strata size, Pi extension, memory saver, `bench-alternate.py`, `ask-video.py`; no GPUs) and `.\test-switchboard.ps1` (fake
 engines). Everything else is verified by running the real thing:
 
 | After | Do |

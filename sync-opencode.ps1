@@ -27,7 +27,8 @@ param(
     [hashtable]$OutputLimits = @{ 'qwen4-35b-a3b-ud-q4_k_xl' = 393216 },
     # Model file name pattern -> limit.output for router presets and ninfer profiles. Qwen3.8-27B and its tunes: the model
     # card's 262,144 reasoning + 131,072 answer; with 32,000 an xhigh first reply ran out while still thinking.
-    [hashtable]$FileOutputLimits = @{ 'Qwen3[._]8[-_]27B' = 393216 }
+    # Muse Glimmer 1.5: our choice, above the 65,536 tokens its hardest coding tasks ran into (README § Muse Glimmer 1.5).
+    [hashtable]$FileOutputLimits = @{ 'Qwen3[._]8[-_]27B' = 393216; 'Muse-Glimmer-1[.]5' = 131072 }
 )
 $ErrorActionPreference = 'Stop'
 
@@ -71,9 +72,10 @@ $routerPresets = Get-RouterPresets $Presets
 foreach ($id in $routerPresets.Keys) {
     $p = $routerPresets[$id]
     $kwargs = [string]$p['chat-template-kwargs']
-    $effort = if ($p['reasoning'] -eq 'on' -and $kwargs -match 'reasoning_effort') {
-        [ordered]@{ supported = $true; effort = @('low', 'medium', 'xhigh') }
-    }
+    # Each chat template raises an error on a level it does not know, so the lists differ.
+    $levels = if ([IO.Path]::GetFileName($p['model']) -match 'Muse-Glimmer-1[.]5') { @('low', 'medium', 'high', 'xhigh') }
+              elseif ($p['reasoning'] -eq 'on' -and $kwargs -match 'reasoning_effort') { @('low', 'medium', 'xhigh') }
+    $effort = if ($levels) { [ordered]@{ supported = $true; effort = $levels } }
     $fallback = ($id -replace '-', ' ') + ' (router)'
     $name = (Get-OldName 'llama-router' $id) ?? $fallback
     $router[$id] = New-Model $name ([int]$p['ctx-size']) ([bool]$p['mmproj']) $effort (Get-FileOutputLimit $p['model'])

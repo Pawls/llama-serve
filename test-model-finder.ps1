@@ -5,7 +5,8 @@
 # (tray\tests\sync-strata-size.tests.ps1), the Pi extension against a fake Strata /health
 # (tray\tests\pi-strata-context.tests.ps1), usage-report.ps1 on a fixture log (tray\tests\usage-report.tests.ps1),
 # what memory-saver.ps1 offers to close (tray\tests\memory-saver.tests.ps1), bench-alternate.py against a fake server
-# (tray\tests\bench_alternate_tests.py), and the tray's listener (tray\ModelFinder.cs, built with
+# (tray\tests\bench_alternate_tests.py), ask-video.py against a fake server (tray\tests\ask_video_tests.py, needs
+# ffmpeg), and the tray's listener (tray\ModelFinder.cs, built with
 # tray\tests\ModelFinderTests.cs on a free loopback port). No engine, no GPU; it writes only in the temp folder. Exit 1
 # means a failure.
 $ErrorActionPreference = 'Stop'
@@ -52,6 +53,10 @@ if ($LASTEXITCODE -ne 0) { $failed += 'memory saver' }
 Write-Host '== alternating bench'
 & python (Join-Path $Root 'tray/tests/bench_alternate_tests.py')
 if ($LASTEXITCODE -ne 0) { $failed += 'alternating bench' }
+
+Write-Host '== asking about a video'
+& python (Join-Path $Root 'tray/tests/ask_video_tests.py')
+if ($LASTEXITCODE -ne 0) { $failed += 'asking about a video' }
 
 Write-Host '== listener'
 $References = 'System.dll', 'System.Core.dll', 'System.Net.Http.dll', 'System.Web.Extensions.dll', 'System.Windows.Forms.dll' |

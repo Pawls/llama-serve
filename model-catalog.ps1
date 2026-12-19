@@ -76,10 +76,10 @@ function Add-Entry($Entry, $Paths, $Extras) {
 $routerPresets = Get-RouterPresets $Presets
 foreach ($id in $routerPresets.Keys) {
     $p = $routerPresets[$id]
-    # The same rule start-router.ps1 uses for Reserve GPU 0: every device line names CUDA1.
+    # The same rule start-router.ps1 uses for Reserve GPU 0: a device line, and every device line names CUDA1.
     $devices = @($p['device'], $p['spec-draft-device']) | Where-Object { $_ }
-    $gpu1 = $devices.Count -gt 0 -and -not ($devices | Where-Object { $_ -ne 'CUDA1' })
-    $drafter = switch ($p['spec-type']) { 'draft-mtp' { 'mtp' } 'draft-dflash' { 'dflash' } default { $null } }
+    $gpu1 = $p['device'] -and -not ($devices | Where-Object { $_ -ne 'CUDA1' })
+    $drafter = switch ($p['spec-type']) { 'draft-mtp' { 'mtp' } 'draft-dflash' { 'dflash' } 'draft-dflash2' { 'dflash' } default { $null } }
     Add-Entry (New-Entry $id 'router' $id ([int]$p['ctx-size']) ([bool]$p['mmproj']) $gpu1 (Get-RouterThinking $p) $drafter $p['model']) (Get-RouterPaths $p) @()
 }
 foreach ($s in Get-StrataConfigs $StrataDir) {

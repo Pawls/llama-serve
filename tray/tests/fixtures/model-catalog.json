@@ -8,6 +8,7 @@
     "budget-zero": { "family": "fam-e", "description": "Thinking on, budget 0." },
     "off-unlimited": { "family": "fam-f", "description": "Thinking off, budget -1." },
     "auto-thinking": { "family": "fam-g", "description": "Thinking auto." },
+    "glimmer-dflash2": { "family": "fam-h", "description": "Always reasons, effort levels.", "thinking": "always" },
     "big": { "family": "fam-big", "description": "Strata, two GPUs.", "thinking": "on", "speed": { "code": 126, "prose": 94 } },
     "big-gpu1": { "family": "fam-big", "description": "Strata, GPU 1.", "thinking": "on" },
     "blind": { "family": "fam-blind", "description": "Strata, no images.", "thinking": "on" },

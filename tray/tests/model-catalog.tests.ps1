@@ -35,7 +35,7 @@ $fx = Build (@{ Presets = (Join-Path $Fixtures 'presets.ini')
     Metadata = (Join-Path $Fixtures 'model-catalog.json'); StrataDir = (Join-Path $Fixtures 'strata') } + $FxNinfer)
 
 Check 'entry order: router, Strata, ninfer' ($fx.entries.id) @('vision-mtp', 'short-dflash', 'gpu1-always', 'half-gpu1',
-    'not-in-json', 'budget-zero', 'off-unlimited', 'auto-thinking', 'big-gpu1', 'big', 'blind', 'qwen38-27b',
+    'not-in-json', 'budget-zero', 'off-unlimited', 'auto-thinking', 'glimmer-dflash2', 'big-gpu1', 'big', 'blind', 'qwen38-27b',
     'inkling2-mini', 'inkling2-mini-text', 'inkling2-mini-swift', 'inkling2-mini-q8', 'inkling2-mini-tune')
 Check 'router: mmproj, mtp, reasoning on' (Pick $fx 'vision-mtp') ([ordered]@{ engine = 'router'; modelId = 'vision-mtp'
     context = 262144; vision = $true; gpus = 'both'; thinking = 'on'; drafter = 'mtp'; codeOnly = $false })
@@ -43,6 +43,7 @@ Check 'router: dflash, reasoning off, codeOnly from the JSON' (Pick $fx 'short-d
     modelId = 'short-dflash'; context = 65536; vision = $false; gpus = 'both'; thinking = 'off'; drafter = 'dflash'; codeOnly = $true })
 Check 'router: reasoning-budget 0 is off, whatever reasoning says' ((Pick $fx 'budget-zero').thinking) 'off'
 Check 'router: reasoning off wins over an unlimited budget' ((Pick $fx 'off-unlimited').thinking) 'off'
+Check 'router: draft-dflash2 is a dflash drafter too' ((Pick $fx 'glimmer-dflash2').drafter) 'dflash'
 Check 'router: reasoning auto is on' ((Pick $fx 'auto-thinking').thinking) 'on'
 Check 'router: every device line CUDA1 is gpu1; no reasoning key takes the JSON thinking'(Pick $fx 'gpu1-always') ([ordered]@{ engine = 'router'
     modelId = 'gpu1-always'; context = 131072; vision = $false; gpus = 'gpu1'; thinking = 'always'; drafter = $null; codeOnly = $false })
@@ -310,7 +311,8 @@ Check 'swift-iq3_s: its folder, and a size no smaller than its two shards' @($sw
     'F:\AI\Strata-data\models\swift-IQ3_S', $true)
 Check 'qwen3.8-27b: 262144 with images, both GPUs' ((Pick $real 'qwen3.8-27b') | ForEach-Object { @($_.context, $_.vision, $_.gpus) }) @(262144, $true, 'both')
 Check 'qwen3-coder-30b: 262144, text, both GPUs' ((Pick $real 'qwen3-coder-30b') | ForEach-Object { @($_.context, $_.vision, $_.gpus) }) @(262144, $false, 'both')
-Check 'muse-glimmer-30b: always reasons, dflash, GPU 1' ((Pick $real 'muse-glimmer-30b') | ForEach-Object { @($_.thinking, $_.drafter, $_.gpus) }) @('always', 'dflash', 'gpu1')
+Check 'muse-glimmer-1.5-q4: always reasons, dflash, 262144 on GPU 1' ((Pick $real 'muse-glimmer-1.5-q4') | ForEach-Object { @($_.thinking, $_.drafter, $_.context, $_.vision, $_.gpus) }) @('always', 'dflash', 262144, $true, 'gpu1')
+Check 'muse-glimmer-1.5-q8: the same at 524288 on both GPUs' ((Pick $real 'muse-glimmer-1.5-q8') | ForEach-Object { @($_.thinking, $_.drafter, $_.context, $_.vision, $_.gpus) }) @('always', 'dflash', 524288, $true, 'both')
 Check 'Strata swift-iq3_s: 262144 with images' ((Pick $real 'swift-iq3_s') | ForEach-Object { @($_.modelId, $_.context, $_.vision) }) @('swift-1.5-iq3_s', 262144, $true)
 Check 'ninfer inkling2-mini-q8: 688128 on both GPUs' ((Pick $real 'inkling2-mini-q8') | ForEach-Object { @($_.context, $_.gpus) }) @(688128, 'both')
 Check 'ninfer inkling2-mini-swift: 360448 with images, GPU 1' ((Pick $real 'inkling2-mini-swift') | ForEach-Object { @($_.modelId, $_.context, $_.vision, $_.gpus) }) @('inkling-2-mini-swift', 360448, $true, 'gpu1')
