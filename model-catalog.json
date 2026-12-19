@@ -1,5 +1,5 @@
 {
-  "_about": "gpu0Free is what a loaded model leaves free on GPU 0 (the desktop card) for BoxelBuilder's gl tier, in MiB with a note saying where the figure came from; the engine's own start-log figure is an estimate, nvidia-smi after load is better, and a model on GPU 1 alone needs no row. What the model finder shows that no launch file holds. Keyed by preset id, Strata size or ninfer profile; model-catalog.ps1 adds context, images, GPUs and thinking from the launch files. speed is net tok/s at 2k context (code, prose) from README.md: the router rows bench-depth at 2k on 2026-12-06, 3 measured runs, one round (README § The models), the Strata and ninfer rows the newest bench-depth run of their section. family groups the lanes of one model, which share its benchmark scores. noRefusals marks a model its publisher ships as uncensored or abliterated; the finder and the tray menu tag it (the tray reads it from this file).",
+  "_about": "gpu0Free is what a loaded model leaves free on GPU 0 (the desktop card) for BoxelBuilder's gl tier, in MiB with a note saying where the figure came from; the engine's own start-log figure is an estimate, nvidia-smi after load is better, and a model on GPU 1 alone needs no row. What the model finder shows that no launch file holds. Keyed by preset id, Strata size or ninfer profile; model-catalog.ps1 adds context, images, GPUs and thinking from the launch files. speed is net tok/s at 2k context (code, prose) from README.md: the router rows bench-depth at 2k on 2026-12-06, 3 measured runs, one round (README § The models), the Strata and ninfer rows the newest bench-depth run of their section, the Muse Glimmer 1.5 rows real replies of 1,200 tokens (README § Muse Glimmer 1.5). family groups the lanes of one model, which share its benchmark scores. noRefusals marks a model its publisher ships as uncensored or abliterated; the finder and the tray menu tag it (the tray reads it from this file).",
   "entries": {
     "qwen3.8-27b": { "family": "qwen3.8-27b", "description": "Default. Best all-rounder, the most-validated config (MTP drafter).", "speed": { "code": 60, "prose": 50 } },
     "qwen3.8-27b-dflash2": { "family": "qwen3.8-27b", "description": "Qwen3.8-27B with the DFlash2 drafter: faster than the default on code, most at long context; slightly slower on prose.", "speed": { "code": 71, "prose": 47 } },
@@ -8,7 +8,8 @@
     "qwen3.8-fable-q5": { "family": "qwen3.8-fable", "description": "DavidAU's Qwen3.8-27B coding merge, uncensored (no refusals).", "noRefusals": true, "speed": { "code": 58, "prose": 47 } },
     "qwen3-coder-30b": { "family": "qwen3-coder-30b-a3b", "description": "Coding-only MoE that never thinks.", "speed": { "code": 133, "prose": 134 } },
     "qwen3-coder-30b-dflash": { "family": "qwen3-coder-30b-a3b", "description": "Qwen3-Coder-30B with a DFlash drafter: much faster on code, much slower on prose.", "codeOnly": true, "speed": { "code": 166, "prose": 57 } },
-    "muse-glimmer-30b": { "family": "muse-glimmer-30b", "description": "Strong reasoner with a DFlash drafter; always reasons. GPU 1 only, about 1 GB spare.", "thinking": "always", "speed": { "code": 65, "prose": 44 } },
+    "muse-glimmer-1.5-q4": { "family": "muse-glimmer-1.5", "description": "Muse Glimmer 1.5 30B, UD-Q4_K_XL: the strongest coder measured here, always reasons, reads images and video. GPU 1 only, about 1.8 GB spare there; GPU 0 stays free.", "thinking": "always", "speed": { "code": 82, "prose": 63 } },
+    "muse-glimmer-1.5-q8": { "family": "muse-glimmer-1.5", "description": "Muse Glimmer 1.5 30B, Q8_0: near full precision, 512K context, with about 6 GB of GPU 0 left free for Godot or BoxelBuilder. Always reasons, reads images and video.", "thinking": "always", "speed": { "code": 50, "prose": 38 }, "gpu0Free": { "mib": 5610, "note": "nvidia-smi, 2026-12-19: the lowest seen; 6,151 during a 509k-token prompt" } },
     "ornith-35b": { "family": "ornith-1.5-35b", "description": "Fast MoE with a built-in MTP drafter.", "speed": { "code": 127, "prose": 106 } },
     "swift-iq3_s": { "family": "swift-1.5-flash-next", "description": "Strata's default: Swift 1.5 of the 125B Qwen3.8-Flash-Next MoE, IQ3_S. The biggest local model; shorter thinking.", "thinking": "on", "speed": { "code": 126, "prose": 94 }, "gpu0Free": { "mib": 3119, "estimate": true, "note": "engine start log \"VRAM free with everything loaded\" on the desktop card, Swift 1.5 IQ3_S, 2026-12" } },
     "iq3_xxs": { "family": "qwen3.8-flash-next", "description": "Qwen3.8-Flash-Next 125B on Strata, IQ3_XXS: the fastest Strata size, reads long prompts 1.4-2.5x faster than Swift.", "thinking": "on", "speed": { "code": 142, "prose": 106 }, "gpu0Free": { "mib": 1791, "estimate": true, "note": "nvidia-smi after load, 2026-12-14 (README); a lane later saw only 265 MiB free, so this is an upper bound" } },
@@ -56,15 +57,10 @@
         "IQ3_XXS": { "kl": 0.202, "topToken": 84.46, "against": "Q8_0", "test": "Strata's own set of 5,000 tokens (code, docs, prose, an agent transcript)", "source": "https://github.com/Niko1221/Strata/blob/main/docs/QUANTS.md" }
       }
     },
-    "muse-glimmer-30b": {
-      "source": "https://huggingface.co/meta-models/Muse-Glimmer-30B", "measuredOn": "Muse Glimmer-30B, high reasoning",
+    "muse-glimmer-1.5": {
+      "source": "https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B", "measuredOn": "Muse Glimmer 1.5 30B, xhigh reasoning",
       "scores": {
-        "gpqa-diamond": { "value": 83.5, "setting": "Artificial Analysis run" },
-        "hle": { "value": 22.0, "setting": "text questions only, Artificial Analysis run" },
-        "terminal-bench-2.1": { "value": 51.7, "setting": "Terminus 2 harness" },
-        "swe-bench-pro": { "value": 51.2 },
-        "swe-bench-verified": { "value": 76.0 },
-        "ifbench": { "value": 77.0 }
+        "deepswe-1.1": { "value": 74.1, "setting": "mini-SWE-agent v2 harness" }
       }
     },
     "ornith-1.5-35b": {
