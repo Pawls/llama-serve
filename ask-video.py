@@ -11,6 +11,7 @@ Needs a running server, and ffmpeg on PATH for --start, --length, --slow and --w
 """
 import argparse
 import base64
+import http.client
 import json
 import mimetypes
 import subprocess
@@ -47,11 +48,9 @@ def make_clip(args, target):
     filters = []
     if args.slow != 1:
         filters.append(f"setpts={args.slow}*PTS")
-    if args.width:
-        filters.append(f"scale={args.width}:-2")
-    if filters:
-        command += ["-vf", ",".join(filters)]
-    subprocess.run([*command, "-an", "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", str(target)], check=True)
+    # libx264 refuses odd sizes, which cropped window captures have.
+    filters.append(f"scale={args.width // 2 * 2}:-2" if args.width else "scale=trunc(iw/2)*2:trunc(ih/2)*2")
+    subprocess.run([*command, "-vf", ",".join(filters), "-an", "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", str(target)], check=True)
 
 
 def question_text(args):
@@ -103,7 +102,7 @@ def main():
         sys.exit("ffmpeg could not make the clip (its message is above).")
     except urllib.error.HTTPError as error:
         sys.exit(f"HTTP {error.code}: {error.read().decode(errors='replace')[:500]}")
-    except (urllib.error.URLError, TimeoutError) as error:
+    except (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError) as error:
         sys.exit(f"No reply from {args.base_url}: {error}")
 
     choice = reply["choices"][0]

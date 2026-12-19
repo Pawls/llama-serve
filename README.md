@@ -208,7 +208,7 @@ What it does with a request, and what it will not do:
   sent a summary request beside the reply, a one-slot entry on the same server sent only the reply. Compaction at the
   limit itself is unchanged on every model.
 - **What "default" means in opencode's effort picker.** Picking no variant sends no effort, so the server's own default
-  applies. Each is pinned since 2026-11-30: router Qwen3.8 presets `xhigh` (`chat-template-kwargs` in `presets.ini`),
+  applies. Each is pinned since 2026-11-30: router Qwen3.8 and Muse Glimmer 1.5 presets `xhigh` (`chat-template-kwargs` in `presets.ini`),
   every Strata config `high` (`"reasoning_effort"` in each `strata-*.json`; Strata accepts only none, low, medium and
   high there, and `xhigh` made it exit at start; it serves `high` to the Qwen sizes as `xhigh`, so they match the
   router), ninfer Inkling `high`, Swift Inkling `max`, ninfer Qwen3.8-27B `xhigh` since 2026-12-06 (`--default-reasoning-effort` from each profile's `effort` in `ninfer-profiles.json`; Inkling's own template defaults
@@ -227,7 +227,8 @@ What it does with a request, and what it will not do:
   on one build prompt the Swift MTP, Swift DFlash2 and Qwen DFlash2 runs at `xhigh` each used all 32,000 on the first
   reply. opencode also trims `max_tokens` to what is left of the context, and the limit does not move where
   compaction starts (read from opencode 2.4.6). A thinking loop now runs correspondingly longer before it is cut:
-  stop it by hand. Other models keep opencode's default.
+  stop it by hand. The Muse Glimmer 1.5 presets get 131,072 (our choice: its hardest coding tasks ran past 65,536).
+  Other models keep opencode's default.
 
 Tests: `.\test-switchboard.ps1` runs the proxy against fake engines on loopback ports (no GPU use).
 
