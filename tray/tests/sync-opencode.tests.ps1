@@ -54,6 +54,10 @@ try {
     Check 'ninfer Qwen3.8-27B carries the limit' $p.ninfer.models['qwen3.8-27b'].limit.output 393216
     Check 'and its front-door entry' $p.'llama-serve'.models['qwen3.8-27b'].limit.output 393216
     Check 'another ninfer model gets none' $p.ninfer.models['inkling-2-mini'].limit.Contains('output') $false
+    # Muse Glimmer 1.5's chat template takes exactly these four and raises an error on any other.
+    $glimmer = $p.'llama-router'.models['glimmer-dflash2']
+    Check 'Glimmer 1.5 offers its template''s levels and no off switch' @(($glimmer.capabilities.reasoning.effort -join ','), [bool]$glimmer.capabilities.reasoning.toggle) @('low,medium,high,xhigh', $false)
+    Check 'and carries its own limit' $glimmer.limit.output 131072
     Check 'a router preset of another model gets none' $p.'llama-router'.models['vision-mtp'].limit.Contains('output') $false
 
     # The pattern names a model file; a folder on its path (a drafter or distill stored under it) must not match.
