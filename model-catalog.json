@@ -70,7 +70,6 @@
         "hle": { "value": 25.6, "setting": "no tools, judged by Claude Opus 4.6" },
         "terminal-bench-2.1": { "value": 67.8, "setting": "Terminus 2 harness (68.5 under Claude Code)" },
         "swe-bench-pro": { "value": 59.6, "setting": "OpenHands harness" },
-        "swe-bench-verified": { "value": 79, "setting": "OpenHands harness" },
         "swe-bench-multilingual": { "value": 71.4, "setting": "OpenHands harness" }
       }
     },
@@ -90,7 +89,6 @@
       "source": "https://huggingface.co/thinkingmachines/Inkling-2-Mini", "measuredOn": "Inkling 2 Mini",
       "scores": {
         "terminal-bench-2.1": { "value": 71.6, "setting": "pi 0.83.0 as the agent" },
-        "swe-bench-verified": { "value": 79.2, "setting": "bash only" },
         "swe-bench-multilingual": { "value": 73.7, "setting": "bash only" },
         "deepswe-1.1": { "value": 48.2, "setting": "mini-swe-agent 2.4.6" },
         "jobbench": { "value": 49.6 }
@@ -173,11 +171,6 @@
       "name": "SWE-bench Pro",
       "tests": "Real issues in large, actively developed repositories whose fixes span several files; longer and harder than SWE-bench Verified.",
       "higher": "Higher means more issues fixed so that the repository's own tests pass: better at finding and changing the right code in an unfamiliar project."
-    },
-    "swe-bench-verified": {
-      "name": "SWE-bench Verified",
-      "tests": "500 real GitHub issues from Python projects, each hand-checked to be solvable; the model edits the repository until the project's tests pass.",
-      "higher": "Higher means more issues fixed. The best models are close together near the top, so it separates weak models from strong ones better than strong ones from each other."
     },
     "swe-bench-multilingual": {
       "name": "SWE-bench Multiling.",
