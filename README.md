@@ -971,7 +971,8 @@ interleaved, 3 rounds per restart, medians (`logs\bench-concurrent-q6par3.txt` a
 - Files: `F:\AI\Strata-data\models\qwen4-ud-q6_k_xl` holds the trunk view `trunk40-UD-Q6_K_XL.gguf` (29.5 GB) and hardlinks
   shard 2, `mmproj-BF16.gguf` and `mtp-rt` from `qwen4-ud-q8_k_xl`. Shard 1 (30.5 GB), from which Strata's
   `setup.qwen4_gguf_prepare` made the view and the pack, was deleted once a load had worked.
-- Not measured: a game's frame rate while the model writes. GPU 0 still runs layers 0-19.
+- A game with the Godot editor and Firefox open stays playable while the model writes (Paul's check, 2026-12-18; no
+  frame rate recorded). GPU 0 still runs layers 0-19.
 
 ### Swift Qwen4 Q8_K_XL (measured 2026-12-11)
 
