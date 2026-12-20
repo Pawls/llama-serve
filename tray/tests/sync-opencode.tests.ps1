@@ -94,7 +94,9 @@ try {
     Check 'another Strata model has the ttl' (Ttl $door['blind-model']) '1s'
     Check 'a router preset has the ttl' (Ttl $p.'llama-router'.models['vision-mtp']) '1s'
     Check 'and its front-door entry' (Ttl $door['vision-mtp']) '1s'
-    Check 'a ninfer profile has the ttl' (Ttl $p.ninfer.models['inkling-2-mini']) '1s'
+    # ninfer rejects any other prompt_cache_options.ttl ("must be '30m'"), so its entries keep opencode's own value.
+    Check 'a ninfer profile has the 30m ttl' (Ttl $p.ninfer.models['inkling-2-mini']) '30m'
+    Check 'and its front-door entry' (Ttl $door['inkling-2-mini']) '30m'
     Check 'a size spelled --slots counts too' (Ttl $door['strata/big-par2']) ''
     Check 'and is named by its slots' $door['strata/big-par2'].name 'big-par2, 2 slots (Strata, front door)'
     Check 'a slot count that is not a number is one slot' (Ttl $door['strata/big-auto']) '1s'
