@@ -1078,6 +1078,19 @@ sealed partial class TrayApp : ApplicationContext
         if (error != null) Notify("ninfer-profiles.json could not be read, so no ninfer model is listed: " + error, ToolTipIcon.Warning);
     }
 
+    // A preset or profile added by hand while the tray runs reaches the menu and the front door within a poll.
+    DateTime modelFilesStamp;
+    void ReloadModelListsIfEdited()
+    {
+        DateTime stamp = new[] { "presets.ini", "ninfer-profiles.json" }
+            .Select(name => File.GetLastWriteTimeUtc(Path.Combine(root, name))).Max();
+        if (modelFilesStamp == default(DateTime)) { modelFilesStamp = stamp; return; }
+        if (stamp == modelFilesStamp) return;
+        modelFilesStamp = stamp;
+        ReloadModelLists();
+        if (switchTargets != null) switchTargets = BuildSwitchTargets();
+    }
+
     // After remove-model.ps1 changed presets.ini, a Strata config or ninfer-profiles.json. The router's own list
     // keeps a removed preset until the router restarts.
     void ReloadModelLists()
@@ -1301,6 +1314,7 @@ sealed partial class TrayApp : ApplicationContext
     async Task RefreshAsync()
     {
         if (refreshing || quitting) return;
+        ReloadModelListsIfEdited();
         refreshing = true;
         try
         {

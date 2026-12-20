@@ -43,14 +43,16 @@ function Get-OldName([string]$Provider, [string]$Id) {
 # opencode writes the compaction summary in the background, which on a one-slot server blocks the live turn. It has no
 # per-model switch, but skips the summary once the last reply is older than the model's cache ttl less 30 s, so a 1 s
 # ttl turns it off for that model alone (README § Using the front door).
-function New-Model([string]$Name, [int]$Context, [bool]$Image, $Effort, $Output, [switch]$Background) {
+# ninfer rejects any ttl but 30m ("prompt_cache_options.ttl must be '30m'"), so its models pass -Ttl 30m and keep
+# opencode's background compaction.
+function New-Model([string]$Name, [int]$Context, [bool]$Image, $Effort, $Output, [switch]$Background, [string]$Ttl = '1s') {
     $caps = [ordered]@{ tools = $true; input = @(if ($Image) { 'text', 'image' } else { 'text' }); output = @('text') }
     if ($Effort) { $caps.reasoning = $Effort }
     $limit = [ordered]@{ context = $Context }
     if ($Output) { $limit.output = $Output }
     $model = [ordered]@{ name = $Name; capabilities = $caps; limit = $limit }
     # warming reads the same ttl as its keep-alive interval, so it stays off wherever the ttl is this short.
-    if (-not $Background) { $model.settings = @{ cache = [ordered]@{ ttl = '1s'; warming = $false } } }
+    if (-not $Background) { $model.settings = @{ cache = [ordered]@{ ttl = $Ttl; warming = $false } } }
     $model
 }
 
@@ -117,7 +119,7 @@ $ninferEffort = [ordered]@{ supported = $true; effort = @('minimal', 'low', 'med
 foreach ($n in Get-NinferProfiles $NinferProfiles) {
     $gpus = if ($n.Gpu1) { 'GPU 1' } else { '2 GPUs' }
     $name = "$($n.Name) (ninfer, $gpus, $($n.Context / 1024)K)"
-    $ninfer[$n.Id] = New-Model $name $n.Context $n.Vision $ninferEffort (Get-FileOutputLimit $n.File)
+    $ninfer[$n.Id] = New-Model $name $n.Context $n.Vision $ninferEffort (Get-FileOutputLimit $n.File) -Ttl '30m'
 }
 foreach ($pattern in $FileOutputLimits.Keys) {
     if (-not $usedPatterns.Contains($pattern)) { Write-Warning "-FileOutputLimits pattern $pattern matches no router preset or ninfer profile: its limit is not written." }
@@ -132,7 +134,7 @@ function Add-DoorModel([string]$Engine, [string]$Id, $Model) {
     $door[$(if ($door.Contains($Id)) { "$Engine/$Id" } else { $Id })] = $Model
 }
 function New-DoorModel($Model) {
-    New-Model ($Model.name -replace '\)$', ', front door)') $Model.limit.context ($Model.capabilities.input -contains 'image') $Model.capabilities.reasoning $Model.limit.output -Background:(-not $Model.Contains('settings'))
+    New-Model ($Model.name -replace '\)$', ', front door)') $Model.limit.context ($Model.capabilities.input -contains 'image') $Model.capabilities.reasoning $Model.limit.output -Background:(-not $Model.Contains('settings')) -Ttl $(if ($Model.Contains('settings')) { $Model.settings.cache.ttl } else { '1s' })
 }
 foreach ($id in $router.Keys) { Add-DoorModel 'router' $id (New-DoorModel $router[$id]) }
 foreach ($id in $strata.Keys) {
