@@ -327,6 +327,8 @@ Check 'start-ninfer.ps1 with no -Model starts the first profile, Swift Inkling, 
 Check 'inkling2-mini-swift: rk8v4 at 360448, images, effort max and the 20 GiB host cache' @(
     $swiftCommand.Contains(' --max-context 360448 --vision --structured-output '), $swiftCommand.Contains(' --kv-dtype rk8v4 '),
     $swiftCommand.Contains(' --default-reasoning-effort max '), $swiftCommand.Contains(' --host-cache-mib 20480 ')) @($true, $true, $true, $true)
+# ukisai's card: temperature 1.0, top_p 0.95, top_k 20, min_p 0. ninfer's own default for Inkling is top_p 1, top_k 64.
+Check 'inkling2-mini-swift: samples as its model card says' $swiftCommand.Contains(' --temperature 1.0 --top-p 0.95 --top-k 20 --min-p 0 ') $true
 Check 'inkling2-mini-q8: rk8v4 at 688128, its split and effort high' @(
     $(NinferCommand 'inkling2-mini-q8') | ForEach-Object { $_.Contains(' --max-context 688128 '); $_.Contains(' --kv-dtype rk8v4 ')
         $_.Contains('--devices 1,0 --tensor-parallel --tensor-split 1,3'); $_.Contains(' --default-reasoning-effort high ') }) @($true, $true, $true, $true)

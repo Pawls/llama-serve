@@ -403,16 +403,23 @@ Meta's 30B dense model (text, images and video in, native 1M context) replaced M
 
 Decode is the median of 3 interleaved rounds on 1,200-token replies. On the known video both models named every shape and text at the right time, and both wrongly said a level-moving square drifts downward.
 
-**On a harder coding set it ties Swift 27B in half the time.** The 50-task set is saturated (both 27B models solve 147 of 150), so this one is 24 LiveCodeBench problems rated hard (18 AtCoder, 6 LeetCode, March-April 2025), graded by their hidden tests, one try each with a 65,536-token cap:
+**On a harder coding set Q4 solved the most of the models run** (Strata's 125B sizes were not)**.** The 50-task set is saturated (both 27B models solve 147 of 150), so this one is 24 LiveCodeBench problems rated hard (18 AtCoder, 6 LeetCode, March-April 2025), graded by their hidden tests. Each got one try with a 65,536-token cap on thinking and answer together. Problems that ran into the cap got a second try with a higher one, 196,608 unless noted:
 
-| | Solved | Hours for all 24 | Tokens written, median | Ran into the cap |
+| | Solved at 65,536 | Ran into the cap | Solved after the second try | Hours, both tries |
 |---|---|---|---|---|
-| `muse-glimmer-1.5-q4` | 17 | 2.2 | 16,900 | 5 |
-| Glimmer 1.5 NVFP4 on ninfer | 19 | 3.1 | 24,800 | 4 |
-| `swift-qwen3.8-27b-dflash2` | 16 | 4.4 | 44,700 | 6 |
-| `inkling2-mini-swift` (effort `max`, 131k context) | 11 | 1.9 | 34,000 | 8 |
+| `muse-glimmer-1.5-q4` | 17 | 5 | **22** | 4.2 |
+| `muse-glimmer-1.5-q8` | 18 | 4 | not run | 3.4 |
+| Glimmer 1.5 NVFP4 on ninfer | 19 | 4 | not run | 3.1 |
+| `swift-qwen3.8-27b-dflash2` | 16 | 6 | 18 | 8.2, one of them lost to a timeout |
+| `qwen4-35b-a3b-custom-ud-q8-k-xl` on Strata, engine 0.1.79 | 11 | 12, one still solved | 14 | 3.8 |
+| `inkling2-mini-swift`, ninfer's own sampling, effort `max`, 131k then 262k context | 11 | 8 | 15 | 4.1 |
+| `inkling2-mini-swift`, its card's sampling, effort `max`, 262k context | one try at 245,760 | 2 | 12 | 3.2 |
 
-One try each makes a gap of a problem or two luck, so the first three are level; Inkling is behind, and solved nothing Q4 missed. On the 15 problems that Q4 and Swift 27B both solved, Q4 took 3,127 s against 7,039 s and wrote 275,000 tokens against 446,000. The first two rows and Inkling's had the other GPU busy part of the time. The problems have been public since 2025, so any of these models may have seen them.
+- **What it shows.** A gap of a problem or two is luck, so the three Glimmer builds are level at the first cap. After the second try Q4 is 4 ahead of Swift 27B, which needed longer: on the 15 problems both solved at the first cap, Q4 took 3,127 s against 7,039 s. Inkling is well behind.
+- **Limits.** 24 problems, public since 2025, so any of these models may have seen them. A second try is also a second draw, which a problem failed under the cap did not get: two of the added solves (Q4's `abc398_g`, Swift 27B's `arc195_d`) took under 65,536 tokens. Runs that had one GPU each (Q4, NVFP4, Inkling) shared the PC with another run part of the time.
+- **Swift Inkling's sampling was wrong until 2026-12-20.** ninfer uses the original Inkling's published default (temperature 1.0, with `top_k` 64, the most its sampler keeps), but ukisai's card for the Swift version asks for `top_p` 0.95 and `top_k` 20. `ninfer-profiles.json` now passes them. One run with them showed no gain (12 against 15), but the two runs also differ in cap and number of tries.
+- **Qwen4 needs a much higher `max_tokens`.** Strata ends its thinking at three quarters of `max_tokens` and makes it answer, so a cap shows up as broken code, not as a cut-off reply. Its second try had 393,216, its card's 262,144 of thinking plus 131,072 of answer, and one problem took 273,796 tokens. One of the 11 kept its result from a try at 196,608, which ended by itself.
+- One Swift 27B second try was repeated with a 245,760-token cap and took 57,104: its first attempt died at the router's one-hour limit on a reply that is not streamed (`--timeout`, 3,600 s by default).
 
 - **Contexts that fit.** Q4 at 384k leaves 679 MiB of GPU 1, and 512k does not fit. Q8 at 640k leaves 4,954 / 715 MiB (GPU 0 / GPU 1), 768k 3,820 / 407, and the full 1M loads with 2,713 / 395 (micro-batch 256), so 512k is the most with real slack on both cards and room for BoxelBuilder.
 - **Pipeline parallelism is off on Q8** through an `override-tensor` pattern that matches nothing. It kept four copies of the compute buffers, about 2.7 GB a card at 512k; without it prompts read 3% slower (1,947 against 2,013 tok/s). This is the chosen kind: `retrying without pipeline` never appeared in a log.
@@ -1560,6 +1567,8 @@ So no clear speed change on this PC: the one-GPU profile is +4% on code at 2k an
 - **[peaster/inkling-2-mini-vllm-2x3090](https://github.com/peaster/inkling-2-mini-vllm-2x3090)**, a patched vLLM image: tensor parallel over two NVLinked 3090s, 196K context, 143 tok/s decode (223 on code with DSpark) and about 7,000 tok/s prompt reads. It is Docker on Linux only, untested without NVLink, and every layer would cross GPU 1's PCIe x4 link here. Worth a trial only on the [Ubuntu dual boot](plans/ubuntu-dual-boot.md), if prompt reads become the bottleneck.
 
 ### Swift Inkling 2 Mini (measured 2026-12-03)
+
+**Sampling changed 2026-12-20:** the profile now passes its card's `top_p` 0.95, `top_k` 20 and `min_p` 0. Every figure in this section and in the later ninfer-all sections was measured before that, with ninfer's defaults (temperature 1.0, `top_k` 64).
 
 [ukisai/Swift-Inkling-2-Mini](https://huggingface.co/ukisai/Swift-Inkling-2-Mini) is Inkling 2 Mini retrained to think less. It runs beside the base model as `inkling2-mini-swift`: IQ4_XS, GPU 1 alone, 256K context at the time (352K with the `rk8v4` cache since 2026-12-06), images, thinking at `max` by default (the effort it was trained for). Everything here ran on ninfer-all `2026-12-03.1`, driver 621.47, GPU 1 undervolted to 1650 MHz.
 
