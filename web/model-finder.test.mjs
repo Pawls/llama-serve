@@ -244,6 +244,18 @@ test('benchmarkColumns: a column needs two families; the most reported comes fir
   assert.deepEqual(benchmarkColumns({}), []);
 });
 
+test('a benchmark cell links to the page its score was read from, and shows as many decimals as the benchmark asks for', () => {
+  const table = {
+    a: { source: 'https://a.example', measuredOn: 'A', scores: { elo: { value: 1547 }, pct: { value: 42 } } },
+    b: { source: 'https://b.example', measuredOn: 'B', scores: { elo: { value: 1391, source: 'https://other.example' }, pct: { value: 5.6 } } },
+  };
+  const cell = (bench, family) => finder.columnList(table, { elo: { name: 'Elo', decimals: 0 }, pct: { name: 'Percent' } })
+    .find(c => c.bench === bench).cell({ family }, table);
+  assert.deepEqual([cell('elo', 'a').text, cell('elo', 'a').href], ['1547', 'https://a.example']);
+  assert.deepEqual([cell('elo', 'b').text, cell('elo', 'b').href], ['1391', 'https://other.example']);
+  assert.equal(cell('pct', 'a').text, '42.0');
+});
+
 // The shipped table (model-catalog.json): the rules the page and the plan rely on.
 const shipped = JSON.parse(readFileSync(new URL('../model-catalog.json', import.meta.url), 'utf8'));
 
@@ -259,6 +271,7 @@ test('model-catalog.json: every scored family names its source page and the mode
       const where = family + ' / ' + bench;
       assert.ok(shipped.benchmarks[bench], where + ': benchmark not described');
       assert.equal(typeof score.value, 'number', where + ': value');
+      if (score.source) assert.match(score.source, /^https:\/\/\S+$/, where + ': source');
     }
   }
 });
