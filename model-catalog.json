@@ -35,8 +35,7 @@
         "terminal-bench-2.1": { "value": 73.0, "setting": "Terminus harness" },
         "swe-bench-pro": { "value": 61.7, "setting": "Claude Code harness" },
         "ifbench": { "value": 79.5 },
-        "deepswe-1.1": { "value": 42.2, "setting": "Claude Code harness" },
-        "jobbench": { "value": 33.4 }
+        "deepswe-1.1": { "value": 42.2, "setting": "Claude Code harness" }
       }
     },
     "qwen3.8-flash-next": {
@@ -46,10 +45,8 @@
         "livecodebench-v6": { "value": 91.9 },
         "hle": { "value": 35.9, "setting": "judged by GPT-4o" },
         "swe-bench-pro": { "value": 62.5, "setting": "Claude Code harness" },
-        "swe-bench-multilingual": { "value": 81.0, "setting": "mini-SWE-agent harness" },
         "ifbench": { "value": 81.3 },
-        "deepswe-1.1": { "value": 58.7, "setting": "best of Claude Code and mini-SWE-agent" },
-        "jobbench": { "value": 55.7 }
+        "deepswe-1.1": { "value": 58.7, "setting": "best of Claude Code and mini-SWE-agent" }
       },
       "quants": {
         "Q4_K_XL": { "kl": 0.056, "topToken": 93.09, "against": "Q8_0", "test": "Strata's own set of 5,000 tokens (code, docs, prose, an agent transcript)", "source": "https://github.com/Niko1221/Strata/blob/main/docs/QUANTS.md" },
@@ -68,8 +65,7 @@
         "gpqa-diamond": { "value": 89.2 },
         "hle": { "value": 25.6, "setting": "no tools, judged by Claude Opus 4.6" },
         "terminal-bench-2.1": { "value": 67.8, "setting": "Terminus 2 harness (68.5 under Claude Code)" },
-        "swe-bench-pro": { "value": 59.6, "setting": "OpenHands harness" },
-        "swe-bench-multilingual": { "value": 71.4, "setting": "OpenHands harness" }
+        "swe-bench-pro": { "value": 59.6, "setting": "OpenHands harness" }
       }
     },
     "qwen4-35b-a3b": {
