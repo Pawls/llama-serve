@@ -424,10 +424,20 @@ Decode is the median of 3 interleaved rounds on 1,200-token replies. On the know
 - **Contexts that fit.** Q4 at 384k leaves 679 MiB of GPU 1, and 512k does not fit. Q8 at 640k leaves 4,954 / 715 MiB (GPU 0 / GPU 1), 768k 3,820 / 407, and the full 1M loads with 2,713 / 395 (micro-batch 256), so 512k is the most with real slack on both cards and room for BoxelBuilder.
 - **Pipeline parallelism is off on Q8** through an `override-tensor` pattern that matches nothing. It kept four copies of the compute buffers, about 2.7 GB a card at 512k; without it prompts read 3% slower (1,947 against 2,013 tok/s). This is the chosen kind: `retrying without pipeline` never appeared in a log.
 - **Drafter length.** Q4: 69.5 tok/s guessing 3 tokens ahead, 71.0 at 4, 69.8 at 6, 65.5 at 8. Q8: 45.8, 45.3 and 46.8 at 3, 4 and 6, a tie. Without a drafter Q4 runs at ~44.
-- **On ninfer-all** 2026-12-19.6 (Meta's NVFP4 file, one GPU): 52 tok/s, or 61 with `--nvfp4-w4a8-int`, prompts at 987 and 1,187, and no Q8 or two-card mode. The router is faster, so Glimmer runs there.
+- **On ninfer-all** (Meta's NVFP4 file, one GPU): build 2026-12-21.1 ties the router on decode and reads prompts 24% slower, so Glimmer stays on the router. Measured 2026-12-21, 262k context, int8 KV cache, its default 7 drafts, 3 interleaved rounds, code / bug hunt / prose / 54k-token question: ninfer 90 / 71 / 65 / 68 tok/s, router 80 / 71 / 67 / 78; prompts at 54k tokens 993 against 1,311. With `--nvfp4-w4a8-int` 72 / 60 / 53 / 59, prompts at 1,179. The 2026-12-19.6 build ran at 52 tok/s, 61 with that flag.
+- **More context or a larger micro-batch on Q4** (2026-12-21, 3 interleaved rounds, then one prompt about 6,000 tokens short of the context with a 3840 x 2160 picture; every arm found the code in the text and the one in the picture). Decode differences are within the spread between rounds, but 2,048 was lowest on average. Speed is the harmonic mean of the four workloads:
+
+  | Context, micro-batch | Decode, tok/s | Prompts at 54k / near-full, tok/s | Near-full prompt and answer | Lowest free on GPU 1 |
+  |---|---|---|---|---|
+  | 262,144, 512 (the preset) | 73.8 | 1,312 / 859 | 299 s for 255,724 tokens | 1,625 MiB |
+  | 327,680, 512 | 72.3 | 1,312 / 778 | 415 s for 321,308 | 1,055 MiB |
+  | 393,216, 512 | 72.5 | 1,314 / 710 | 547 s for 386,924 | 485 MiB |
+  | 262,144, 1,024 | 73.4 | 1,370 / 919 | 280 s for 255,724 | 1,193 MiB |
+  | 262,144, 2,048 | 70.7 | 1,392 / 939 | 274 s for 255,724 | 237 MiB |
+
 - **The same run moved the router from b12977 to b13494.** All eight other presets passed `test-tool-calls.ps1` 3/3, no boot fell back, and `swift-qwen3.8-27b-dflash2` kept its speed (mean of three interleaved rounds 52.8 tok/s on b13494, 52.4 on b12977).
 
-Logs, the hard task set and its runner: `logs\glimmer-1.5-20261219\`.
+Logs, the hard task set and its runner: `logs\glimmer-1.5-20261219\`; the 2026-12-21 runs: `logs\glimmer-1.5-20261221\`.
 
 #### Asking about a video
 
