@@ -64,7 +64,14 @@ sealed class SwitchTarget
 interface ISwitchHost
 {
     IList<SwitchTarget> Targets { get; }
-    Task<string> EnsureAsync(SwitchTarget target);   // null once the target answers; otherwise why not
+    // Null once the target answers with these load settings; otherwise why not. Null settings: whatever it runs with, and
+    // its saved ones when it has to start.
+    Task<string> EnsureAsync(SwitchTarget target, Dictionary<string, object> settings);
+    // The set a load runs with: `given` checked and reduced to what differs from the built-in values, or for null the saved one.
+    Task<SettingsCheck> CheckSettingsAsync(SwitchTarget target, Dictionary<string, object> given);
+    Task<bool> IsLoadedWithAsync(SwitchTarget target, Dictionary<string, object> settings);
+    // Keeps a checked set as the entry's defaults (an empty one restores the built-in values). The answer is for the page.
+    Task<Dictionary<string, object>> SaveSettingsAsync(SwitchTarget target, Dictionary<string, object> settings);
     Task<SwitchTarget> CurrentAsync();               // the engine that is up now, or null
     Task<SwitchTarget> PreferAsync(SwitchTarget named);   // where a request naming this target goes: two Strata sizes can share an id
     Task<string> FreeAsync();                        // null once the GPUs are free; otherwise why not
@@ -743,7 +750,7 @@ sealed class Switchboard
         {
             await switchLock.WaitAsync();
             string error;
-            try { error = await host.EnsureAsync(target); }
+            try { error = await host.EnsureAsync(target, null); }
             finally { switchLock.Release(); }
             if (error != null) Release();
             return error;
