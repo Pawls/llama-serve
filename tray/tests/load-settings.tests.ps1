@@ -228,6 +228,15 @@ try {
         Remove-Item $saved
         $null = & (Join-Path $Root 'sync-clients.ps1') @sync 3>$null
         Check 'a restore puts every number back' @([IO.File]::ReadAllText($vs), [IO.File]::ReadAllText($pi)) @($vsText, $piText)
+
+        # The router divides ctx-size among its slots, so a client may fill one slot's share only.
+        [IO.File]::WriteAllText($vs, '[ { "id": "one", "url": "http://127.0.0.1:8410/v1", "maxInputTokens": 229376, "maxOutputTokens": 32768 } ]')
+        Save-Json $saved @{ router = @{ one = @{ parallel = 4 } } }
+        $sync.Engine = 'router'; $sync.Id = 'one'
+        $null = & (Join-Path $Root 'sync-clients.ps1') @sync 3>$null
+        $limit = (Get-Content $opencode -Raw | ConvertFrom-Json -AsHashtable).providers.'llama-router'.models.one.limit.context
+        Check 'with 4 slots VS Code and opencode get a quarter of 262,144' @([IO.File]::ReadAllText($vs).Contains('"maxInputTokens": 32768'), $limit) @($true, 65536)
+        Remove-Item $saved
     }
 
     Test-Group 'The settings list' {

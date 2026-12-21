@@ -448,6 +448,12 @@ static class Tests
             File.WriteAllText(Path.Combine(root, "logs", "running-router.json"), "{\"once\":\"b\",\"settings\":{\"a\":{\"ctx-size\":4096},\"b\":{\"temp\":0.5}}}");
             Check("the record tells the one-load model", LoadSettings.RunningOnce(root, "router") == "b" && LoadSettings.Running(root, "router", "b").Count == 1);
             Check("only its set is outdated", LoadSettings.Outdated(root, "router").SequenceEqual(new[] { "b" }));
+            Dictionary<string, object> small = Json("{\"--max-context\":8192}"), none = new Dictionary<string, object>();
+            Check("a loaded model serves a request that names no settings as it runs", LoadSettings.KeepsServer(true, null, none, small));
+            Check("an unloaded one starts again when other settings were saved since", !LoadSettings.KeepsServer(false, null, none, small));
+            Check("and after a one-load change", !LoadSettings.KeepsServer(false, null, small, none));
+            Check("but not when it already runs with the saved ones", LoadSettings.KeepsServer(false, null, small, small));
+            Check("named settings decide, loaded or not", !LoadSettings.KeepsServer(true, small, none, small) && LoadSettings.KeepsServer(false, small, small, none));
             LoadSettings.Save(root, "router", "a", new Dictionary<string, object>());
             Check("an empty set removes the row and leaves the other engine's", LoadSettings.Saved(root, "router", "a").Count == 0 && LoadSettings.Saved(root, "ninfer", "a").Count == 1);
             File.WriteAllText(LoadSettings.SavedPath(root), "{ broken");
