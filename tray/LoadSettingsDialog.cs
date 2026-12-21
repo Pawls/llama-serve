@@ -40,6 +40,7 @@ sealed class LoadSettingsDialog : Form
     readonly Button loadButton, saveButton, restoreButton;
     readonly ToolTip tips = new ToolTip { AutoPopDelay = 20000 };
     readonly bool hasSaved;
+    int tableRow;   // the next free one while the table is filled
 
     public Choice Chosen { get; private set; }
     public Dictionary<string, object> Settings { get; private set; }   // the checked set for LoadOnce and Save
@@ -68,7 +69,7 @@ sealed class LoadSettingsDialog : Form
         if (all.Any(row => !IsCommon(row)))
         {
             var heading = new Label { Text = "More settings", AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(3, 14, 3, 4) };
-            table.Controls.Add(heading);
+            table.Controls.Add(heading, 0, tableRow++);
             table.SetColumnSpan(heading, 4);
             foreach (Dictionary<string, object> row in all.Where(row => !IsCommon(row))) AddLine(table, row);
         }
@@ -137,7 +138,10 @@ sealed class LoadSettingsDialog : Form
         line.Reset.Click += (s, e) => line.Show(row["value"]);
         if (row.ContainsKey("hint"))
             foreach (Control control in new Control[] { line.Name, line.Field }) tips.SetToolTip(control, (string)row["hint"]);
-        table.Controls.AddRange(new[] { line.Name, line.Field, line.Note, line.Reset });
+        // Each in its own cell: a hidden Reset button would otherwise let the next row move up into its place.
+        var cells = new[] { line.Name, line.Field, line.Note, line.Reset };
+        for (int column = 0; column < cells.Length; column++) table.Controls.Add(cells[column], column, tableRow);
+        tableRow++;
         lines.Add(line);
     }
 
