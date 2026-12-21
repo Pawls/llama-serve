@@ -887,6 +887,7 @@ sealed partial class TrayApp : ApplicationContext
     bool stopping;
     bool quitting;
     bool refreshing;
+    int routerChanges;              // counts the reloads and loads the tray sent: a poll that began before one is out of date
 
     // A load asked for from this menu, followed until it succeeds or fails.
     string requestedModel;
@@ -1380,6 +1381,7 @@ sealed partial class TrayApp : ApplicationContext
         refreshing = true;
         try
         {
+            int changesBefore = routerChanges;
             Task<List<ModelInfo>> routerQuery = client.GetModelsAsync();
             Task<bool?> strataQuery = strata.GetLoadedAsync();
             // A connect to a closed local port takes ~2 s to fail on Windows, longer than a poll, so probe ninfer
@@ -1390,7 +1392,7 @@ sealed partial class TrayApp : ApplicationContext
             List<ModelInfo> latest = await routerQuery;
             bool? strataLoaded = await strataQuery;
             bool ninferAnswering = await ninferQuery;
-            if (quitting) return;
+            if (quitting || changesBefore != routerChanges) return;
             strataState = ClassifyStrata(strataLoaded);
             TrackStrataSize();
             strataEngineLoading = !strataStopping && strataState != StrataState.Loaded && ServerProcesses.StrataEngineRunning();
@@ -1710,6 +1712,7 @@ sealed partial class TrayApp : ApplicationContext
         requestedModelSeenLoading = false;
         requestedAt = DateTime.Now;
         string error = await client.LoadAsync(id);
+        routerChanges++;
         if (error != null) requestedModel = null;
         return error;
     }

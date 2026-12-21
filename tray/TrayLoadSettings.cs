@@ -165,6 +165,7 @@ sealed partial class TrayApp
         string error = await Task.Run(() => HiddenScript.Run(root, "write-router-presets.ps1", argument, ScriptTimeout));
         if (error != null) return error;
         List<ModelInfo> latest = await client.ReloadPresetsAsync();
+        routerChanges++;
         if (latest == null) return "The router did not read its changed presets.";
         routerSavedApplied = saved;
         Apply(latest);
