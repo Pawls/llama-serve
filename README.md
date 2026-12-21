@@ -370,7 +370,7 @@ program takes the card later, a notice says that and the model stays loaded. The
 counters: Total Committed less Local Usage less Non Local Usage. Measured 2026-12-20 on GPU 1, driver 621.47: 0 MiB for
 Glimmer Q4 at 262k and 512k and for the single-card Qwen4 (with 12 GB of pinned RAM), 3,978 MiB for a process 4 GiB
 of which was pushed out, and 22.3 GB for Glimmer Q4 loaded beside a program that kept using 6 GiB: that load failed after 35 s.
-No two-GPU model has been read yet.
+Swift 1.5 on Strata, across both cards with 27 GB of pinned RAM, read 0 MiB on each (2026-12-21).
 
 ### Using it from VS Code chat
 

@@ -73,8 +73,7 @@ Clients that consume these servers (none of their configs are in this repo):
 - **WDDM moves VRAM into system RAM instead of failing when two programs share a card**, and the model runs 5-10x
   slower. (Alone on a card, CUDA refuses: out of memory.) The tray checks every finished load and unloads a model that was
   moved ([tray/GpuFit.cs](./tray/GpuFit.cs); README § Changing a model's settings has the counters and measurements).
-  Without the tray, check by hand after a load; free VRAM alone does not show it. No two-GPU model has been read yet: if
-  one is unloaded wrongly, look there first.
+  Without the tray, check by hand after a load; free VRAM alone does not show it.
 - **Other programs share these GPUs and nothing coordinates them:** ComfyUI (`F:\AI\ComfyUI_windows_portable_cu128_v092`),
   the club-3090 vLLM/llama.cpp stack in WSL (ports 8020-8213), LM Studio, Unsloth Studio, games. Before any benchmark
   or load test, run `nvidia-smi` and confirm the GPUs are idle.
