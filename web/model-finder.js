@@ -179,7 +179,7 @@ function benchColumn(bench, benchmarks) {
       const score = scoreOf(e, bench, families);
       if (!score) return { text: '–', className: 'bench muted' };
       const family = families[e.family];
-      return { text: score.value.toFixed(1), className: 'bench', href: family.source,
+      return { text: score.value.toFixed(benchmarks?.[bench]?.decimals ?? 1), className: 'bench', href: score.source ?? family.source,
         title: score.value + ' measured on ' + family.measuredOn + (score.setting ? '; ' + score.setting : '')
           + '. Opens the publisher\'s page.' };
     } };
