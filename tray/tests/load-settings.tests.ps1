@@ -174,6 +174,11 @@ try {
         $command = & $start -Model inkling2-mini-swift -WhatIf -Saved $saved -Settings $once
         # A .pfx restores only on the settings that wrote it, so a one-load change must not open it.
         Check 'a one-load change reaches the command and leaves the cache file alone' @($command.Contains('--max-context 262144 '), $command.Contains('--kv-dtype mxfp8'), $command.Contains('--prefix-cache-file')) @($true, $true, $false)
+        $twoGpus = Join-Path $out 'two-gpu-profiles.json'
+        $row = (Get-Content (Join-Path $Root 'ninfer-profiles.json') -Raw | ConvertFrom-Json -AsHashtable).profiles.'inkling2-mini-swift'
+        $row.gpus = '--devices 1,0 --tensor-parallel --tensor-split 1,3'
+        Save-Json $twoGpus @{ profiles = @{ both = $row } }
+        Check 'a two-GPU profile''s split reaches the command' (& $start -Model both -WhatIf -Saved $saved -ProfilesFile $twoGpus).Contains(" $($row.gpus) ") $true
         Save-Json $once @{ engine = 'ninfer'; id = 'inkling2-mini-q8'; settings = @{} }
         Check 'settings for another model are refused' ((Get-Failure { & $start -Model inkling2-mini-swift -WhatIf -Saved $saved -Settings $once }) -like '*inkling2-mini-q8*') $true
     }

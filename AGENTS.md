@@ -37,7 +37,8 @@ Clients that consume these servers (none of their configs are in this repo):
   from this repo: it sets the active Strata model's context window from `/health`, so the shared Qwen4 entry keeps 1M
   in `models.json`. `sync-clients.ps1` keeps a ninfer entry's `contextWindow` there at the saved context.
 - **Hermes**: `hermes --provider llama-router` (effort via `/reasoning low|medium|xhigh`; other values are an HTTP 500
-  unless the `pawl-patches` plugin clamps them) and `hermes --provider strata`. No ninfer provider.
+  unless the `pawl-patches` plugin clamps them) and `hermes --provider strata`. No ninfer provider: it reaches
+  Swift Inkling through its front-door provider (`llama-serve`, :8409).
 - **VS Code chat**: `%APPDATA%\Code\User\chatLanguageModels.json`, generated from `presets.ini`; a new preset needs an
   entry. The **Strata** and **ninfer** groups were added by hand; one number per entry,
   `maxInputTokens`, is kept by script: [sync-strata-size.ps1](./sync-strata-size.ps1) sets the started Strata size's,
@@ -295,10 +296,10 @@ profile's `gpus` says otherwise.
 - **`inkling2-mini-swift`** (the only profile): ukisai's fine-tune that thinks about a third less, GPU 1, 360,448 tokens on
   the `rk8v4` cache, images and `--structured-output`, default effort `max`. Weights `models\swift-inkling2-iq4xs\`
   (16 GB, carries the DSpark and DFlash2 drafters).
-- The original Inkling 2 Mini (`inkling2-mini-q8`, both GPUs) was deleted on 2026-12-21 (Paul has no use for it). A profile's `gpus` key
-  still spreads the routed experts over both GPUs; the KV cache stays whole on GPU 1.
+- A profile's `gpus` key spreads the routed experts over both GPUs; the KV cache stays whole on GPU 1, so GPU 1's free
+  memory bounds the context. No installed profile uses it.
 - Each profile answers only under its own model id (`inkling-2-mini-swift`); Pi,
-  VS Code, opencode and Hermes list it. `"vision": false` drops `--vision`. ninfer samples as the original Inkling does, so a
+  VS Code and opencode list it. `"vision": false` drops `--vision`. ninfer samples as the original Inkling does, so a
   fine-tune whose card says otherwise needs its values in `args`, as `inkling2-mini-swift` has.
 - **Host context cache:** Inkling's is 20 GiB with a cache file (`--host-cache-mib 20480`, `--prefix-cache-file
   F:\AI\ninfer-3090\cache\<profile>.pfx`; 24576 fails to pin). It is saved only on a graceful stop, so
