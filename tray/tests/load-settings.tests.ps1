@@ -66,6 +66,11 @@ try {
     Test-Group 'Router presets' {
         Check 'nothing saved: the generated file is presets.ini, byte for byte' (Write-Presets) $iniText
 
+        # As start-router.ps1 and the tray run it: the idle time and Reserve GPU 0 come from tray-settings.json, where a
+        # setting never touched is absent.
+        $null = & pwsh -NoProfile -File (Join-Path $Root 'write-router-presets.ps1') -Presets $presets -Saved $saved -Out $run -Record $record 2>&1
+        Check 'it runs without the tray''s two options given' $LASTEXITCODE 0
+
         Save-Json $saved @{ router = @{ one = @{ 'ctx-size' = 327680; 'ubatch-size' = 1024; 'cache-type-k' = 'f16'; 'chat-template-kwargs.reasoning_effort' = 'low' } } }
         $null = Write-Presets
         $written = Get-RouterPresets $run
