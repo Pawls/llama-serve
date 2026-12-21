@@ -1,7 +1,7 @@
 // Whether a loaded model really fits on its card. When another program holds VRAM, Windows does not refuse the engine:
 // it moves some of the engine's memory out of the card, and the model runs several times slower without a word. The
 // moved part is what a process has committed on the GPU less what is on the card (local) and in shared memory it
-// asked for (non local): 0 for a model that fits. Free VRAM says nothing. Measured: plans/load-settings.md § Traps.
+// asked for (non local): 0 for a model that fits. Free VRAM says nothing. Measured: README.md § Changing a model's settings.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;

@@ -35,6 +35,7 @@ The llama icon's color shows the state: grey stopped, blue ready with no model, 
 | Router submenu | Click a preset to load it, replacing the current one (a notification says when it's ready or if it failed); **Unload model** frees the GPUs and keeps the router running; **Restart router** after editing `presets.ini`; **Stop / Start router** |
 | Strata submenu | Click a size to start Strata with it (the running size is ticked); **Unload model**, **Stop Strata**, **Open Strata app**; see [Strata](#strata-qwen38-flash-next-125b-moe). **Memory saver** closes the background apps you tick to give Strata more RAM; click again to reopen them ([Memory saver](#memory-saver)) |
 | ninfer submenu | One model through ninfer-all: Swift Inkling 2 Mini on GPU 1 or Inkling 2 Mini Q8 on both GPUs, and **Stop ninfer**. Starting one stops the router and Strata, and stopping it starts the router again. Picking another profile while one runs stops ninfer and starts that one (the router stays down); the running profile is ticked. See [ninfer-3090](#ninfer-3090-measured-2026-10-18) and [Inkling 2 Mini](#inkling-2-mini-measured-2026-11-21) |
+| Choose settings before loading | While ticked, a click on any model opens its settings first ([Changing a model's settings](#changing-a-models-settings)). Saved as `ChooseLoadSettings` |
 | Model finder | The page that says which models fit ([Using the model finder](#using-the-model-finder)) |
 | Open chat in browser | llama.cpp's built-in chat page at `http://127.0.0.1:8410/` |
 | Reserve GPU 0 for ComfyUI | Serves only presets pinned to CUDA1, stops two-GPU Strata sizes and the two-GPU Inkling Q8 profile and blocks them from starting; restarts the router. Saved as `ReserveGpu0` in `tray-settings.json`, which `start-router.ps1` reads into `logs\presets.run.ini` |
@@ -123,6 +124,9 @@ What it does with a request, and what it will not do:
   the model finder page calls: the page asks for the token once per browser and keeps it in that browser. The front
   door answers browser (CORS) requests only from `http://<its own host>:8407`, the model finder; the token still
   decides who may do anything. From a laptop that needs the front door on and Share router on the network.
+- The same body with `"settings": {"ctx-size": 327680}` changes them for that load, and `POST /switchboard/settings` with
+  such a body saves them as the model's defaults (`{}` restores the built-in ones). A setting or value that is not
+  allowed is a 400 and starts nothing. See [Changing a model's settings](#changing-a-models-settings).
 - A request with no `model` goes to whichever engine is up, or gets a 400.
 - **Usage log.** Every request the front door sends on to an engine, or fails to, adds one JSON line to
   `logs\switchboard-usage.jsonl`. At 10 MB the file becomes `switchboard-usage.1.jsonl`, replacing the one before. No
@@ -323,6 +327,46 @@ shows scores only as an image) and `qwen3.8-fable-q5` (a merge with only third-p
 the benchmark descriptions are the `families` and `benchmarks` tables of `model-catalog.json`; a benchmark gets a
 column once three model families report it (the lanes and quants of one model count once). Left out: benchmarks that need images, C-Eval, and scores a publisher measured
 for someone else's model.
+
+### Changing a model's settings
+
+Any router preset, Strata size or ninfer profile can load with other settings (context, micro-batch, drafter length,
+thinking effort, KV format, VRAM reserves, sampling and more) without editing its launch file:
+
+- **Model finder:** every row has a **Settings…** button (it needs the front door, as Load does).
+- **Tray:** tick **Choose settings before loading**; a click on a model then opens the same dialog.
+
+The dialog opens with the settings in force. A changed one is highlighted, with its built-in value and a **Reset**
+beside it. A context can be typed as `320k` or `1M`. **Load once** uses the settings for that load only: the next normal
+load goes back. **Save as default** keeps them for every load, client requests included, and loads nothing.
+**Restore defaults** goes back to what llama-serve ships with. A model that differs is marked: **custom**,
+**custom, this load** or **custom at next load** in the finder (hover for old and new values), `(custom settings)` in
+the tray.
+
+**Where they live.** `presets.ini`, the Strata configs and `ninfer-profiles.json` hold the built-in values and are never
+written. Saved changes are in `load-settings.saved.json` (untracked), one load's in `logs\load-once-<engine>.json`, and
+what each engine was started with in `logs\running-<engine>.json`. The router runs on `logs\presets.run.ini`, which
+`write-router-presets.ps1` generates; the tray rewrites it and calls `GET /models?reload=1`, so the router does not
+restart. Strata and ninfer restart, as they do for another model. Which settings can change, with their ranges, is
+`load-settings.json`: add a row there to offer another. Paths, ports, devices and commands are left out on purpose, since the
+front door takes these values from the network.
+
+**What to know:**
+
+- A saved context also goes to opencode, VS Code and Pi. One used for a single load does so on Strata only.
+- A one-load change on ninfer leaves the profile's saved context cache file alone. Saving another KV format clears it once.
+- The router gets a restored or newly saved setting once the model it is for is unloaded; reloading earlier would unload it.
+- Starting Strata by running `run-<size>.bat` uses the built-in settings.
+
+**A model that does not fit fails to load.** Alone on a card, a model that is too big is refused by CUDA. When another
+program holds part of the card, Windows lets both in and moves one of them out, and the model used to run several times
+slower without a word. The tray now checks every load that finishes, whoever asked for it: if more than 256 MiB of the
+engine's memory was moved out, it unloads the model, the load fails with that reason, and a notice says so. If another
+program takes the card later, a notice says that and the model stays loaded. The check reads Windows' `GPU Process Memory`
+counters: Total Committed less Local Usage less Non Local Usage. Measured 2026-12-20 on GPU 1, driver 621.47: 0 MiB for
+Glimmer Q4 at 262k and 512k and for the single-card Qwen4 (with 12 GB of pinned RAM), 3,978 MiB for a process 4 GiB
+of which was pushed out, and 22.3 GB for Glimmer Q4 loaded beside a program that kept using 6 GiB: that load failed after 35 s.
+No two-GPU model has been read yet.
 
 ### Using it from VS Code chat
 
@@ -1729,7 +1773,7 @@ To try it on another model, add its preset, then run `.\bench-thinking.ps1 -Mode
 | Symptom | Check |
 |---|---|
 | Pi lists no llama.cpp models | The router isn't running: start it. |
-| A model is suddenly very slow (several times slower than usual) | It didn't fit in VRAM and Windows spilled into system RAM. Run `nvidia-smi`: a card near 24,576 MiB used is the culprit. Close other GPU programs, or lower `ctx-size` for that model. |
+| A model is suddenly very slow (several times slower than usual) | Another program took GPU memory after it loaded, so Windows moved part of the model into system RAM; the tray says so once. Close that program and load the model again. A model that does not fit when it loads is unloaded with a notice ([Changing a model's settings](#changing-a-models-settings)). |
 | Speeds or memory look off after changing a preset | `Select-String -Path F:\AI\llama-serve\logs\server.log -Pattern 'retrying without pipeline'`. Any hit means the model loaded in a degraded mode; the preset needs less context or a different `tensor-split`. |
 | A model fails to load | Read the end of `F:\AI\llama-serve\logs\server.log`. The previous boot's log is `server.prev.log`. |
 | A router model fails to load while Strata is running | The tray wasn't running to unload Strata. Use **Strata → Unload model** in the tray, or `stop-strata.ps1`, and retry. Strata's own log: `logs\strata.log`; engine log: `F:\AI\strata\terminal\strata-<size>.log`. |
@@ -1741,12 +1785,14 @@ To try it on another model, add its preset, then run `.\bench-thinking.ps1 -Mode
 |---|---|
 | `presets.ini` | The model list and each model's settings. |
 | `start-router.ps1` | Starts the router (after stopping ninfer): pinned llama.cpp build, port 8410, logs to `logs\server.log`. |
+| `load-settings.json`, `load-settings.ps1`, `write-router-presets.ps1` | The settings a load may change, how they reach each engine, and the preset file the router runs on ([Changing a model's settings](#changing-a-models-settings)). |
+| `sync-clients.ps1`, `client-context.ps1` | Pass a saved context on to opencode, VS Code and Pi. |
 | `stop-router.ps1` | Stops the router and any loaded model, and waits until their processes have exited. |
 | `start-strata.ps1` / `stop-strata.ps1` | Start Strata on port 8411 (after stopping ninfer and unloading the router's model), logging to `logs\strata.log`, and stop it. |
 | `start-ninfer.ps1` / `stop-ninfer.ps1` | Start ninfer on port 8412 (Qwen3.8-27B through ninfer-3090 on GPU 1, or Swift Inkling 2 Mini on GPU 1 or Inkling 2 Mini Q8 on both GPUs through ninfer-all) after stopping Strata and the router, logging to `logs\ninfer.log`, and stop it. |
 | `memory-saver.ps1` | Lists, closes and reopens background apps for the tray's Memory saver. |
 | `unload-router-model.ps1` | Unloads the router's model and waits until its VRAM is free. Strata runs it before every load. |
-| `tray\*.cs` | The tray app. It starts and stops the router, Strata and ninfer through the scripts above, and unloads Strata when a router model loads. `LlamaTray.cs` is the menu and engine state, `EngineClients.cs` the status query and Strata's client, `Switchboard.cs` and `TraySwitchboard.cs` the front door, `ModelFinder.cs` and `TrayModelFinder.cs` the model finder, `RequestLoop.cs` the listener both use. |
+| `tray\*.cs` | The tray app. It starts and stops the router, Strata and ninfer through the scripts above, and unloads Strata when a router model loads. `LlamaTray.cs` is the menu and engine state, `EngineClients.cs` the status query and Strata's client, `Switchboard.cs` and `TraySwitchboard.cs` the front door, `ModelFinder.cs` and `TrayModelFinder.cs` the model finder, `LoadSettings.cs`, `TrayLoadSettings.cs` and `LoadSettingsDialog.cs` changed settings, `GpuFit.cs` the check that a loaded model fits, `RequestLoop.cs` the listener both use. |
 | `model-sources.ps1`, `model-catalog.ps1`, `model-catalog.json`, `web\` | The model finder: the launch-file readers (shared with `sync-opencode.ps1`), the catalog builder, the hand-kept descriptions and speeds, and the page. |
 | `install-tray.ps1` | Builds the tray app into `tray\bin\` (with the C# compiler built into Windows, no SDK), adds the Start menu shortcut, points the logon task at it, and launches it. Re-run after editing any `tray\*.cs`. |
 | `bench-depth.ps1` | Speed bench at ~2k / 52k / 128k context, for choosing between drafter lanes. Results in `logs\bench-depth-*.txt`. |

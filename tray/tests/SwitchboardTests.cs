@@ -458,7 +458,7 @@ static class Tests
         finally { Directory.Delete(root, true); }
     }
 
-    // The figures are the ones measured on GPU 1 on 2026-12-20 (plans/load-settings.md § Traps), in MiB.
+    // The figures are the ones measured on GPU 1 on 2026-12-20 (README § Changing a model's settings), in MiB.
     static void FitTests()
     {
         Console.WriteLine("whether a model fits");
