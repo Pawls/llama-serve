@@ -410,7 +410,7 @@ Every model below was loaded and checked on 2026-09-14: correct answer, image te
 | `qwen3-coder-30b` | Coding-only, never thinks | 262k | no | n/a | ~133 code / ~134 prose | both |
 | `qwen3-coder-30b-dflash` | Same, with a DFlash drafter: much faster on code, much slower on prose | 262k | no | n/a | ~166 code / ~57 prose | both |
 | `ornith-35b` | Fast MoE with a built-in speed-up drafter | 262k | yes | off | ~127 code / ~106 prose | both |
-| `muse-glimmer-1.5-q4` | Muse Glimmer 1.5 30B, 4-bit, with a DFlash2 drafter ([measured 2026-12-19](#muse-glimmer-15-measured-2026-12-19)) | 262k | yes, and video | always reasons | ~82 code / ~63 prose | GPU1 only |
+| `muse-glimmer-1.5-q4` | Muse Glimmer 1.5 30B, 4-bit, with a DFlash2 drafter ([measured 2026-12-19](#muse-glimmer-15-measured-2026-12-19)) | 320k | yes, and video | always reasons | ~80 code / ~63 prose | GPU1 only |
 | `muse-glimmer-1.5-q8` | The same at Q8_0, with about 6 GB of GPU 0 left free | 512k | yes, and video | always reasons | ~50 code / ~38 prose | both |
 
 The text-only one-card lanes `qwen3.8-27b-single` and `gemma4-26b-a4b-single` were removed on 2026-12-05 (Paul's call: a lane goes only when a member of its own family bests it; the Qwen one freed 17.6 GB, the Gemma one shared its file with `gemma4-26b-a4b`). On GPU 1 alone use `muse-glimmer-1.5-q4`, ninfer's Swift Inkling 2 Mini, or the single-card Qwen4 on Strata (ninfer's Qwen3.8-27B was removed 2026-12-14, below). Swift 1.5's MTP lane `swift-qwen3.8-27b` was removed on 2026-12-09: on b12977 its DFlash2 sibling was faster on code and prose at every depth (below). It shared its model file with `swift-qwen3.8-27b-dflash2`, so nothing was freed on disk. **Gemma 4 went on 2026-12-14** (Paul's call, an exception to the family rule; try again with Gemma 5): `gemma4-26b-a4b` (~100 / ~100 tok/s) and `gemma4-31b-mtp` (~51 / ~41) trailed the best Qwen family on each benchmark the catalog held (GPQA Diamond 82.3 / 84.3 against Flash-Next's 91.7, LiveCodeBench 77.1 / 80.0 against 91.9, HLE 8.7 / 19.5 against 35.9, MMLU-Pro 82.6 / 85.2 against Swift Flash-Next's 87.2; the 31B did beat Swift Qwen4-35B-A3B on LiveCodeBench and MMLU-Pro), no front-door request had used them, and 37 GB were freed. Their measurements below stay as records.
@@ -442,14 +442,14 @@ Meta's 30B dense model (text, images and video in, native 1M context) replaced M
 
 | | `muse-glimmer-1.5-q4` | `muse-glimmer-1.5-q8` |
 |---|---|---|
-| GPUs, context | GPU 1 alone, 262,144 | both (38 / 62), 524,288 |
-| Free on GPU 0 / GPU 1 at the peak | untouched / 1,767 MiB | 5,610 / ~1,500 MiB |
-| Decode: code / bug hunt / prose / 55k-token question, tok/s | 82 / 70 / 63 / 73 | 50 / 45 / 38 / 50 |
-| Prompt reading at 55k tokens, tok/s | 1,307 | 1,947 |
-| A code hidden in a near-full prompt | found at 254,453 tokens (303 s) | found at 509,222 tokens (606 s) |
+| GPUs, context | GPU 1 alone, 327,680 (262,144 until 2026-12-21) | both (38 / 62), 524,288 |
+| Free on GPU 0 / GPU 1 at the peak | untouched / 1,055 MiB | 5,610 / ~1,500 MiB |
+| Decode: code / bug hunt / prose / 55k-token question, tok/s | 80 / 71 / 63 / 77 | 50 / 45 / 38 / 50 |
+| Prompt reading at 55k tokens, tok/s | 1,312 | 1,947 |
+| A code hidden in a near-full prompt | found at 321,308 tokens (415 s) | found at 509,222 tokens (606 s) |
 | Tool calls, image text, a line of a 1080p screenshot, a known video | 3/3, all right but the video | the same |
 
-Decode is the median of 3 interleaved rounds on 1,200-token replies. On the known video both models named every shape and text at the right time, and both wrongly said a level-moving square drifts downward.
+Decode is the median of 3 interleaved rounds on 1,200-token replies; Q4's speeds and full prompt are from 2026-12-21 at 327,680. On the known video both models named every shape and text at the right time, and both wrongly said a level-moving square drifts downward.
 
 **On a harder coding set Q4 solved the most of the models run** (Strata's 125B sizes were not)**.** The 50-task set is saturated (both 27B models solve 147 of 150), so this one is 24 LiveCodeBench problems rated hard (18 AtCoder, 6 LeetCode, March-April 2025), graded by their hidden tests. Each got one try with a 65,536-token cap on thinking and answer together. Problems that ran into the cap got a second try with a higher one, 196,608 unless noted:
 
@@ -469,7 +469,7 @@ Decode is the median of 3 interleaved rounds on 1,200-token replies. On the know
 - **Qwen4 needs a much higher `max_tokens`.** Strata ends its thinking at three quarters of `max_tokens` and makes it answer, so a cap shows up as broken code, not as a cut-off reply. Its second try had 393,216, its card's 262,144 of thinking plus 131,072 of answer, and one problem took 273,796 tokens. One of the 11 kept its result from a try at 196,608, which ended by itself.
 - One Swift 27B second try was repeated with a 245,760-token cap and took 57,104: its first attempt died at the router's one-hour limit on a reply that is not streamed (`--timeout`, 3,600 s by default).
 
-- **Contexts that fit.** Q4 at 384k leaves 679 MiB of GPU 1, and 512k does not fit. Q8 at 640k leaves 4,954 / 715 MiB (GPU 0 / GPU 1), 768k 3,820 / 407, and the full 1M loads with 2,713 / 395 (micro-batch 256), so 512k is the most with real slack on both cards and room for BoxelBuilder.
+- **Contexts that fit.** Q4 at 384k leaves 485 MiB of GPU 1 with a full prompt and a picture, and 512k does not fit. Q8 at 640k leaves 4,954 / 715 MiB (GPU 0 / GPU 1), 768k 3,820 / 407, and the full 1M loads with 2,713 / 395 (micro-batch 256), so 512k is the most with real slack on both cards and room for BoxelBuilder.
 - **Pipeline parallelism is off on Q8** through an `override-tensor` pattern that matches nothing. It kept four copies of the compute buffers, about 2.7 GB a card at 512k; without it prompts read 3% slower (1,947 against 2,013 tok/s). This is the chosen kind: `retrying without pipeline` never appeared in a log.
 - **Drafter length.** Q4: 69.5 tok/s guessing 3 tokens ahead, 71.0 at 4, 69.8 at 6, 65.5 at 8. Q8: 45.8, 45.3 and 46.8 at 3, 4 and 6, a tie. Without a drafter Q4 runs at ~44.
 - **On ninfer-all** (Meta's NVFP4 file, one GPU): build 2026-12-21.1 ties the router on decode and reads prompts 24% slower, so Glimmer stays on the router. Measured 2026-12-21, 262k context, int8 KV cache, its default 7 drafts, 3 interleaved rounds, code / bug hunt / prose / 54k-token question: ninfer 90 / 71 / 65 / 68 tok/s, router 80 / 71 / 67 / 78; prompts at 54k tokens 993 against 1,311. With `--nvfp4-w4a8-int` 72 / 60 / 53 / 59, prompts at 1,179. The 2026-12-19.6 build ran at 52 tok/s, 61 with that flag.
@@ -477,8 +477,8 @@ Decode is the median of 3 interleaved rounds on 1,200-token replies. On the know
 
   | Context, micro-batch | Decode, tok/s | Prompts at 54k / near-full, tok/s | Near-full prompt and answer | Lowest free on GPU 1 |
   |---|---|---|---|---|
-  | 262,144, 512 (the preset) | 73.8 | 1,312 / 859 | 299 s for 255,724 tokens | 1,625 MiB |
-  | 327,680, 512 | 72.3 | 1,312 / 778 | 415 s for 321,308 | 1,055 MiB |
+  | 262,144, 512 (the preset until 2026-12-21) | 73.8 | 1,312 / 859 | 299 s for 255,724 tokens | 1,625 MiB |
+  | 327,680, 512 (the preset since) | 72.3 | 1,312 / 778 | 415 s for 321,308 | 1,055 MiB |
   | 393,216, 512 | 72.5 | 1,314 / 710 | 547 s for 386,924 | 485 MiB |
   | 262,144, 1,024 | 73.4 | 1,370 / 919 | 280 s for 255,724 | 1,193 MiB |
   | 262,144, 2,048 | 70.7 | 1,392 / 939 | 274 s for 255,724 | 237 MiB |
@@ -497,7 +497,7 @@ python ask-video.py recording.mp4 "Does the door clip the wall?" --start 1:20 --
 [ask-video.py](./ask-video.py) sends a clip to `muse-glimmer-1.5-q4` (`--model muse-glimmer-1.5-q8` for the other) and prints the answer with times in the original recording. The router loads the model if it has to, which unloads whatever Strata holds. `--start`, `--length`, `--slow` and `--width` need `ffmpeg`.
 
 - **The model sees about one frame a second**, whatever llama.cpp's `video-fps` says (2, 4, 8 and 16 all gave the same token count). For anything quicker, send a few seconds with `--slow 8`: it then sees about eight frames for each second of the original. A shape that appears at 7.0 s was placed between 6.86 and 7.0 that way.
-- **A second of video costs about 260 tokens**, so 262k holds roughly 15 minutes (an estimate; the longest clip tried was 73 s, 19,143 tokens, answered in 94 s).
+- **A second of video costs about 260 tokens**, so 320k holds roughly 20 minutes (an estimate; the longest clip tried was 73 s, 19,143 tokens, answered in 94 s).
 - It is good at what appears, what text says and when; check its claims about small movements yourself.
 
 ### Swift 1.5 27B against Unsloth 3.1 UD-Q5_K_XL (measured 2026-12-17)
