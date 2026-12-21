@@ -96,9 +96,24 @@ sealed class FakeHost : ISwitchHost
         return Task.FromResult(DeletePath(kind, path, dryRun));
     }
 
-    public Task<string> EnsureAsync(SwitchTarget t)
+    public Dictionary<string, object> SavedSet = new Dictionary<string, object>();
+    public Func<SwitchTarget, Dictionary<string, object>, bool> LoadedWith = (t, settings) => false;
+    public readonly List<Dictionary<string, object>> EnsureSettings = new List<Dictionary<string, object>>();
+    public Task<SettingsCheck> CheckSettingsAsync(SwitchTarget t, Dictionary<string, object> given)
     {
-        lock (EnsureLog) { EnsureLog.Add(t.ModelId); EnsureTimes.Add(DateTime.UtcNow); }
+        if (given == null) return Task.FromResult(SettingsCheck.Of(SavedSet));
+        return Task.FromResult(given.ContainsKey("bad") ? SettingsCheck.Refused("'bad' is not a setting this model can change.") : SettingsCheck.Of(given));
+    }
+    public Task<bool> IsLoadedWithAsync(SwitchTarget t, Dictionary<string, object> settings) { return Task.FromResult(LoadedWith(t, settings)); }
+    public Task<Dictionary<string, object>> SaveSettingsAsync(SwitchTarget t, Dictionary<string, object> settings)
+    {
+        SavedSet = settings;
+        return Task.FromResult(new Dictionary<string, object> { { "saved", settings } });
+    }
+
+    public Task<string> EnsureAsync(SwitchTarget t, Dictionary<string, object> settings)
+    {
+        lock (EnsureLog) { EnsureLog.Add(t.ModelId); EnsureSettings.Add(settings); EnsureTimes.Add(DateTime.UtcNow); }
         return Ensure(t);
     }
 }
@@ -322,6 +337,153 @@ static class Tests
     const string Usage = "\"usage\":{\"prompt_tokens\":41,\"prompt_tokens_details\":{\"cached_tokens\":7},"
         + "\"completion_tokens\":12,\"completion_tokens_details\":{\"reasoning_tokens\":3},\"total_tokens\":53}";
 
+    static Dictionary<string, object> Json(string text)
+    {
+        return (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(text);
+    }
+
+    static async Task<string> Send(Rig rig, string path, string json, HttpStatusCode expected, string what)
+    {
+        HttpResponseMessage response = await rig.Http.SendAsync(LoadPost(rig, json, path));
+        string text = await response.Content.ReadAsStringAsync();
+        Check(what, response.StatusCode == expected, (int)response.StatusCode + " " + text);
+        return text;
+    }
+
+    static async Task SettingsTests()
+    {
+        const string load = "/switchboard/load", save = "/switchboard/settings";
+        await Run("loading with changed settings", async rig =>
+        {
+            string refused = await Send(rig, load, "{\"engine\":\"router\",\"id\":\"model-a\",\"settings\":{\"bad\":1}}", HttpStatusCode.BadRequest, "a refused setting is 400");
+            Check("with the reason", refused.Contains("bad"), refused);
+            await Send(rig, load, "{\"engine\":\"router\",\"id\":\"model-a\",\"settings\":[1]}", HttpStatusCode.BadRequest, "settings that are no object are 400");
+            Check("and nothing started", rig.Host.EnsureLog.Count == 0);
+
+            await Send(rig, load, "{\"engine\":\"router\",\"id\":\"model-a\",\"settings\":{\"ctx-size\":4096}}", HttpStatusCode.Accepted, "a good one is accepted");
+            Check("and becomes ready", await WaitLoad(rig, "router/model-a") == "ready");
+            Check("the host gets the settings", System.Convert.ToInt32(rig.Host.EnsureSettings.Last()["ctx-size"]) == 4096);
+
+            rig.Host.SavedSet = new Dictionary<string, object> { { "ctx-size", 8192 } };
+            await Send(rig, load, "{\"engine\":\"router\",\"id\":\"model-a\"}", HttpStatusCode.Accepted, "a load without settings");
+            await WaitLoad(rig, "router/model-a");
+            Check("asks for the saved ones, so a one-load change is replaced", rig.Host.EnsureSettings.Last() == rig.Host.SavedSet);
+
+            await rig.Http.SendAsync(rig.Post("model-a"));
+            Check("a chat request takes the model as it runs", rig.Host.EnsureSettings.Last() == null);
+
+            var release = new TaskCompletionSource<string>();
+            rig.Host.Ensure = t => release.Task;
+            await Send(rig, load, "{\"engine\":\"router\",\"id\":\"model-a\",\"settings\":{\"ctx-size\":1}}", HttpStatusCode.Accepted, "a load that is still running");
+            await Send(rig, load, "{\"engine\":\"router\",\"id\":\"model-a\",\"settings\":{\"ctx-size\":1}}", HttpStatusCode.Accepted, "the same again joins it");
+            await Send(rig, load, "{\"engine\":\"router\",\"id\":\"model-a\",\"settings\":{\"ctx-size\":2}}", HttpStatusCode.Conflict, "other settings meanwhile are 409, not silently dropped");
+            release.SetResult(null);
+            await WaitLoad(rig, "router/model-a");
+        });
+
+        await Run("a settings change waits for the model's own replies", async rig =>
+        {
+            var reply = new TaskCompletionSource<bool>();
+            rig.A.Handler = async ctx => { await reply.Task; await JsonReply("{\"done\":true}")(ctx); };
+            Task<HttpResponseMessage> running = rig.Http.SendAsync(rig.Post("model-a"));
+            for (int i = 0; i < 50 && rig.A.Bodies.Count == 0; i++) await Task.Delay(50);
+            int before = rig.Host.EnsureLog.Count;
+
+            rig.Host.LoadedWith = (t, settings) => settings.Count == 0;
+            await Send(rig, load, "{\"engine\":\"router\",\"id\":\"model-a\",\"settings\":{}}", HttpStatusCode.Accepted, "a load that changes nothing");
+            Check("is ready at once, beside the reply", await WaitLoad(rig, "router/model-a") == "ready" && rig.Host.EnsureLog.Count == before);
+
+            await Send(rig, load, "{\"engine\":\"router\",\"id\":\"model-a\",\"settings\":{\"ctx-size\":1}}", HttpStatusCode.Accepted, "a load that changes settings");
+            await Task.Delay(400);
+            Check("does not touch the engine while the reply runs", rig.Host.EnsureLog.Count == before && await LoadState(rig, "router/model-a") == "loading");
+            reply.SetResult(true);
+            string text = await (await running).Content.ReadAsStringAsync();
+            Check("the reply arrives whole", text == "{\"done\":true}", text);
+            Check("then the change goes through", await WaitLoad(rig, "router/model-a") == "ready" && rig.Host.EnsureLog.Count == before + 1);
+        });
+
+        await Run("saving settings", async rig =>
+        {
+            var unauthorized = LoadPost(rig, "{\"engine\":\"router\",\"id\":\"model-a\",\"settings\":{}}", save);
+            unauthorized.Headers.Remove("Authorization");
+            Check("needs the token", (await rig.Http.SendAsync(unauthorized)).StatusCode == HttpStatusCode.Unauthorized);
+            await Send(rig, save, "{\"engine\":\"router\",\"id\":\"nope\",\"settings\":{}}", HttpStatusCode.NotFound, "an unknown entry is 404");
+            await Send(rig, save, "{\"engine\":\"router\",\"id\":\"model-a\"}", HttpStatusCode.BadRequest, "no settings is 400, not a restore");
+            await Send(rig, save, "{\"engine\":\"router\",\"id\":\"model-a\",\"settings\":{\"bad\":1}}", HttpStatusCode.BadRequest, "a refused setting is 400");
+            string text = await Send(rig, save, "{\"engine\":\"router\",\"id\":\"model-a\",\"settings\":{\"ctx-size\":4096}}", HttpStatusCode.OK, "a good set is saved");
+            Check("and answered", text.Contains("4096") && rig.Host.SavedSet.Count == 1, text);
+            Check("no engine starts for it", rig.Host.EnsureLog.Count == 0);
+        });
+
+        Console.WriteLine("checking settings against the catalog's rows");
+        object[] rows = (object[])Json("{\"rows\":[{\"key\":\"ctx-size\",\"value\":262144,\"label\":\"Context\",\"type\":\"int\",\"min\":4096,\"max\":1048576},"
+            + "{\"key\":\"temp\",\"value\":1.0,\"label\":\"Temperature\",\"type\":\"float\",\"min\":0,\"max\":2},"
+            + "{\"key\":\"parallel\",\"value\":null,\"label\":\"Slots\",\"type\":\"int\",\"min\":1,\"max\":16},"
+            + "{\"key\":\"cache-type-k\",\"value\":\"q8_0\",\"label\":\"KV\",\"type\":\"choice\",\"options\":[\"f16\",\"q8_0\"]},"
+            + "{\"key\":\"tensor-split\",\"value\":\"1,1\",\"label\":\"Split\",\"type\":\"ratio\"},"
+            + "{\"key\":\"vision\",\"value\":true,\"label\":\"Images\",\"type\":\"switch\"}]}")["rows"];
+        Func<string, SettingsCheck> check = json => LoadSettings.Check(rows, Json(json));
+        Check("built-in values are dropped, whatever number type JSON gave", check("{\"ctx-size\":262144,\"temp\":1,\"cache-type-k\":\"q8_0\",\"vision\":true}").Settings.Count == 0);
+        Check("changed ones stay", LoadSettings.Same(check("{\"ctx-size\":\"327680\",\"vision\":false}").Settings, Json("{\"ctx-size\":327680,\"vision\":false}")));
+        Check("a value the launch file leaves open counts as changed", check("{\"parallel\":1}").Settings.Count == 1);
+        foreach (string bad in new[] { "{\"model\":\"x\"}", "{\"ctx-size\":9}", "{\"ctx-size\":\"1 & calc\"}", "{\"ctx-size\":5000.5}", "{\"ctx-size\":null}", "{\"ctx-size\":true}",
+            "{\"temp\":\"NaN\"}", "{\"cache-type-k\":\"q1\"}", "{\"tensor-split\":\"1,1 & calc\"}", "{\"vision\":\"no\"}" })
+            Check(bad + " is refused", check(bad).Error != null);
+
+        var contextRow = (Dictionary<string, object>)rows[0];
+        Check("a typed 320k is 327,680, 262,144 is itself", LoadSettings.SameValue(LoadSettings.FromText(contextRow, " 320k"), 327680) && LoadSettings.SameValue(double.Parse((string)LoadSettings.FromText(contextRow, "262,144")), 262144));
+        Check("an empty field is the built-in value", LoadSettings.FromText(contextRow, " ") == null);
+
+        Console.WriteLine("the saved file and the running record");
+        string root = Path.Combine(Path.GetTempPath(), "load-settings-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "logs"));
+        try
+        {
+            Check("no file: nothing saved", LoadSettings.Saved(root, "router", "a").Count == 0);
+            LoadSettings.Save(root, "router", "a", Json("{\"ctx-size\":4096}"));
+            LoadSettings.Save(root, "ninfer", "a", Json("{\"context\":8192}"));
+            Check("sets are kept by engine and id", LoadSettings.Same(LoadSettings.Saved(root, "router", "a"), Json("{\"ctx-size\":4096}"))
+                && LoadSettings.Same(LoadSettings.Saved(root, "ninfer", "a"), Json("{\"context\":8192}")));
+            Check("a saved set the router does not run with yet is outdated", LoadSettings.Outdated(root, "router").SequenceEqual(new[] { "a" }));
+            File.WriteAllText(Path.Combine(root, "logs", "running-router.json"), "{\"once\":\"b\",\"settings\":{\"a\":{\"ctx-size\":4096},\"b\":{\"temp\":0.5}}}");
+            Check("the record tells the one-load model", LoadSettings.RunningOnce(root, "router") == "b" && LoadSettings.Running(root, "router", "b").Count == 1);
+            Check("only its set is outdated", LoadSettings.Outdated(root, "router").SequenceEqual(new[] { "b" }));
+            Dictionary<string, object> small = Json("{\"--max-context\":8192}"), none = new Dictionary<string, object>();
+            Check("a loaded model serves a request that names no settings as it runs", LoadSettings.KeepsServer(true, null, none, small));
+            Check("an unloaded one starts again when other settings were saved since", !LoadSettings.KeepsServer(false, null, none, small));
+            Check("and after a one-load change", !LoadSettings.KeepsServer(false, null, small, none));
+            Check("but not when it already runs with the saved ones", LoadSettings.KeepsServer(false, null, small, small));
+            Check("named settings decide, loaded or not", !LoadSettings.KeepsServer(true, small, none, small) && LoadSettings.KeepsServer(false, small, small, none));
+            LoadSettings.Save(root, "router", "a", new Dictionary<string, object>());
+            Check("an empty set removes the row and leaves the other engine's", LoadSettings.Saved(root, "router", "a").Count == 0 && LoadSettings.Saved(root, "ninfer", "a").Count == 1);
+            File.WriteAllText(LoadSettings.SavedPath(root), "{ broken");
+            bool threw = false;
+            try { LoadSettings.Save(root, "router", "a", Json("{\"ctx-size\":1}")); } catch (InvalidOperationException) { threw = true; }
+            Check("a file that cannot be read is not overwritten", threw && File.ReadAllText(LoadSettings.SavedPath(root)) == "{ broken");
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    // The figures are the ones measured on GPU 1 on 2026-12-20 (README § Changing a model's settings), in MiB.
+    static void FitTests()
+    {
+        Console.WriteLine("whether a model fits");
+        Func<int, long> mib = value => value * 1024L * 1024L;
+        Func<string, int, Dictionary<string, long>> one = (name, value) => new Dictionary<string, long> { { name, mib(value) } };
+        const string model = "pid_10_luid_0x0_0xffd2_phys_0";
+        int? fits = GpuFit.DisplacedMiB(new[] { 10 }, one(model, 21670), one(model, 21214), one(model, 456));
+        Check("Glimmer Q4 at 262K: nothing moved, it fits", fits == 0 && GpuFit.Fits(fits), fits.ToString());
+        int? moved = GpuFit.DisplacedMiB(new[] { 10 }, one(model, 4394), one(model, 416), one(model, 0));
+        Check("a process pushed off the card: 3,978 MiB moved, it does not fit", moved == 3978 && !GpuFit.Fits(moved), moved.ToString());
+        Check("the message says how much", GpuFit.Message("m", 3978).Contains("3.9 GB"), GpuFit.Message("m", 3978));
+
+        var committed = new Dictionary<string, long> { { model, mib(1000) }, { "pid_10_luid_0x0_0xd4ff_phys_0", mib(500) }, { "pid_100_luid_0x0_0xd4ff_phys_0", mib(900) } };
+        var local = new Dictionary<string, long> { { model, mib(900) }, { "pid_10_luid_0x0_0xd4ff_phys_0", mib(300) }, { "pid_100_luid_0x0_0xd4ff_phys_0", mib(0) } };
+        var none = committed.ToDictionary(entry => entry.Key, entry => 0L);
+        Check("both cards count, another process (a desktop app) does not", GpuFit.DisplacedMiB(new[] { 10 }, committed, local, none) == 300);
+        Check("no figures for the process: unknown, and not a failure", GpuFit.DisplacedMiB(new[] { 7 }, committed, local, none) == null && GpuFit.Fits(null));
+    }
+
     static async Task UsageTests()
     {
         await Run("usage: a non-streamed reply", async rig =>
@@ -518,6 +680,8 @@ static class Tests
 
     static async Task MainAsync()
     {
+        await SettingsTests();
+        FitTests();
         Check("token: bearer matches", Switchboard.TokenMatches("abc", "Bearer abc", null));
         Check("token: bearer is case-insensitive about the scheme", Switchboard.TokenMatches("abc", "bearer abc", null));
         Check("token: x-api-key matches", Switchboard.TokenMatches("abc", null, "abc"));

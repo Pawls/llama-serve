@@ -94,9 +94,11 @@ sealed class RouterClient
     readonly JavaScriptSerializer json = new JavaScriptSerializer();
 
     // Returns null when the router is not answering.
-    public async Task<List<ModelInfo>> GetModelsAsync()
+    public Task<List<ModelInfo>> GetModelsAsync() { return ReadModelsAsync("/models", StatusQuery.QueryTimeout); }
+
+    async Task<List<ModelInfo>> ReadModelsAsync(string path, TimeSpan timeout)
     {
-        string body = await StatusQuery.GetBodyAsync(http, "/models");
+        string body = await StatusQuery.GetBodyAsync(http, path, timeout);
         if (body == null) return null;
 
         var models = new List<ModelInfo>();
@@ -113,6 +115,10 @@ sealed class RouterClient
     // (un)load finishes; GetModelsAsync shows the progress.
     public Task<string> LoadAsync(string model) { return PostModelAsync("/models/load", model); }
     public Task<string> UnloadAsync(string model) { return PostModelAsync("/models/unload", model); }
+
+    // Has the router read its preset file again; the answer is the new list, once a loaded model whose preset changed
+    // is unloaded. Null when it did not answer.
+    public Task<List<ModelInfo>> ReloadPresetsAsync() { return ReadModelsAsync("/models?reload=1", CommandTimeout); }
 
     async Task<string> PostModelAsync(string path, string model)
     {
@@ -334,8 +340,26 @@ static class HiddenScript
         };
     }
 
+    // Runs a script to its end. Null once it exited 0; otherwise its last error line.
+    public static string Run(string root, string script, string arguments, TimeSpan timeout)
+    {
+        using (Process process = Process.Start(StartInfo(root, script, arguments, true)))
+        {
+            Task<string> errors = process.StandardError.ReadToEndAsync();
+            process.StandardOutput.ReadToEndAsync();   // drained, so a full pipe cannot stall the script
+            if (!process.WaitForExit((int)timeout.TotalMilliseconds))
+            {
+                try { process.Kill(); } catch (InvalidOperationException) { }
+                return script + " did not finish in " + timeout.TotalSeconds + " s.";
+            }
+            if (process.ExitCode == 0) return null;
+            return LastLine(errors.Result) ?? script + " exited with code " + process.ExitCode + ".";
+        }
+    }
+
     public static string LastLine(string text)
     {
+        text = Regex.Replace(text, @"\x1b\[[0-9;]*m", "");   // pwsh colors its errors
         return text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(line => line.Trim()).LastOrDefault();
     }
 }
@@ -349,6 +373,7 @@ static class TraySettings
     public const string StrataIdleKey = "StrataIdleMinutes";
     public const string ReserveGpu0Key = "ReserveGpu0";
     public const string ShareOnNetworkKey = "ShareOnNetwork";
+    public const string ChooseLoadSettingsKey = "ChooseLoadSettings";   // a click on a model opens its settings first
     public const string SwitchboardKey = "SwitchboardEnabled";   // the front door on :8409, see Switchboard.cs
 
     // A hand-edited file that does not parse reads as false (not reserved, not shared) rather than throwing out of
@@ -613,21 +638,45 @@ static class ServerProcesses
     // ...\strata-<size>.json. Null when no server runs or WMI fails.
     public static string StrataServerScript()
     {
+        foreach (string line in CommandLines("python.exe") ?? new List<string>())
+        {
+            if (line.IndexOf(@"\serve\server.py", StringComparison.OrdinalIgnoreCase) < 0) continue;
+            Match config = Regex.Match(line, @"\\strata-([^""\\]+)\.json", RegexOptions.IgnoreCase);
+            if (config.Success) return config.Groups[1].Value;
+        }
+        return null;
+    }
+
+    // Whether the running router reads logs\presets.run.ini, which the tray can change under it. True when WMI fails:
+    // restarting it then would only cost its loaded model.
+    public static bool RouterOnGeneratedPresets()
+    {
+        List<string> lines = CommandLines("llama-server.exe");
+        return lines == null || lines.Any(line => line.IndexOf(@"\logs\presets.run.ini", StringComparison.OrdinalIgnoreCase) >= 0);
+    }
+
+    // The command lines of every process of that name; null when WMI fails.
+    static List<string> CommandLines(string executable)
+    {
         try
         {
-            using (var searcher = new ManagementObjectSearcher("SELECT CommandLine FROM Win32_Process WHERE Name = 'python.exe'"))
-            {
-                foreach (ManagementBaseObject process in searcher.Get())
-                {
-                    string line = process["CommandLine"] as string;
-                    if (line == null || line.IndexOf(@"\serve\server.py", StringComparison.OrdinalIgnoreCase) < 0) continue;
-                    Match config = Regex.Match(line, @"\\strata-([^""\\]+)\.json", RegexOptions.IgnoreCase);
-                    if (config.Success) return config.Groups[1].Value;
-                }
-            }
+            using (var searcher = new ManagementObjectSearcher("SELECT CommandLine FROM Win32_Process WHERE Name = '" + executable + "'"))
+                return searcher.Get().Cast<ManagementBaseObject>().Select(process => process["CommandLine"] as string).Where(line => line != null).ToList();
         }
-        catch (ManagementException) { }
-        return null;
+        catch (ManagementException) { return null; }
+    }
+
+    // The processes that hold an engine's model on the cards ("router", "strata" or "ninfer").
+    public static List<int> EngineProcessIds(string engine)
+    {
+        switch (engine)
+        {
+            case "router": return ProcessIds("llama-server", @"F:\AI\llama.cpp\");
+            case "ninfer": return ProcessIds("ninfer-serve", @"F:\AI\ninfer-3090\");
+            default:
+                return new[] { "strata", "strata-q4-lite", "strata-vision" }
+                    .SelectMany(name => new[] { @"F:\AI\strata\terminal\engine\", ShapeEngineDir }.SelectMany(dir => ProcessIds(name, dir))).ToList();
+        }
     }
 
     public static bool StrataEngineRunning()
@@ -636,18 +685,21 @@ static class ServerProcesses
             || new[] { "strata", "strata-q4-lite" }.Any(name => AnyRunning(name, ShapeEngineDir));
     }
 
-    static bool AnyRunning(string processName, string exeDir)
+    static bool AnyRunning(string processName, string exeDir) { return ProcessIds(processName, exeDir).Count > 0; }
+
+    static List<int> ProcessIds(string processName, string exeDir)
     {
+        var ids = new List<int>();
         foreach (Process process in Process.GetProcessesByName(processName))
         {
             try
             {
-                if (process.MainModule.FileName.StartsWith(exeDir, StringComparison.OrdinalIgnoreCase)) return true;
+                if (process.MainModule.FileName.StartsWith(exeDir, StringComparison.OrdinalIgnoreCase)) ids.Add(process.Id);
             }
             catch (Exception) { }   // exited meanwhile, or not ours to inspect
             finally { process.Dispose(); }
         }
-        return false;
+        return ids;
     }
 }
 
@@ -781,6 +833,8 @@ sealed partial class TrayApp : ApplicationContext
     Font regularFont, boldFont;                  // an engine row's two styles
     ToolStripSeparator strataSizesEnd, ninferModelsEnd;
     HashSet<string> noRefusals;                  // re-read each time the menu opens
+    ToolStripMenuItem chooseSettingsItem;
+    HashSet<string> customSettings = new HashSet<string>();   // "<engine>/<id>" of models whose settings differ from the built-in ones; re-read with it
     ToolStripMenuItem memorySaverItem, memorySaverReapplyItem, routerIdleMenu, strataIdleMenu;
     bool memorySaverSwitching;
     bool reserveGpu0;   // tray-settings.json's ReserveGpu0; only this tray writes it
@@ -833,6 +887,7 @@ sealed partial class TrayApp : ApplicationContext
     bool stopping;
     bool quitting;
     bool refreshing;
+    int routerChanges;              // counts the reloads and loads the tray sent: a poll that began before one is out of date
 
     // A load asked for from this menu, followed until it succeeds or fails.
     string requestedModel;
@@ -879,8 +934,8 @@ sealed partial class TrayApp : ApplicationContext
         if (current == null && !ServerProcesses.RouterRunning() && !ServerProcesses.NinferRunning()) StartRouter();
         await RefreshAsync();
         pollTimer.Start();
+        ApplyModelFinder();   // first: the front door reads settings through its catalog
         ApplySwitchboard();
-        ApplyModelFinder();
     }
 
     // ---- Menu ----
@@ -900,6 +955,11 @@ sealed partial class TrayApp : ApplicationContext
         BuildNinferMenu();
 
         var finderItem = new ToolStripMenuItem("Model finder (which models fit)", null, (s, e) => OpenPath(ModelFinderUrl));
+        chooseSettingsItem = new ToolStripMenuItem("Choose settings before loading", null, (s, e) => ToggleChooseSettings())
+        {
+            Checked = TraySettings.GetFlag(root, TraySettings.ChooseLoadSettingsKey),
+            ToolTipText = "A click on a model opens its settings first, for that load or to save them",
+        };
         chatItem = new ToolStripMenuItem("Open chat in browser", null, (s, e) => OpenPath(RouterClient.BaseUrl + "/"));
         reserveGpuItem = new ToolStripMenuItem("Reserve GPU 0 for ComfyUI (single-GPU models only)", null,
             (s, e) => RunAction(ToggleReserveGpuAsync));
@@ -911,7 +971,7 @@ sealed partial class TrayApp : ApplicationContext
             new ToolStripSeparator(),
             routerMenu, strataMenu, ninferMenu,
             new ToolStripSeparator(),
-            finderItem, chatItem,
+            chooseSettingsItem, finderItem, chatItem,
             new ToolStripSeparator(),
             reserveGpuItem, BuildSettingsMenu(), BuildFilesMenu(),
             new ToolStripSeparator(),
@@ -941,7 +1001,7 @@ sealed partial class TrayApp : ApplicationContext
     void BuildStrataMenu()
     {
         foreach (StrataSize size in StrataSizes)
-            strataSizeItems.Add(new ToolStripMenuItem(size.Label, null, (s, e) => RunAction(() => StrataSelectAsync(size))) { Tag = size });
+            strataSizeItems.Add(new ToolStripMenuItem(size.Label, null, (s, e) => RunAction(() => PickAsync("strata", size.Script))) { Tag = size });
         strataUnloadItem = new ToolStripMenuItem("Unload model (free GPUs)", null, (s, e) => RunAction(() => UnloadStrataAsync(null)));
         strataStopItem = new ToolStripMenuItem("Stop Strata", null,
             (s, e) => RunAction(() => StopStrataAsync(StrataStopFailure)));
@@ -1041,7 +1101,7 @@ sealed partial class TrayApp : ApplicationContext
         ninferModelItems.Clear();
         foreach (NinferModel model in NinferModels)
         {
-            var item = new ToolStripMenuItem(model.Label, null, (s, e) => RunAction(() => NinferSelectAsync(model))) { Tag = model };
+            var item = new ToolStripMenuItem(model.Label, null, (s, e) => RunAction(() => PickAsync("ninfer", model.Script))) { Tag = model };
             ninferMenu.DropDownItems.Insert(ninferModelItems.Count, item);
             ninferModelItems.Add(item);
         }
@@ -1054,8 +1114,9 @@ sealed partial class TrayApp : ApplicationContext
     }
 
     // An engine's top-level row: its state in words and as a colored dot, bold while it holds the GPUs.
-    void ShowEngineRow(ToolStripMenuItem row, string text, RouterState dot, string runningKey)
+    void ShowEngineRow(ToolStripMenuItem row, string text, RouterState dot, string engine, string runningKey)
     {
+        if (runningKey != null) text += CustomMark(engine, runningKey);
         if (runningKey != null && noRefusals.Contains(runningKey)) text += " (" + NoRefusals.Tag + ")";
         row.Text = text;
         row.Image = stateDots[dot];
@@ -1078,6 +1139,23 @@ sealed partial class TrayApp : ApplicationContext
         if (error != null) Notify("ninfer-profiles.json could not be read, so no ninfer model is listed: " + error, ToolTipIcon.Warning);
     }
 
+    // A preset or profile added by hand while the tray runs reaches the menu and the front door within a poll.
+    DateTime modelFilesStamp;
+    void ReloadModelListsIfEdited()
+    {
+        DateTime stamp = new[] { "presets.ini", "ninfer-profiles.json" }
+            .Select(name => File.GetLastWriteTimeUtc(Path.Combine(root, name))).Max();
+        if (modelFilesStamp == default(DateTime)) { modelFilesStamp = stamp; return; }
+        if (stamp == modelFilesStamp) return;
+        try
+        {
+            ReloadModelLists();
+            if (switchTargets != null) switchTargets = BuildSwitchTargets();
+        }
+        catch (IOException) { return; }   // an editor still holds the file: the next poll reads it
+        modelFilesStamp = stamp;
+    }
+
     // After remove-model.ps1 changed presets.ini, a Strata config or ninfer-profiles.json. The router's own list
     // keeps a removed preset until the router restarts.
     void ReloadModelLists()
@@ -1097,6 +1175,7 @@ sealed partial class TrayApp : ApplicationContext
         autostartItem.Checked = autostart == true;
 
         noRefusals = NoRefusals.Load(root);
+        customSettings = ReadCustomSettings();
         UpdateMenu();
         gpuItem.Text = "GPU memory...";
         string gpus = await Task.Run(() => Gpus.QueryMemory());
@@ -1108,7 +1187,7 @@ sealed partial class TrayApp : ApplicationContext
         bool answering = IsAnswering(state);
 
         RebuildModelItems(answering);
-        ShowEngineRow(routerMenu, RouterRowText(), state, activeModel == null ? null : activeModel.Id);
+        ShowEngineRow(routerMenu, RouterRowText(), state, "router", activeModel == null ? null : activeModel.Id);
         unloadItem.Enabled = answering && activeModel != null;
         chatItem.Enabled = answering;
 
@@ -1129,14 +1208,14 @@ sealed partial class TrayApp : ApplicationContext
         UpdateStrataSizeItems(strataStopped, reserved);
         strataSizesEnd.Visible = StrataSizes.Any(size => size.Installed);
         StrataSize runningSize = strataStopped ? null : RunningStrataSize();
-        ShowEngineRow(strataMenu, StrataStatusText(), StrataDot(), runningSize == null ? null : runningSize.Script);
+        ShowEngineRow(strataMenu, StrataStatusText(), StrataDot(), "strata", runningSize == null ? null : runningSize.Script);
         strataStopItem.Visible = !strataStopped;
         strataStopItem.Enabled = !strataStopping;
         strataUnloadItem.Enabled = strataState == StrataState.Loaded && !strataUnloading;
         strataAppItem.Enabled = strataState == StrataState.Loaded || strataState == StrataState.Unloaded;
 
         NinferModel runningModel = ninferStopped ? null : RunningNinferModel();
-        ShowEngineRow(ninferMenu, NinferStatusText(), NinferDot(), runningModel == null ? null : runningModel.Script);
+        ShowEngineRow(ninferMenu, NinferStatusText(), NinferDot(), "ninfer", runningModel == null ? null : runningModel.Script);
         ninferModelsEnd.Visible = ninferModelItems.Count > 0;
         ninferHintItem.Visible = ninferStopped && ninferModelItems.Count > 0;
         // The list stays while ninfer runs: picking another profile replaces it (Strata's menu works the same way).
@@ -1146,7 +1225,7 @@ sealed partial class TrayApp : ApplicationContext
             var model = (NinferModel)item.Tag;
             bool running = !ninferStopped && ninfer.Model == model.ModelId;
             item.Checked = running;
-            item.Text = model.Label + (running ? "  (running)" : "");
+            item.Text = model.Label + CustomMark("ninfer", model.Script) + (running ? "  (running)" : "");
             item.Enabled = canPick && !(reserved && model.BothGpus);
             TagNoRefusals(item, model.Script);
         }
@@ -1178,7 +1257,7 @@ sealed partial class TrayApp : ApplicationContext
             TagNoRefusals(item, size.Script);
             string suffix = "";
             if (running) suffix = strataState == StrataState.Loaded ? "  (loaded)" : "  (unloaded, click to load)";
-            item.Text = size.Label + suffix;
+            item.Text = size.Label + CustomMark("strata", size.Script) + suffix;
         }
     }
 
@@ -1263,7 +1342,7 @@ sealed partial class TrayApp : ApplicationContext
             foreach (string id in ids)
             {
                 string target = id;
-                var item = new ToolStripMenuItem(id, null, (s, e) => RunAction(() => LoadAsync(target))) { Tag = id };
+                var item = new ToolStripMenuItem(id, null, (s, e) => RunAction(() => PickAsync("router", target))) { Tag = id };
                 routerMenu.DropDownItems.Insert(routerModelItems.Count, item);
                 routerModelItems.Add(item);
             }
@@ -1280,6 +1359,7 @@ sealed partial class TrayApp : ApplicationContext
             item.Text = active && activeModel.Status != "loaded" ? id + "  (" + activeModel.Status + "...)" : id;
             ModelInfo info = models.First(m => m.Id == id);
             if (info.Status == "sleeping") item.Text = id + "  (asleep, wakes on use)";
+            item.Text += CustomMark("router", id);
         }
     }
 
@@ -1301,9 +1381,11 @@ sealed partial class TrayApp : ApplicationContext
     async Task RefreshAsync()
     {
         if (refreshing || quitting) return;
+        ReloadModelListsIfEdited();
         refreshing = true;
         try
         {
+            int changesBefore = routerChanges;
             Task<List<ModelInfo>> routerQuery = client.GetModelsAsync();
             Task<bool?> strataQuery = strata.GetLoadedAsync();
             // A connect to a closed local port takes ~2 s to fail on Windows, longer than a poll, so probe ninfer
@@ -1314,7 +1396,7 @@ sealed partial class TrayApp : ApplicationContext
             List<ModelInfo> latest = await routerQuery;
             bool? strataLoaded = await strataQuery;
             bool ninferAnswering = await ninferQuery;
-            if (quitting) return;
+            if (quitting || changesBefore != routerChanges) return;
             strataState = ClassifyStrata(strataLoaded);
             TrackStrataSize();
             strataEngineLoading = !strataStopping && strataState != StrataState.Loaded && ServerProcesses.StrataEngineRunning();
@@ -1323,6 +1405,8 @@ sealed partial class TrayApp : ApplicationContext
             ninferState = ClassifyNinfer(ninferAnswering, ServerProcesses.NinferRunning());
             Apply(latest);
             KeepGpusExclusive();
+            KeepRouterPresetsCurrent();
+            WatchFit();
             ApplyPendingSwitchboardRebind();
             // ninfer exited without the menu's Stop (it crashed, failed to start, or a script stopped it).
             if (ninferState == NinferState.Stopped && !ninferStopping && routerYieldedToNinfer)
@@ -1583,34 +1667,58 @@ sealed partial class TrayApp : ApplicationContext
         await RefreshAsync();
     }
 
-    async Task LoadAsync(string id)
+    // A click on a model in one of the three menus.
+    async Task PickAsync(string engine, string id)
     {
-        await TryLoadAsync(id, Notify);
+        if (chooseSettingsItem.Checked) await ChooseSettingsAsync(engine, id);
+        else await LoadWithAsync(engine, id, await SavedSettingsAsync(engine, id));
+    }
+
+    async Task LoadWithAsync(string engine, string id, Dictionary<string, object> settings)
+    {
+        switch (engine)
+        {
+            case "router": await LoadAsync(id, settings); break;
+            case "strata": await StrataSelectAsync(StrataSizes.First(size => size.Script == id), settings); break;
+            default: await NinferSelectAsync(NinferModels.First(model => model.Script == id), settings); break;
+        }
+    }
+
+    async Task LoadAsync(string id, Dictionary<string, object> settings)
+    {
+        string error = await LoadRouterModelAsync(id, settings);
+        if (error != null) Notify("Could not load " + id + ": " + error, ToolTipIcon.Error);
+    }
+
+    // Gives `id` its settings (null leaves them) and asks the router to load it. Null once the request is sent.
+    async Task<string> LoadRouterModelAsync(string id, Dictionary<string, object> settings)
+    {
+        await routerSettingsGate.WaitAsync();
+        try
+        {
+            string error = settings == null ? null : await ApplyRouterSettingsAsync(id, settings);
+            return error ?? await TryLoadAsync(id);
+        }
+        finally { routerSettingsGate.Release(); }
     }
 
     // Asks the router to load `id`, after unloading Strata's model. Null once the request is sent (the router
-    // answers before the load finishes; FollowRequestedLoad reports the end); otherwise why not, which `show` also
-    // shows (null shows nothing: the switchboard reports it to its caller).
-    async Task<string> TryLoadAsync(string id, Action<string, ToolTipIcon> show)
+    // answers before the load finishes; FollowRequestedLoad reports the end); otherwise why not.
+    async Task<string> TryLoadAsync(string id)
     {
         if (activeModel != null && activeModel.Id == id) return null;
-        if (StrataIsLoading()) return Reported(show, "Strata is loading its model; load " + id + " once it has finished.", ToolTipIcon.Warning);
+        if (StrataIsLoading()) return "Strata is loading its model; load " + id + " once it has finished.";
         // UnloadStrataAsync has already shown why it failed.
         if (strataState == StrataState.Loaded && !await UnloadStrataAsync(id + " was asked for"))
             return "Could not unload Strata's model, so " + id + " was not loaded.";
+        ExpectLoad();
         requestedModel = id;
         requestedModelSeenLoading = false;
         requestedAt = DateTime.Now;
         string error = await client.LoadAsync(id);
-        if (error == null) return null;
-        requestedModel = null;
-        return Reported(show, "Could not load " + id + ": " + error, ToolTipIcon.Error);
-    }
-
-    static string Reported(Action<string, ToolTipIcon> show, string text, ToolTipIcon icon)
-    {
-        if (show != null) show(text, icon);
-        return text;
+        routerChanges++;
+        if (error != null) requestedModel = null;
+        return error;
     }
 
     async Task UnloadAsync()
@@ -1697,6 +1805,7 @@ sealed partial class TrayApp : ApplicationContext
     void StartRouter()
     {
         routerYieldedToNinfer = false;   // start-router.ps1 stops ninfer
+        routerPresetsApplied = PresetsWritten();
         routerProcess.Start();
         startRequestedAt = DateTime.Now;
         ShowState(RouterState.Starting);
@@ -1725,21 +1834,22 @@ sealed partial class TrayApp : ApplicationContext
     const string StrataStopFailure = "Strata did not stop cleanly; its processes may still hold the GPUs. Check Task Manager.";
 
     // A click in the Strata model menu, read against the state now (the menu may have opened before it changed):
-    // stopped starts that size; the size that runs loads its model if it is unloaded; another size replaces it.
-    async Task StrataSelectAsync(StrataSize size)
+    // stopped starts that size; the size that runs with these settings loads its model if it is unloaded; another size or
+    // other settings replace it.
+    async Task StrataSelectAsync(StrataSize size, Dictionary<string, object> settings)
     {
         if (strataStopping || strataLaunching || StrataIsLoading()) return;
         if (strataState == StrataState.Stopped)
         {
-            await StrataStartAsync(size);
+            await StrataStartAsync(size, settings);
         }
-        else if (IsRunningSize(size))
+        else if (IsRunningSize(size) && RunsWith("strata", size.Script, settings))
         {
             if (strataState == StrataState.Unloaded) await StrataLoadAsync(size);
         }
         else if (await StopStrataAsync(StrataStopFailure) == 0)
         {
-            await StrataStartAsync(size);
+            await StrataStartAsync(size, settings);
         }
     }
 
@@ -1773,7 +1883,8 @@ sealed partial class TrayApp : ApplicationContext
         if (size.RamWarning != null && !MemorySaver.IsOn(root)) Notify(size.RamWarning, ToolTipIcon.Warning);
     }
 
-    async Task StrataStartAsync(StrataSize size)
+    // Null settings: the saved ones.
+    async Task StrataStartAsync(StrataSize size, Dictionary<string, object> settings)
     {
         WarnIfLowOnRam(size);
         // Holds the menu until Starting is set: stopping ninfer takes several seconds, and a second click would
@@ -1785,7 +1896,10 @@ sealed partial class TrayApp : ApplicationContext
             // start-strata.ps1 would stop ninfer too; stopping it here first brings back the router it displaced.
             if (ninferState != NinferState.Stopped) await StopNinferAsync();
             // start-strata.ps1 unloads the router's model before Strata takes the GPUs.
-            strataProcess.Start("-Model " + size.Script);
+            string argument = await SettingsArgumentAsync("strata", size.Script, settings);
+            LoadSettings.ForgetRunning(root, "strata");
+            ExpectLoad();
+            strataProcess.Start("-Model " + size.Script + argument);
             strataSize = size;
             strataStartRequestedAt = DateTime.Now;
             strataState = StrataState.Starting;
@@ -1801,6 +1915,7 @@ sealed partial class TrayApp : ApplicationContext
     async Task StrataLoadAsync(StrataSize size)
     {
         WarnIfLowOnRam(size);
+        ExpectLoad();
         string error = await SendStrataControlAsync(strata.LoadAsync, busy => strataLoading = busy);
         // A Stop clicked meanwhile kills the engine, which fails the pending load; that is not an error to report.
         if (error != null && !strataStopping && strataState != StrataState.Stopped)
@@ -1845,24 +1960,25 @@ sealed partial class TrayApp : ApplicationContext
     }
 
     // A click in the ninfer model menu: starts that profile when ninfer is stopped, replaces the one that runs
-    // (stop, then start; the router stays down), or does nothing for the profile already running.
-    async Task NinferSelectAsync(NinferModel model)
+    // (stop, then start; the router stays down), or does nothing for the profile already running with these settings.
+    async Task NinferSelectAsync(NinferModel model, Dictionary<string, object> settings)
     {
         if (ninferStopping || ninferLaunching) return;
-        if (ninferState == NinferState.Stopped) await NinferStartAsync(model);
-        else if (ninferState == NinferState.Ready && ninfer.Model != model.ModelId) await ReplaceNinferAsync(model);
+        if (ninferState == NinferState.Stopped) await NinferStartAsync(model, settings);
+        else if (ninferState == NinferState.Ready && (ninfer.Model != model.ModelId || !RunsWith("ninfer", model.Script, settings)))
+            await ReplaceNinferAsync(model, settings);
     }
 
     // ninfer needs its GPUs to itself. The router is stopped, not just unloaded, because any client request would load a
     // two-GPU preset beside it; Strata is stopped because it reloads across both cards on its next request.
-    async Task NinferStartAsync(NinferModel model)
+    async Task NinferStartAsync(NinferModel model, Dictionary<string, object> settings)
     {
         if (ninferState != NinferState.Stopped || ninferLaunching) return;
         ninferLaunching = true;
         UpdateMenu();
         try
         {
-            await StopOthersAndLaunchNinferAsync(model);
+            await StopOthersAndLaunchNinferAsync(model, settings);
         }
         finally
         {
@@ -1871,7 +1987,7 @@ sealed partial class TrayApp : ApplicationContext
         }
     }
 
-    async Task StopOthersAndLaunchNinferAsync(NinferModel model)
+    async Task StopOthersAndLaunchNinferAsync(NinferModel model, Dictionary<string, object> settings)
     {
         if (strataState != StrataState.Stopped && !strataStopping
             && await StopStrataAsync("Strata did not stop cleanly, so ninfer was not started. Check Task Manager.") != 0)
@@ -1885,7 +2001,16 @@ sealed partial class TrayApp : ApplicationContext
             }
             routerYieldedToNinfer = true;
         }
-        ninferProcess.Start("-Model " + model.Script);
+        await LaunchNinferAsync(model, settings);
+    }
+
+    // Null settings: the saved ones.
+    async Task LaunchNinferAsync(NinferModel model, Dictionary<string, object> settings)
+    {
+        string argument = await SettingsArgumentAsync("ninfer", model.Script, settings);
+        LoadSettings.ForgetRunning(root, "ninfer");
+        ExpectLoad();
+        ninferProcess.Start("-Model " + model.Script + argument);
         ninferStartRequestedAt = DateTime.Now;
         ninferState = NinferState.Starting;
     }

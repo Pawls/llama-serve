@@ -35,16 +35,17 @@ Clients that consume these servers (none of their configs are in this repo):
   the `strata` provider in that file, ninfer the `ninfer` provider (port 8412). The file holds an API key field; do not
   print it. `extensions` in `~\.pi\agent\settings.json` loads [clients/pi/strata-context.ts](./clients/pi/strata-context.ts)
   from this repo: it sets the active Strata model's context window from `/health`, so the shared Qwen4 entry keeps 1M
-  in `models.json`.
+  in `models.json`. `sync-clients.ps1` keeps a ninfer entry's `contextWindow` there at the saved context.
 - **Hermes**: `hermes --provider llama-router` (effort via `/reasoning low|medium|xhigh`; other values are an HTTP 500
   unless the `pawl-patches` plugin clamps them) and `hermes --provider strata`. No ninfer provider.
 - **VS Code chat**: `%APPDATA%\Code\User\chatLanguageModels.json`, generated from `presets.ini`; a new preset needs an
-  entry. The **Strata** and **ninfer** groups were added by hand; [sync-strata-size.ps1](./sync-strata-size.ps1) keeps
-  one number in it, the Qwen4 Strata entry's `maxInputTokens`.
+  entry. The **Strata** and **ninfer** groups were added by hand; one number per entry,
+  `maxInputTokens`, is kept by script: [sync-strata-size.ps1](./sync-strata-size.ps1) sets the started Strata size's,
+  [sync-clients.ps1](./sync-clients.ps1) a router preset's or ninfer profile's when its settings are saved in the tray or finder.
 - **opencode**: `~\.config\opencode\opencode.jsonc` has no model discovery, so [sync-opencode.ps1](./sync-opencode.ps1)
   regenerates its three providers (router, Strata, ninfer) from `presets.ini`, `F:\AI\strata\terminal\strata-*.json` and
   `ninfer-profiles.json`. Rerun it after changing any of them; opencode reloads the file by itself. It turns opencode's
-  background compaction off per model (a 1 s cache ttl) for every one-slot model.
+  background compaction off per model (a 1 s cache ttl) for every one-slot model but ninfer's, which accept only a 30m ttl.
 - **agentmemory** (opencode's cross-session memory, :3111): global npm install of `@agentmemory/agentmemory` (0.9.35),
   started at sign-in by the scheduled task `agentmemory`; no LLM provider, so it makes no model calls. **MCP only since
   2026-12-08:** opencode reaches it through the `agentmemory` entry under `mcp` in `opencode.jsonc` (tools
@@ -69,8 +70,10 @@ Clients that consume these servers (none of their configs are in this repo):
   State the undervolt with any published benchmark.
 - `CUDA_DEVICE_ORDER=PCI_BUS_ID` is set in `start-router.ps1`; without it two identical cards tie and `tensor-split`
   can land reversed.
-- **WDDM spills VRAM into system RAM instead of failing.** A preset that does not fit loads and runs 5-10x slower.
-  After every model load check `nvidia-smi`: a card near 24,576 MiB used is the culprit.
+- **WDDM moves VRAM into system RAM instead of failing when two programs share a card**, and the model runs 5-10x
+  slower. (Alone on a card, CUDA refuses: out of memory.) The tray checks every finished load and unloads a model that was
+  moved ([tray/GpuFit.cs](./tray/GpuFit.cs); README § Changing a model's settings has the counters and measurements).
+  Without the tray, check by hand after a load; free VRAM alone does not show it.
 - **Other programs share these GPUs and nothing coordinates them:** ComfyUI (`F:\AI\ComfyUI_windows_portable_cu128_v092`),
   the club-3090 vLLM/llama.cpp stack in WSL (ports 8020-8213), LM Studio, Unsloth Studio, games. Before any benchmark
   or load test, run `nvidia-smi` and confirm the GPUs are idle.
@@ -111,15 +114,25 @@ Between the router and Strata, two hooks enforce it:
 Other moving parts (usage is in README.md):
 
 - **Idle unload.** Off: Paul wants no model unloaded unless the PC would otherwise crash (`StrataIdleMinutes` 0). [tray-settings.ps1](./tray-settings.ps1) reads `tray-settings.json` (`RouterIdleMinutes`,
-  `StrataIdleMinutes`; untracked, a missing key means never). `start-router.ps1` writes `logs\presets.run.ini`, a copy of
+  `StrataIdleMinutes`; untracked, a missing key means never). `write-router-presets.ps1` writes `logs\presets.run.ini`, a copy of
   `presets.ini` with `sleep-idle-seconds` added to `[*]` (the router's own flag does not reach its children).
   `start-strata.ps1` writes `idle_unload_s` into the Strata config JSON (keeping a `.bak`). Both apply at the next start.
-- **Reserve GPU 0.** The tray toggle sets `ReserveGpu0`; `start-router.ps1` then writes `logs\presets.run.ini` with only
+- **Reserve GPU 0.** The tray toggle sets `ReserveGpu0`; `write-router-presets.ps1` then writes `logs\presets.run.ini` with only
   `[*]` and the presets whose `device` and `spec-draft-device` lines are all `CUDA1`. `start-strata.ps1` (except for a
   GPU 1 config such as single-card Qwen4) and the two-GPU ninfer profiles refuse to run, and the tray greys out their
   items. A new single-GPU preset needs `device = CUDA1`, plus entries in Pi's `models.json` and VS Code's
   `chatLanguageModels.json`. The only such preset is `muse-glimmer-1.5-q4`. Paul's rule: a lane goes only when a member of
   its own family bests it (README § The models).
+- **Changed load settings.** The tray's and the finder's settings dialogs load a model with other settings, for one load
+  or saved (README § Changing a model's settings). Built-in values stay in `presets.ini`, the Strata configs and
+  `ninfer-profiles.json`; saved ones are in `load-settings.saved.json` (untracked) and win at every start, so **a model that does
+  not run as its launch file says may have a saved setting: check there first** (bench scripts included).
+  [load-settings.json](./load-settings.json) is the allowlist, checked by both `load-settings.ps1` and
+  `tray/LoadSettings.cs`; never add a path, port, device or command to it (values arrive over the network and ninfer's
+  reach `cmd /c`). The router always runs on `logs\presets.run.ini`, generated by
+  [write-router-presets.ps1](./write-router-presets.ps1). Readers of launch files go through `model-sources.ps1`, which
+  takes the saved file as an argument; without it they give the built-in values. Tests:
+  `tray\tests\load-settings.tests.ps1`. Plan: [dev-notes/archive/load-settings.md](./dev-notes/archive/load-settings.md).
 - **Share on network.** `ShareOnNetwork` makes `start-router.ps1` pass `--host 0.0.0.0`, so the router also answers on
   LAN and Tailscale IPv4 addresses. Who gets in is decided by the `llama-server` firewall rules (README § Using it from
   another machine). A remote request can load a model and so evict Strata.
@@ -153,9 +166,10 @@ Other moving parts (usage is in README.md):
 - **Memory saver.** [memory-saver.ps1](./memory-saver.ps1) closes and reopens background apps to free RAM for Strata
   (matters mainly for UD-Q4_K_XL, ~4 GB free otherwise). Ticks live in `memory-saver.choices.json` (untracked); what it
   closed is in `logs\memory-saver.json`.
-- **The tray** is seven C# files ([tray/LlamaTray.cs](./tray/LlamaTray.cs) menu and engine state,
+- **The tray** is the C# files in `tray\` ([tray/LlamaTray.cs](./tray/LlamaTray.cs) menu and engine state,
   [tray/EngineClients.cs](./tray/EngineClients.cs) status queries, `Switchboard.cs`, `TraySwitchboard.cs`,
-  `ModelFinder.cs`, `TrayModelFinder.cs`, [tray/RequestLoop.cs](./tray/RequestLoop.cs) the shared listener), compiled
+  `ModelFinder.cs`, `TrayModelFinder.cs`, `LoadSettings.cs`, `TrayLoadSettings.cs`, `LoadSettingsDialog.cs`, `GpuFit.cs`,
+  [tray/RequestLoop.cs](./tray/RequestLoop.cs) the shared listener), compiled
   with the C# compiler built into Windows (no SDK) by [install-tray.ps1](./install-tray.ps1) into `tray\bin\`
   (untracked). `tray\tests` is built only by `test-switchboard.ps1` and `test-model-finder.ps1`. After editing the tray,
   re-run `install-tray.ps1`; that restarts the user's tray, so say so.
@@ -320,11 +334,11 @@ profile's `gpus` says otherwise.
   262k context"). Do not state a speed you did not measure; label estimates as estimates. Change one variable at a time,
   at least 3 runs per arm, interleaved, with a settle before each (a cold arm fakes a regression).
 - **Untracked, do not commit:** `logs/` (all bench results and server logs live only here), `tray/bin/`,
-  `tray-settings.json`, `memory-saver.choices.json`.
+  `tray-settings.json`, `memory-saver.choices.json`, `load-settings.saved.json`.
 
 ## Verifying changes
 
-Script tests: `.\test-model-finder.ps1` (catalog, finder, remove-model, opencode sync, started Strata size, Pi extension, memory saver, `bench-alternate.py`, `ask-video.py`; no GPUs) and `.\test-switchboard.ps1` (fake
+Script tests: `.\test-model-finder.ps1` (catalog, finder, load settings, remove-model, opencode sync, started Strata size, Pi extension, memory saver, `bench-alternate.py`, `ask-video.py`; no GPUs) and `.\test-switchboard.ps1` (fake
 engines). Everything else is verified by running the real thing:
 
 | After | Do |

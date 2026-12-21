@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import * as finder from './model-finder.js';
 
 const { filterModels, sortModels, defaultFilters, whyHidden, parseContext, formatContext, formatBytes, loadedIds,
-  thinkingName, scoreOf, benchmarkColumns, benchOf } = finder;
+  thinkingName, scoreOf, benchmarkColumns, benchOf,
+  startValues, readSettings, describeSettings, settingsBadge, settingsNotes } = finder;
 
 const entries = [
   { id: 'big-vision', engine: 'router', context: 262144, vision: true, gpus: 'both', thinking: 'on', speed: { code: 57, prose: 50 } },
@@ -617,4 +618,75 @@ test('model-catalog.json: every published quant figure is for a ranked quant and
     assert.ok(figure.against && figure.test, where + ': against and test');
     assert.match(figure.source, /^https:\/\/\S+$/, where + ': source');
   }
+});
+
+// ---- Changed settings ----
+
+const settingRows = [
+  { key: 'ctx-size', value: 262144, saved: 327680, label: 'Context (tokens)', type: 'int', min: 4096, max: 1048576, common: true },
+  { key: 'temp', value: 1, label: 'Temperature', type: 'float', min: 0, max: 2, common: true },
+  { key: 'parallel', value: null, label: 'Slots', type: 'int', min: 1, max: 16 },
+  { key: 'cache-type-k', value: 'q8_0', label: 'KV cache, keys', type: 'choice', options: ['f16', 'q8_0'] },
+  { key: 'vision', value: true, label: 'Reads images', type: 'switch' },
+  { key: 'tensor-split', value: '1,1', label: 'Split', type: 'ratio' },
+];
+const tuned = { engine: 'router', id: 'm', modelId: 'm', context: 327680, settings: settingRows };
+
+test('the dialog starts from the saved values, else the built-in ones', () => {
+  assert.deepEqual(startValues(settingRows), { 'ctx-size': '327680', temp: '1', parallel: '', 'cache-type-k': 'q8_0', vision: true, 'tensor-split': '1,1' });
+});
+
+test('only what differs from the built-in values is sent, in its own type', () => {
+  const values = { ...startValues(settingRows), temp: '0.7', vision: false };
+  assert.deepEqual(readSettings(settingRows, values), { settings: { 'ctx-size': 327680, temp: 0.7, vision: false }, errors: {} });
+  assert.deepEqual(readSettings(settingRows, { ...values, 'ctx-size': '262144', temp: '1.0', vision: true }).settings, {});
+});
+
+test('a context may be typed as 320k or 1M', () => {
+  assert.equal(readSettings(settingRows, { ...startValues(settingRows), 'ctx-size': '320k' }).settings['ctx-size'], 327680);
+});
+
+test('an empty field means the built-in value', () => {
+  assert.deepEqual(readSettings(settingRows, { ...startValues(settingRows), 'ctx-size': '', parallel: ' ' }), { settings: {}, errors: {} });
+});
+
+test('a bad value is named, not sent', () => {
+  const start = startValues(settingRows);
+  for (const [key, bad] of [['ctx-size', '9'], ['ctx-size', 'lots'], ['temp', '3'], ['temp', 'x'], ['parallel', '1.5'], ['tensor-split', '1,1 & x']]) {
+    const { settings, errors } = readSettings(settingRows, { ...start, [key]: bad });
+    assert.ok(errors[key], key + '=' + bad);
+    assert.ok(!(key in settings));
+  }
+});
+
+test('changes are described as built-in to new', () => {
+  assert.deepEqual(describeSettings(settingRows, { 'ctx-size': 327680, parallel: 2, vision: false }),
+    ['Context (tokens): 262,144 → 327,680', 'Slots: engine default → 2', 'Reads images: on → off']);
+});
+
+test('the badge tells saved changes from one-load ones', () => {
+  const running = (settings, once) => ({ router: { model: 'm', model_status: 'loaded', settings, once } });
+  assert.equal(settingsBadge({ ...tuned, settings: [settingRows[1]] }, null), null);
+  assert.equal(settingsBadge(tuned, null).text, 'custom');
+  assert.match(settingsBadge(tuned, null).title, /262,144 → 327,680/);
+  assert.equal(settingsBadge(tuned, running({ temp: 0.5 }, true)).text, 'custom, this load');
+  assert.match(settingsBadge(tuned, running({ temp: 0.5 }, true)).title, /Temperature: 1 → 0.5/);
+  assert.equal(settingsBadge(tuned, running({ 'ctx-size': 327680 }, false)).text, 'custom');
+});
+
+test('a model that runs without its newly saved settings says so', () => {
+  const badge = settingsBadge(tuned, { router: { model: 'm', model_status: 'loaded', settings: {}, once: false } });
+  assert.equal(badge.text, 'custom at next load');
+});
+
+test('a tray that reports no settings leaves the saved badge', () => {
+  assert.equal(settingsBadge(tuned, { router: { model: 'm', model_status: 'loaded' } }).text, 'custom');
+});
+
+test('a short or one-load context comes with a note', () => {
+  assert.deepEqual(settingsNotes(tuned, { 'ctx-size': 327680 }), ['Loaded once, a new context is not passed on to opencode and VS Code. Saving it is.']);
+  assert.match(settingsNotes(tuned, { 'ctx-size': 131072 })[0], /262,144/);
+  assert.deepEqual(settingsNotes(tuned, { temp: 0.5 }), []);
+  const strata = { engine: 'strata', id: 's', settings: [{ ...settingRows[0], key: '--max-context' }] };
+  assert.deepEqual(settingsNotes(strata, { '--max-context': 327680 }), []);
 });

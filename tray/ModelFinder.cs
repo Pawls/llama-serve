@@ -87,7 +87,7 @@ sealed class ModelFinder
     // The read happens under the same gate as the rebuild, so a request that arrives during a rebuild waits for it
     // (rather than starting its own, or reading the file part way through its write). A rescan rebuilds whatever the
     // times say: a file added or grown deep in a model folder moves no source's time.
-    async Task ServeCatalogAsync(HttpListenerResponse response, bool rescan)
+    async Task<KeyValuePair<byte[], string>> LoadCatalogAsync(bool rescan)
     {
         string error = null;
         byte[] body = null;
@@ -101,6 +101,20 @@ sealed class ModelFinder
         {
             rebuildGate.Release();
         }
+        return new KeyValuePair<byte[], string>(body, error);
+    }
+
+    // The catalog, rebuilt first when a source is newer; null when there is none.
+    public async Task<string> ReadCatalogAsync()
+    {
+        byte[] body = (await LoadCatalogAsync(false)).Key;
+        return body == null ? null : Encoding.UTF8.GetString(body);
+    }
+
+    async Task ServeCatalogAsync(HttpListenerResponse response, bool rescan)
+    {
+        KeyValuePair<byte[], string> loaded = await LoadCatalogAsync(rescan);
+        byte[] body = loaded.Key;
         // A failed rebuild still serves the last good catalog: the page then shows what it showed before.
         if (body != null)
         {
@@ -108,7 +122,7 @@ sealed class ModelFinder
             Write(response, 200, "application/json; charset=utf-8", body);
         }
         else
-            Write(response, 500, "text/plain; charset=utf-8", "The catalog could not be built: " + error);
+            Write(response, 500, "text/plain; charset=utf-8", "The catalog could not be built: " + loaded.Value);
     }
 
     // A source is a file or a folder; a folder's time changes when a file in it is added, deleted or renamed.

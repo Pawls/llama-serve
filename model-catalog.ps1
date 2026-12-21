@@ -3,7 +3,7 @@
 # description, family, measured speed, GPU 0 room left for BoxelBuilder (gpu0Free), code-only and no-refusals flags
 # from model-catalog.json, and its files on disk
 # (model-files.ps1): location, files, bytes (each file once) and freeBytes (files no other entry uses). Beside the
-# entries: unused (folders and files under the model roots no entry uses) and caches (each ninfer profile's context
+# entries' settings (what a load may change, with the built-in value and the saved one): unused (folders and files under the model roots no entry uses) and caches (each ninfer profile's context
 # cache). The tray runs
 # it when the catalog is older than a source; run it by hand to see what the page will show.
 #   .\model-catalog.ps1                      write logs\model-catalog.json
@@ -15,6 +15,8 @@ param(
     [string]$NinferScript = (Join-Path $PSScriptRoot 'start-ninfer.ps1'),
     [string]$NinferProfiles = (Join-Path $PSScriptRoot 'ninfer-profiles.json'),
     [string]$Metadata = (Join-Path $PSScriptRoot 'model-catalog.json'),
+    # The settings saved over the launch files'; context, images and thinking show them.
+    [string]$Saved = (Join-Path $PSScriptRoot 'load-settings.saved.json'),
     [string]$StrataDir = (& { . (Join-Path $PSScriptRoot 'strata-dir.ps1'); $StrataDir }),
     # Scanned for files no entry uses, with the ninfer folder; a missing root is skipped.
     [string]$ModelsDir = 'F:\AI\models\llm',
@@ -26,6 +28,15 @@ $ErrorActionPreference = 'Stop'
 
 $meta = Get-Content $Metadata -Raw | ConvertFrom-Json -AsHashtable
 $missing = [Collections.Generic.List[string]]::new()
+
+# The rows of Get-ModelSettings the page and the tray show, each with its saved value when it has one.
+function Get-SettingRows([string]$Engine, [string]$Id, $Model) {
+    $changed = Get-SavedSettings $Engine $Id $Model $Saved
+    foreach ($row in Get-ModelSettings $Engine $Model) {
+        if ($changed.Contains($row.key)) { $row | Add-Member saved $changed[$row.key] }
+        $row | Select-Object * -ExcludeProperty field
+    }
+}
 
 function New-Entry([string]$Id, [string]$Engine, [string]$ModelId, [int]$Context, [bool]$Vision, [bool]$Gpu1,
                    [string]$Thinking, [string]$Drafter, [string[]]$Weights) {
@@ -69,27 +80,30 @@ function Get-RouterThinking($Preset) {
 $entries = [Collections.Generic.List[object]]::new()
 # Per entry, in the same order: the files it runs (weights first) and those counted only when they exist.
 $refs = [Collections.Generic.List[object]]::new()
-function Add-Entry($Entry, $Paths, $Extras) {
+function Add-Entry($Entry, $Paths, $Extras, $Settings) {
+    $Entry.settings = @($Settings)
     $entries.Add($Entry)
     $refs.Add(@{ Paths = @($Paths); Extras = @($Extras | Where-Object { $_ -and (Test-Path -LiteralPath $_) }) })
 }
-$routerPresets = Get-RouterPresets $Presets
+$routerPresets = Get-RouterModels $Presets
 foreach ($id in $routerPresets.Keys) {
-    $p = $routerPresets[$id]
+    $builtIn = $routerPresets[$id]
+    $p = $builtIn.Clone()
+    Set-LoadSettings 'router' $p (Get-SavedSettings 'router' $id $builtIn $Saved)
     # The same rule start-router.ps1 uses for Reserve GPU 0: a device line, and every device line names CUDA1.
     $devices = @($p['device'], $p['spec-draft-device']) | Where-Object { $_ }
     $gpu1 = $p['device'] -and -not ($devices | Where-Object { $_ -ne 'CUDA1' })
     $drafter = switch ($p['spec-type']) { 'draft-mtp' { 'mtp' } 'draft-dflash' { 'dflash' } 'draft-dflash2' { 'dflash' } default { $null } }
-    Add-Entry (New-Entry $id 'router' $id ([int]$p['ctx-size']) ([bool]$p['mmproj']) $gpu1 (Get-RouterThinking $p) $drafter $p['model']) (Get-RouterPaths $p) @()
+    Add-Entry (New-Entry $id 'router' $id (Get-RouterContext $p) ([bool]$p['mmproj']) $gpu1 (Get-RouterThinking $p) $drafter $p['model']) (Get-RouterPaths $p) @() (Get-SettingRows 'router' $id $builtIn)
 }
-foreach ($s in Get-StrataConfigs $StrataDir) {
-    Add-Entry (New-Entry $s.Size 'strata' $s.ModelName $s.Context $s.Vision $s.Gpu1 $null $null $s.Weights) $s.Paths $s.Extras
+foreach ($s in Get-StrataConfigs $StrataDir $Saved) {
+    Add-Entry (New-Entry $s.Size 'strata' $s.ModelName $s.Context $s.Vision $s.Gpu1 $null $null $s.Weights) $s.Paths $s.Extras (Get-SettingRows 'strata' $s.Size $s.Model)
 }
 $ninferDir = Get-NinferDir $NinferScript
 $caches = [Collections.Generic.List[object]]::new()
-foreach ($n in Get-NinferProfiles $NinferProfiles) {
+foreach ($n in Get-NinferProfiles $NinferProfiles $Saved) {
     $cache = Join-Path $ninferDir "cache\$($n.Profile).pfx"
-    Add-Entry (New-Entry $n.Profile 'ninfer' $n.Id $n.Context $n.Vision $n.Gpu1 $null $null $n.File) (Join-Path $ninferDir $n.File) $cache
+    Add-Entry (New-Entry $n.Profile 'ninfer' $n.Id $n.Context $n.Vision $n.Gpu1 $null $null $n.File) (Join-Path $ninferDir $n.File) $cache (Get-SettingRows 'ninfer' $n.Profile $n.Model)
     if (Test-Path -LiteralPath $cache) {
         $caches.Add([ordered]@{ profile = $n.Profile; path = [IO.Path]::GetFullPath($cache); bytes = (Get-Item -LiteralPath $cache).Length })
     }

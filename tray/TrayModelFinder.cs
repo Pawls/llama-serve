@@ -2,7 +2,6 @@
 // live state the page marks. Usage: README.md § Using the model finder.
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -34,7 +33,8 @@ sealed partial class TrayApp
     IEnumerable<string> ModelCatalogSources()
     {
         var files = new List<string>();
-        foreach (string name in new[] { "presets.ini", "model-catalog.json", "start-ninfer.ps1", "ninfer-profiles.json", "model-catalog.ps1", "model-sources.ps1", "model-files.ps1" })
+        foreach (string name in new[] { "presets.ini", "model-catalog.json", "start-ninfer.ps1", "ninfer-profiles.json", "model-catalog.ps1", "model-sources.ps1", "model-files.ps1",
+            "load-settings.json", "load-settings.ps1", "load-settings.saved.json" })
             files.Add(Path.Combine(root, name));
         files.AddRange(ModelRoots);
         if (Directory.Exists(StrataSize.StrataDir))
@@ -49,17 +49,6 @@ sealed partial class TrayApp
     // Runs model-catalog.ps1. Null once it wrote the catalog; otherwise its last error line.
     string BuildModelCatalog()
     {
-        using (Process process = Process.Start(HiddenScript.StartInfo(root, "model-catalog.ps1", "", true)))
-        {
-            Task<string> errors = process.StandardError.ReadToEndAsync();
-            process.StandardOutput.ReadToEndAsync();   // drained, so a full pipe cannot stall the script
-            if (!process.WaitForExit((int)CatalogBuildTimeout.TotalMilliseconds))
-            {
-                try { process.Kill(); } catch (InvalidOperationException) { }
-                return "model-catalog.ps1 did not finish in " + CatalogBuildTimeout.TotalSeconds + " s.";
-            }
-            if (process.ExitCode == 0) return null;
-            return HiddenScript.LastLine(errors.Result) ?? "model-catalog.ps1 exited with code " + process.ExitCode + ".";
-        }
+        return HiddenScript.Run(root, "model-catalog.ps1", "", CatalogBuildTimeout);
     }
 }

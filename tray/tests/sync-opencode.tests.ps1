@@ -20,7 +20,8 @@ function Sync([string]$Name, [hashtable]$Arguments) {
     $config = Join-Path $out "$Name.jsonc"
     # The record of the last started Strata size (logs\strata-size) must not reach a test.
     if (-not $Arguments.ContainsKey('StrataSize')) { $Arguments = $Arguments + @{ StrataSize = '' } }
-    & $Script -Config $config @Arguments -WarningVariable +script:Warnings -WarningAction SilentlyContinue | Out-Null
+    # Nor may the settings Paul saved.
+    & $Script -Config $config -Saved '' @Arguments -WarningVariable +script:Warnings -WarningAction SilentlyContinue | Out-Null
     (Get-Content $config -Raw | ConvertFrom-Json -AsHashtable).providers
 }
 $fixtureSources = @{
@@ -94,7 +95,9 @@ try {
     Check 'another Strata model has the ttl' (Ttl $door['blind-model']) '1s'
     Check 'a router preset has the ttl' (Ttl $p.'llama-router'.models['vision-mtp']) '1s'
     Check 'and its front-door entry' (Ttl $door['vision-mtp']) '1s'
-    Check 'a ninfer profile has the ttl' (Ttl $p.ninfer.models['inkling-2-mini']) '1s'
+    # ninfer rejects any other prompt_cache_options.ttl ("must be '30m'"), so its entries keep opencode's own value.
+    Check 'a ninfer profile has the 30m ttl' (Ttl $p.ninfer.models['inkling-2-mini']) '30m'
+    Check 'and its front-door entry' (Ttl $door['inkling-2-mini']) '30m'
     Check 'a size spelled --slots counts too' (Ttl $door['strata/big-par2']) ''
     Check 'and is named by its slots' $door['strata/big-par2'].name 'big-par2, 2 slots (Strata, front door)'
     Check 'a slot count that is not a number is one slot' (Ttl $door['strata/big-auto']) '1s'
@@ -131,7 +134,7 @@ try {
     # opencode reloads its config whenever the file is written, so a run that changes nothing must not write it.
     Write-Host 'unchanged'
     $same = Join-Path $out 'same.jsonc'
-    $arguments = $fixtureSources + @{ OutputLimits = @{}; StrataSize = ''; Config = $same }
+    $arguments = $fixtureSources + @{ Saved = ''; OutputLimits = @{}; StrataSize = ''; Config = $same }
     & $Script @arguments | Out-Null
     $stamp = [datetime]'2020-01-01'
     (Get-Item $same).LastWriteTime = $stamp

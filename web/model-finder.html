@@ -111,6 +111,37 @@
   #remove-status.failed { color: var(--warn); }
   #remove-confirm { border-color: var(--warn); color: var(--warn); font-weight: 600; }
 
+  #settings-dialog { width: min(46rem, 94vw); max-width: none; max-height: 90vh; padding: 0; }
+  #settings-dialog[open] { display: flex; flex-direction: column; }
+  #settings-dialog h2 { font-size: 1.05rem; margin: 0; padding: 1.1rem 1.4rem 0.7rem; overflow-wrap: anywhere; }
+  .settings-body { overflow: auto; padding: 0 1.4rem; border-block: 1px solid var(--line); }
+  .settings-body summary { cursor: pointer; color: var(--muted); padding: 0.7rem 0; }
+  .setting {
+    display: grid; grid-template-columns: minmax(9rem, 14rem) minmax(7rem, 10rem) 1fr; gap: 0.15rem 1rem; align-items: center;
+    padding: 0.55rem 0; border-bottom: 1px solid var(--line);
+  }
+  .setting:last-child { border-bottom: 0; }
+  .setting input { width: 100%; }
+  .setting input[type=checkbox] { width: auto; justify-self: start; }
+  .setting select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.35rem 0.5rem; width: 100%; }
+  .setting .original { display: flex; align-items: center; gap: 0.6rem; color: var(--muted); font-size: 0.82rem; }
+  .setting.differs label { color: var(--accent); font-weight: 600; }
+  .setting [aria-invalid=true] { border-color: var(--warn); }
+  .setting p { grid-column: 1 / -1; margin: 0; font-size: 0.8rem; }
+  .setting .problem { color: var(--warn); }
+  .setting .problem:empty { display: none; }
+  .settings-foot { padding: 0.7rem 1.4rem 1.1rem; }
+  .settings-foot ul { margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: 0.84rem; }
+  .settings-foot p { margin: 0.3rem 0 0; min-height: 1.3em; }
+  #settings-status.failed { color: var(--warn); }
+  #settings-dialog menu { margin-top: 0.4rem; flex-wrap: wrap; }
+  #settings-restore { margin-right: auto; }
+  #settings-load:not(:disabled) { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  @media (max-width: 560px) {
+    .setting { grid-template-columns: 1fr 1fr; }
+    .setting label { grid-column: 1 / -1; }
+  }
+
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
   th {
     text-align: left; font-weight: 600; font-size: 0.8rem; color: var(--muted);
@@ -121,16 +152,17 @@
   td.name { white-space: normal; width: 100%; min-width: 16rem; }
   th.num, td.num { text-align: right; }
   tbody tr:hover td { background: var(--panel); }
-  .id { display: flex; align-items: center; gap: 0.6rem; font-weight: 600; }
+  .id { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; font-weight: 600; }
   .desc { color: var(--muted); font-size: 0.86rem; margin-top: 0.15rem; max-width: 62ch; }
   .muted { color: var(--faint); }
   .room-full, td.sorted.room-full { color: var(--ok); }
   .room-one, td.sorted.room-one { color: var(--accent); }
   .room-none, td.sorted.room-none { color: var(--warn); }
   td.path { color: var(--muted); font-size: 0.86rem; }
-  .loaded, .no-refusals { font-size: 0.72rem; font-weight: 600; border: 1px solid; border-radius: 999px; padding: 0 0.5rem; white-space: nowrap; }
+  .loaded, .no-refusals, .custom { font-size: 0.72rem; font-weight: 600; border: 1px solid; border-radius: 999px; padding: 0 0.5rem; white-space: nowrap; }
   .loaded { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
   .no-refusals { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+  .custom { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); cursor: help; }
   .code-only .id::after { content: "code only"; font-size: 0.72rem; font-weight: 500; color: var(--muted); }
   .reason { color: var(--warn); font-size: 0.82rem; margin-top: 0.2rem; }
   td a { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
@@ -342,6 +374,23 @@
       <button value="ok">Save</button>
     </menu>
   </form>
+</dialog>
+<dialog id="settings-dialog" aria-labelledby="settings-title">
+  <h2 id="settings-title"></h2>
+  <div class="settings-body">
+    <div id="settings-common"></div>
+    <details id="settings-all"><summary>All settings</summary><div id="settings-more"></div></details>
+  </div>
+  <div class="settings-foot">
+    <ul id="settings-notes"></ul>
+    <p id="settings-status" role="status"></p>
+    <menu>
+      <button id="settings-restore" type="button" title="Go back to the settings llama-serve ships with">Restore defaults</button>
+      <button id="settings-cancel" type="button">Cancel</button>
+      <button id="settings-save" type="button" title="Use these every time this model loads">Save as default</button>
+      <button id="settings-load" type="button">Load once</button>
+    </menu>
+  </div>
 </dialog>
 <dialog id="remove-dialog" aria-labelledby="remove-title">
   <h2 id="remove-title"></h2>

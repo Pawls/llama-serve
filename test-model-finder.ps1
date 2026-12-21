@@ -1,6 +1,6 @@
 # Runs the model finder's tests: the page's filter and sort rules (node), the catalog builder on fixtures and on the
 # real launch files (tray\tests\model-catalog.tests.ps1), remove-model.ps1 on fixtures in a temp folder
-# (tray\tests\remove-model.tests.ps1), sync-opencode.ps1 on fixtures and the real launch files into a temp config
+# (tray\tests\remove-model.tests.ps1), the settings a load may change (tray\tests\load-settings.tests.ps1), sync-opencode.ps1 on fixtures and the real launch files into a temp config
 # (tray\tests\sync-opencode.tests.ps1), sync-strata-size.ps1 on a temp VS Code file
 # (tray\tests\sync-strata-size.tests.ps1), the Pi extension against a fake Strata /health
 # (tray\tests\pi-strata-context.tests.ps1), usage-report.ps1 on a fixture log (tray\tests\usage-report.tests.ps1),
@@ -25,6 +25,10 @@ if ($LASTEXITCODE -ne 0) { $failed += 'page rules' }
 Write-Host '== catalog builder'
 & pwsh -NoProfile -File (Join-Path $Root 'tray\tests\model-catalog.tests.ps1')
 if ($LASTEXITCODE -ne 0) { $failed += 'catalog builder' }
+
+Write-Host '== load settings'
+& pwsh -NoProfile -File (Join-Path $Root 'tray/tests/load-settings.tests.ps1')
+if ($LASTEXITCODE -ne 0) { $failed += 'load settings' }
 
 Write-Host '== model removal'
 & pwsh -NoProfile -File (Join-Path $Root 'tray/tests/remove-model.tests.ps1')
