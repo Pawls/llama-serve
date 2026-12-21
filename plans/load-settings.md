@@ -4,7 +4,8 @@
 >
 > **Done means:** from the tray or the model finder you can load any router preset, Strata size or ninfer profile with
 > changed settings, for that load only or saved as its default. Anything that differs from llama-serve's built-in
-> values is marked, and one button restores them. `presets.ini`, the Strata configs and `ninfer-profiles.json` are
+> values is marked, and one button restores them. A model that does not fit in VRAM fails to load and says so; it never
+> runs slowly in silence. `presets.ini`, the Strata configs and `ninfer-profiles.json` are
 > never edited by this feature.
 >
 > **Review focus:** a settings load killing a running reply (S2) · a value reaching a command line unchecked (S1, S2) ·
@@ -48,6 +49,12 @@ last one load, plus a Save; a visible mark when values differ from the defaults;
   tray reads the running size from the command line.
 - **ninfer:** a changed KV format invalidates the `.pfx` cache, so a changed load passes no `--prefix-cache-file`, as
   `-Build` already does. Saved changes keep it: the cache is lost once at most, then warms again.
+- **When a model is too big (measured 2026-12-20, driver 621.47, GPU 1):** alone on a card, CUDA refuses with out of
+  memory and the load fails by itself. When another program holds VRAM, both get their memory and Windows evicts one of
+  them. The evicted process shows it: `GPU Process Memory` Total Committed less Local Usage less Non Local Usage is 0 for
+  a model that fits (Glimmer Q4 at 262K and 512K) and was 3,978 MiB for a process 4 GiB of which was pushed out. Free
+  VRAM says nothing, and desktop apps always show a gap, so only the engine's own process counts. Pinned RAM (Strata,
+  ninfer) should land in Non Local Usage: confirm it in S4's live check.
 - C# 5 only. `test-switchboard.ps1` names its source files, so add the new one there. An `ISwitchHost` change needs
   `FakeHost` changed in the same commit.
 - Pi's `models.json` holds an API key: patch by text, never print it.
@@ -105,6 +112,10 @@ last one load, plus a Save; a visible mark when values differ from the defaults;
   router whose command line does not name the generated file is restarted (read as `StrataServerScript` reads Strata's).
 - [ ] Strata and ninfer: compare the wanted settings with those recorded at start (kept in `logs\`, so a relaunched tray
   knows them) and replace the running server when they differ, through the existing stop and start methods.
+- [ ] **Does it fit** (Paul, 2026-12-20): after every load the tray sees finish, whoever asked for it and with default
+  settings too, it reads that gap for the engine's process. Over 256 MiB it unloads the model, fails the load with the
+  reason (front door and finder show it) and notifies. While a model stays loaded it looks again every 10 s and notifies
+  once if the gap opens later (another program took the card); it does not unload then, since a reply may be running.
 - [ ] `/status.json` reports the running model's differing settings, also after a tray restart.
 - [ ] `.\test-switchboard.ps1` green.
 
