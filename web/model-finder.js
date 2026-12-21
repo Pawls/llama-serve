@@ -380,6 +380,103 @@ export function thinkingName(value) {
   return THINKING_NAMES[value] ?? value;
 }
 
+// ---- Changed settings (README.md § Changing a model's settings) ----
+// `rows` are a catalog entry's settings: key, value (built-in; null leaves it to the engine), saved, label, type, ...
+// The front door checks what is sent again; these rules fill the dialog and word the badges.
+
+const CONTEXT_KEYS = new Set(['ctx-size', '--max-context', 'context']);
+const SHORT_CONTEXT = 262144;   // agents here are set up for at least this
+
+function valuesOf(rows, pick) {
+  return Object.fromEntries(rows.map(r => [r.key, r.type === 'switch' ? Boolean(pick(r)) : pick(r) == null ? '' : String(pick(r))]));
+}
+
+// What the dialog's fields start with: text, or true/false for a switch.
+export function startValues(rows) {
+  return valuesOf(rows, r => r.saved ?? r.value);
+}
+
+export function builtInValues(rows) {
+  return valuesOf(rows, r => r.value);
+}
+
+// A typed value in its setting's type, or undefined. K and M are binary here, as the context column shows them.
+function readValue(row, text) {
+  if (row.type === 'switch') return text;
+  if (row.type === 'choice') return row.options.includes(text) ? text : undefined;
+  if (row.type === 'ratio') return /^\d+(\.\d+)?(,\d+(\.\d+)?)+$/.test(text) ? text : undefined;
+  const m = text.replace(/[,_\s]/g, '').match(CONTEXT_KEYS.has(row.key) ? /^(\d+(?:\.\d+)?)([km]?)$/i : /^(-?\d*\.?\d+)()$/);
+  if (!m) return undefined;
+  const number = Number(m[1]) * { '': 1, k: 1024, m: 1048576 }[m[2].toLowerCase()];
+  if (row.type === 'int' && !Number.isInteger(number)) return undefined;
+  return number === row.value || (number >= row.min && number <= row.max) ? number : undefined;
+}
+
+function wanted(row) {
+  if (row.type === 'choice') return 'one of ' + row.options.join(', ');
+  if (row.type === 'ratio') return 'numbers with commas, e.g. 0.45,0.55';
+  return (row.type === 'int' ? 'a whole number' : 'a number') + ' from ' + shownValue(row.min) + ' to ' + shownValue(row.max);
+}
+
+// The settings to send for the dialog's fields (only what differs from the built-in values; an empty field is the
+// built-in value) and, by key, what is wrong with the rest.
+export function readSettings(rows, values) {
+  const settings = {}, errors = {};
+  for (const row of rows) {
+    const text = typeof values[row.key] === 'string' ? values[row.key].trim() : values[row.key];
+    if (text === '') continue;
+    const value = readValue(row, text);
+    if (value === undefined) errors[row.key] = 'Must be ' + wanted(row) + '.';
+    else if (value !== row.value) settings[row.key] = value;
+  }
+  return { settings, errors };
+}
+
+export function shownValue(value) {
+  if (value == null) return 'engine default';
+  if (typeof value === 'boolean') return value ? 'on' : 'off';
+  return typeof value === 'number' ? value.toLocaleString('en-US', { maximumFractionDigits: 6 }) : value;
+}
+
+export function describeSettings(rows, settings) {
+  return rows.filter(r => r.key in settings).map(r => r.label + ': ' + shownValue(r.value) + ' → ' + shownValue(settings[r.key]));
+}
+
+export function savedSettings(rows) {
+  return Object.fromEntries(rows.filter(r => r.saved != null).map(r => [r.key, r.saved]));
+}
+
+function sameSettings(a, b) {
+  return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(key => a[key] === b[key]);
+}
+
+// The mark on a model whose settings differ from the built-in ones, or null: what it runs with while it is loaded,
+// else what is saved for it. The title lists each change.
+export function settingsBadge(e, status) {
+  const rows = e.settings ?? [];
+  const saved = savedSettings(rows);
+  const engine = status?.[e.engine];
+  const running = engine?.settings && loadedIds(status, [e]).has(e.id) ? engine.settings : null;
+  const mark = (text, settings) => ({ text, title: 'Differs from the built-in settings:\n' + describeSettings(rows, settings).join('\n') });
+  if (running && engine.once) return mark('custom, this load', running);
+  if (running && !sameSettings(running, saved)) {
+    return Object.keys(saved).length ? mark('custom at next load', saved)
+      : { ...mark('custom', running), title: 'Loaded with settings that are no longer saved; the next load uses the built-in ones.' };
+  }
+  return Object.keys(saved).length ? mark('custom', saved) : null;
+}
+
+// What to know before loading with these settings.
+export function settingsNotes(e, settings) {
+  const key = Object.keys(settings).find(k => CONTEXT_KEYS.has(k));
+  if (!key) return [];
+  const notes = [];
+  if (settings[key] < SHORT_CONTEXT) notes.push('Under 262,144 tokens, long agent sessions run out of context.');
+  // Strata's start passes its context on every time (sync-strata-size.ps1).
+  if (e.engine !== 'strata') notes.push('Loaded once, a new context is not passed on to opencode and VS Code. Saving it is.');
+  return notes;
+}
+
 // ---- The page ----
 
 const STORE_KEY = 'model-finder.filters';
@@ -610,6 +707,14 @@ function startPage() {
     return button;
   }
 
+  function settingsButton(e) {
+    const button = cell('button', 'Settings…', 'load');
+    button.type = 'button';
+    button.title = 'Change its settings for one load, or save them';
+    button.addEventListener('click', () => openSettings(e));
+    return button;
+  }
+
   // A Delete or Clear button: disabled with the blocker as its tooltip, else `title`.
   function deletionButton(label, blocker, title, onClick) {
     const button = cell('button', label, 'load delete');
@@ -663,7 +768,14 @@ function startPage() {
     title.append(cell('span', e.id));
     if (e.noRefusals) title.append(cell('span', 'no refusals', 'no-refusals'));
     if (state.loaded.has(e.id)) title.append(cell('span', 'loaded', 'loaded'));
-    else title.append(loadButton(e));
+    const badge = settingsBadge(e, state.status);
+    if (badge) {
+      const mark = cell('span', badge.text, 'custom');
+      mark.title = badge.title;
+      title.append(mark);
+    }
+    if (!state.loaded.has(e.id)) title.append(loadButton(e));
+    if (e.settings?.length) title.append(settingsButton(e));
     title.append(deleteButton(e));
     name.append(title, cell('div', e.description, 'desc'));
     if (reason) name.append(cell('div', HIDDEN_REASONS[reason](e), 'reason'));
@@ -865,13 +977,13 @@ function startPage() {
     return body;
   }
 
-  // Asks the front door to start this entry, then follows its status until the load ends.
-  async function load(e) {
+  // Asks the front door to start this entry, with `settings` or its saved ones, then follows its status until the load ends.
+  async function load(e, settings) {
     const key = loadKey(e);
     state.loads[key] = { state: 'loading' };
     render();
     try {
-      await callDoor('/switchboard/load', { method: 'POST', body: JSON.stringify({ engine: e.engine, id: e.id }) });
+      await callDoor('/switchboard/load', { method: 'POST', body: JSON.stringify({ engine: e.engine, id: e.id, settings }) });
       while (state.loads[key].state === 'loading') {
         await new Promise(resolve => setTimeout(resolve, LOAD_POLL_MS));
         const result = (await callDoor('/switchboard/status')).loads?.[key];
@@ -883,6 +995,108 @@ function startPage() {
       else state.loads[key] = { state: 'failed', error: err.message };
     }
     await poll();
+  }
+
+  // One setting: its label and hint, the field, and the built-in value with a reset once the field differs from it.
+  function settingRow(row, values, changed) {
+    const line = cell('div', null, 'setting');
+    const label = cell('label', row.label);
+    const id = label.htmlFor = 'setting-' + row.key;
+    const field = cell(row.type === 'choice' ? 'select' : 'input');
+    if (row.type === 'choice') field.append(...row.options.map(option => { const o = cell('option', option); o.value = option; return o; }));
+    else if (row.type === 'switch') field.type = 'checkbox';
+    else { field.type = 'text'; field.inputMode = row.type === 'ratio' ? 'text' : 'decimal'; field.autocomplete = 'off'; field.placeholder = shownValue(row.value); }
+    field.id = id;
+    const isSwitch = row.type === 'switch';
+    const show = value => { if (isSwitch) field.checked = value; else field.value = value; };
+    show(values[row.key]);
+    const original = cell('span', null, 'original');
+    const reset = cell('button', 'Reset', 'load');
+    reset.type = 'button';
+    reset.setAttribute('aria-label', 'Reset ' + row.label);
+    const builtIn = builtInValues([row])[row.key];
+    reset.addEventListener('click', () => { show(builtIn); values[row.key] = builtIn; changed(); field.focus(); });
+    original.append(cell('span', 'built-in ' + shownValue(row.value)), reset);
+    const problem = cell('p', null, 'problem');
+    problem.id = id + '-problem';
+    field.setAttribute('aria-describedby', problem.id);
+    field.addEventListener(isSwitch || row.type === 'choice' ? 'change' : 'input', () => { values[row.key] = isSwitch ? field.checked : field.value; changed(); });
+    line.append(label, field, original);
+    if (row.hint) line.append(cell('p', row.hint, 'hint'));
+    line.append(problem);
+    line.update = (differs, error) => {
+      line.classList.toggle('differs', differs);
+      original.style.visibility = differs || error ? 'visible' : 'hidden';
+      problem.textContent = error ?? '';
+      field.setAttribute('aria-invalid', String(Boolean(error)));
+    };
+    return line;
+  }
+
+  // The settings dialog: loads the model once with what is shown, saves it as the model's default, or restores the
+  // built-in values. It opens with the saved values, or with the running ones of a one-load change.
+  function openSettings(e) {
+    const dialog = $('settings-dialog');
+    const rows = e.settings;
+    const engine = state.status?.[e.engine];
+    const once = engine?.once && state.loaded.has(e.id) ? engine.settings : null;
+    const values = once ? { ...builtInValues(rows), ...startValues(rows.filter(r => r.key in once).map(r => ({ ...r, saved: once[r.key] }))) } : startValues(rows);
+    const lines = new Map();
+    let current;
+    const update = () => {
+      current = readSettings(rows, values);
+      for (const row of rows) lines.get(row.key).update(row.key in current.settings, current.errors[row.key]);
+      const bad = Object.keys(current.errors).length > 0;
+      const door = doorBlocker(state.status, location.hostname);
+      const blocker = loadBlocker(e, state.status, location.hostname) ?? (state.loads[loadKey(e)]?.state === 'loading' ? 'It is loading now.' : null);
+      const saved = savedSettings(rows);
+      $('settings-load').disabled = bad || blocker !== null;
+      $('settings-load').title = blocker ?? '';
+      $('settings-save').disabled = bad || door !== null || sameSettings(current.settings, saved);
+      $('settings-restore').disabled = door !== null || (Object.keys(saved).length === 0 && !bad && Object.keys(current.settings).length === 0);
+      const notes = settingsNotes(e, current.settings);
+      if (blocker) notes.push(blocker);
+      $('settings-notes').replaceChildren(...notes.map(note => cell('li', note)));
+    };
+    const fill = () => {
+      for (const row of rows) lines.set(row.key, settingRow(row, values, update));
+      $('settings-common').replaceChildren(...rows.filter(r => r.common).map(r => lines.get(r.key)));
+      $('settings-more').replaceChildren(...rows.filter(r => !r.common).map(r => lines.get(r.key)));
+      update();
+    };
+    const status = (text, failed = false) => {
+      $('settings-status').textContent = text;
+      $('settings-status').classList.toggle('failed', failed);
+    };
+    // Both saves close the dialog on success: the row then shows the new badge, and the notice says what applies when.
+    const keep = async settings => {
+      $('settings-save').disabled = $('settings-restore').disabled = $('settings-load').disabled = true;
+      status('Saving…');
+      try {
+        const done = await callDoor('/switchboard/settings', { method: 'POST', body: JSON.stringify({ engine: e.engine, id: e.id, settings }) });
+        dialog.close();
+        $('notice').textContent = done.note;
+        $('notice').hidden = false;
+        await loadCatalog();
+        await poll();
+      } catch (err) {
+        update();
+        status(err.cancelled ? '' : err.message, !err.cancelled);
+      }
+    };
+    $('settings-title').textContent = 'Settings of ' + e.id;
+    $('settings-all').open = rows.some(r => !r.common && r.saved != null);
+    $('settings-all').hidden = rows.every(r => r.common);
+    status('');
+    fill();
+    $('settings-load').onclick = () => { dialog.close(); load(e, current.settings); };
+    $('settings-save').onclick = () => keep(current.settings);
+    $('settings-restore').onclick = () => {
+      if (Object.keys(savedSettings(rows)).length) { keep({}); return; }
+      Object.assign(values, builtInValues(rows));
+      fill();
+    };
+    dialog.showModal();
   }
 
   function listItems(id, lines) {
@@ -954,6 +1168,7 @@ function startPage() {
     };
   }
 
+  $('settings-cancel').addEventListener('click', () => $('settings-dialog').close('cancel'));
   $('remove-cancel').addEventListener('click', () => $('remove-dialog').close('cancel'));
   $('unused-sort').addEventListener('click', () => {
     state.unusedDir = state.unusedDir === 'asc' ? 'desc' : 'asc';

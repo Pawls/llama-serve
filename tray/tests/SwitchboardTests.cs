@@ -430,6 +430,10 @@ static class Tests
             "{\"temp\":\"NaN\"}", "{\"cache-type-k\":\"q1\"}", "{\"tensor-split\":\"1,1 & calc\"}", "{\"vision\":\"no\"}" })
             Check(bad + " is refused", check(bad).Error != null);
 
+        var contextRow = (Dictionary<string, object>)rows[0];
+        Check("a typed 320k is 327,680, 262,144 is itself", LoadSettings.SameValue(LoadSettings.FromText(contextRow, " 320k"), 327680) && LoadSettings.SameValue(double.Parse((string)LoadSettings.FromText(contextRow, "262,144")), 262144));
+        Check("an empty field is the built-in value", LoadSettings.FromText(contextRow, " ") == null);
+
         Console.WriteLine("the saved file and the running record");
         string root = Path.Combine(Path.GetTempPath(), "load-settings-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(root, "logs"));

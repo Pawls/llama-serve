@@ -372,6 +372,7 @@ static class TraySettings
     public const string StrataIdleKey = "StrataIdleMinutes";
     public const string ReserveGpu0Key = "ReserveGpu0";
     public const string ShareOnNetworkKey = "ShareOnNetwork";
+    public const string ChooseLoadSettingsKey = "ChooseLoadSettings";   // a click on a model opens its settings first
     public const string SwitchboardKey = "SwitchboardEnabled";   // the front door on :8409, see Switchboard.cs
 
     // A hand-edited file that does not parse reads as false (not reserved, not shared) rather than throwing out of
@@ -831,6 +832,8 @@ sealed partial class TrayApp : ApplicationContext
     Font regularFont, boldFont;                  // an engine row's two styles
     ToolStripSeparator strataSizesEnd, ninferModelsEnd;
     HashSet<string> noRefusals;                  // re-read each time the menu opens
+    ToolStripMenuItem chooseSettingsItem;
+    HashSet<string> customSettings = new HashSet<string>();   // "<engine>/<id>" of models whose settings differ from the built-in ones; re-read with it
     ToolStripMenuItem memorySaverItem, memorySaverReapplyItem, routerIdleMenu, strataIdleMenu;
     bool memorySaverSwitching;
     bool reserveGpu0;   // tray-settings.json's ReserveGpu0; only this tray writes it
@@ -950,6 +953,11 @@ sealed partial class TrayApp : ApplicationContext
         BuildNinferMenu();
 
         var finderItem = new ToolStripMenuItem("Model finder (which models fit)", null, (s, e) => OpenPath(ModelFinderUrl));
+        chooseSettingsItem = new ToolStripMenuItem("Choose settings before loading", null, (s, e) => ToggleChooseSettings())
+        {
+            Checked = TraySettings.GetFlag(root, TraySettings.ChooseLoadSettingsKey),
+            ToolTipText = "A click on a model opens its settings first, for that load or to save them",
+        };
         chatItem = new ToolStripMenuItem("Open chat in browser", null, (s, e) => OpenPath(RouterClient.BaseUrl + "/"));
         reserveGpuItem = new ToolStripMenuItem("Reserve GPU 0 for ComfyUI (single-GPU models only)", null,
             (s, e) => RunAction(ToggleReserveGpuAsync));
@@ -961,7 +969,7 @@ sealed partial class TrayApp : ApplicationContext
             new ToolStripSeparator(),
             routerMenu, strataMenu, ninferMenu,
             new ToolStripSeparator(),
-            finderItem, chatItem,
+            chooseSettingsItem, finderItem, chatItem,
             new ToolStripSeparator(),
             reserveGpuItem, BuildSettingsMenu(), BuildFilesMenu(),
             new ToolStripSeparator(),
@@ -1104,8 +1112,9 @@ sealed partial class TrayApp : ApplicationContext
     }
 
     // An engine's top-level row: its state in words and as a colored dot, bold while it holds the GPUs.
-    void ShowEngineRow(ToolStripMenuItem row, string text, RouterState dot, string runningKey)
+    void ShowEngineRow(ToolStripMenuItem row, string text, RouterState dot, string engine, string runningKey)
     {
+        if (runningKey != null) text += CustomMark(engine, runningKey);
         if (runningKey != null && noRefusals.Contains(runningKey)) text += " (" + NoRefusals.Tag + ")";
         row.Text = text;
         row.Image = stateDots[dot];
@@ -1160,6 +1169,7 @@ sealed partial class TrayApp : ApplicationContext
         autostartItem.Checked = autostart == true;
 
         noRefusals = NoRefusals.Load(root);
+        customSettings = ReadCustomSettings();
         UpdateMenu();
         gpuItem.Text = "GPU memory...";
         string gpus = await Task.Run(() => Gpus.QueryMemory());
@@ -1171,7 +1181,7 @@ sealed partial class TrayApp : ApplicationContext
         bool answering = IsAnswering(state);
 
         RebuildModelItems(answering);
-        ShowEngineRow(routerMenu, RouterRowText(), state, activeModel == null ? null : activeModel.Id);
+        ShowEngineRow(routerMenu, RouterRowText(), state, "router", activeModel == null ? null : activeModel.Id);
         unloadItem.Enabled = answering && activeModel != null;
         chatItem.Enabled = answering;
 
@@ -1192,14 +1202,14 @@ sealed partial class TrayApp : ApplicationContext
         UpdateStrataSizeItems(strataStopped, reserved);
         strataSizesEnd.Visible = StrataSizes.Any(size => size.Installed);
         StrataSize runningSize = strataStopped ? null : RunningStrataSize();
-        ShowEngineRow(strataMenu, StrataStatusText(), StrataDot(), runningSize == null ? null : runningSize.Script);
+        ShowEngineRow(strataMenu, StrataStatusText(), StrataDot(), "strata", runningSize == null ? null : runningSize.Script);
         strataStopItem.Visible = !strataStopped;
         strataStopItem.Enabled = !strataStopping;
         strataUnloadItem.Enabled = strataState == StrataState.Loaded && !strataUnloading;
         strataAppItem.Enabled = strataState == StrataState.Loaded || strataState == StrataState.Unloaded;
 
         NinferModel runningModel = ninferStopped ? null : RunningNinferModel();
-        ShowEngineRow(ninferMenu, NinferStatusText(), NinferDot(), runningModel == null ? null : runningModel.Script);
+        ShowEngineRow(ninferMenu, NinferStatusText(), NinferDot(), "ninfer", runningModel == null ? null : runningModel.Script);
         ninferModelsEnd.Visible = ninferModelItems.Count > 0;
         ninferHintItem.Visible = ninferStopped && ninferModelItems.Count > 0;
         // The list stays while ninfer runs: picking another profile replaces it (Strata's menu works the same way).
@@ -1209,7 +1219,7 @@ sealed partial class TrayApp : ApplicationContext
             var model = (NinferModel)item.Tag;
             bool running = !ninferStopped && ninfer.Model == model.ModelId;
             item.Checked = running;
-            item.Text = model.Label + (running ? "  (running)" : "");
+            item.Text = model.Label + CustomMark("ninfer", model.Script) + (running ? "  (running)" : "");
             item.Enabled = canPick && !(reserved && model.BothGpus);
             TagNoRefusals(item, model.Script);
         }
@@ -1241,7 +1251,7 @@ sealed partial class TrayApp : ApplicationContext
             TagNoRefusals(item, size.Script);
             string suffix = "";
             if (running) suffix = strataState == StrataState.Loaded ? "  (loaded)" : "  (unloaded, click to load)";
-            item.Text = size.Label + suffix;
+            item.Text = size.Label + CustomMark("strata", size.Script) + suffix;
         }
     }
 
@@ -1343,6 +1353,7 @@ sealed partial class TrayApp : ApplicationContext
             item.Text = active && activeModel.Status != "loaded" ? id + "  (" + activeModel.Status + "...)" : id;
             ModelInfo info = models.First(m => m.Id == id);
             if (info.Status == "sleeping") item.Text = id + "  (asleep, wakes on use)";
+            item.Text += CustomMark("router", id);
         }
     }
 
@@ -1652,8 +1663,8 @@ sealed partial class TrayApp : ApplicationContext
     // A click on a model in one of the three menus.
     async Task PickAsync(string engine, string id)
     {
-        Dictionary<string, object> settings = await SavedSettingsAsync(engine, id);
-        await LoadWithAsync(engine, id, settings);
+        if (chooseSettingsItem.Checked) await ChooseSettingsAsync(engine, id);
+        else await LoadWithAsync(engine, id, await SavedSettingsAsync(engine, id));
     }
 
     async Task LoadWithAsync(string engine, string id, Dictionary<string, object> settings)

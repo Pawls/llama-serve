@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import * as finder from './model-finder.js';
 
 const { filterModels, sortModels, defaultFilters, whyHidden, parseContext, formatContext, formatBytes, loadedIds,
-  thinkingName, scoreOf, benchmarkColumns, benchOf } = finder;
+  thinkingName, scoreOf, benchmarkColumns, benchOf,
+  startValues, readSettings, describeSettings, settingsBadge, settingsNotes } = finder;
 
 const entries = [
   { id: 'big-vision', engine: 'router', context: 262144, vision: true, gpus: 'both', thinking: 'on', speed: { code: 57, prose: 50 } },

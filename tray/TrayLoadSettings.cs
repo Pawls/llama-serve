@@ -88,6 +88,52 @@ sealed partial class TrayApp
         return note;
     }
 
+    // ---- The dialog and the menu's marks ----
+
+    bool settingsDialogOpen;
+
+    void ToggleChooseSettings()
+    {
+        chooseSettingsItem.Checked = !chooseSettingsItem.Checked;
+        TraySettings.SetFlag(root, TraySettings.ChooseLoadSettingsKey, chooseSettingsItem.Checked);
+    }
+
+    async Task ChooseSettingsAsync(string engine, string id)
+    {
+        if (settingsDialogOpen) return;
+        settingsDialogOpen = true;
+        try
+        {
+            object[] rows = await SettingRowsAsync(engine, id);
+            if (rows == null)
+            {
+                Notify("The settings of " + id + " could not be read, so it was not loaded. Untick \"Choose settings before loading\" to load it as it is.", ToolTipIcon.Error);
+                return;
+            }
+            Dictionary<string, object> saved = SavedIn(rows);
+            bool once = HoldsModel(engine, id) && LoadSettings.RunningOnce(root, engine) == id;
+            using (var dialog = new LoadSettingsDialog(id, rows, once ? LoadSettings.Running(root, engine, id) : saved, saved.Count > 0))
+            {
+                dialog.ShowDialog();
+                if (dialog.Chosen == LoadSettingsDialog.Choice.LoadOnce) await LoadWithAsync(engine, id, dialog.Settings);
+                else if (dialog.Chosen != LoadSettingsDialog.Choice.Cancel) Notify(await SaveSettingsAsync(engine, id, dialog.Settings), ToolTipIcon.Info);
+            }
+        }
+        finally { settingsDialogOpen = false; }
+    }
+
+    // A model that is up counts by what it runs with, any other by what is saved for it.
+    HashSet<string> ReadCustomSettings()
+    {
+        var custom = new HashSet<string>();
+        foreach (string engine in new[] { "router", "strata", "ninfer" })
+            foreach (string id in LoadSettings.Customized(root, engine).Where(id => !HoldsModel(engine, id) || LoadSettings.Running(root, engine, id).Count > 0))
+                custom.Add(engine + "/" + id);
+        return custom;
+    }
+
+    string CustomMark(string engine, string id) { return customSettings.Contains(engine + "/" + id) ? " (custom settings)" : ""; }
+
     // Whether the engine has this model up, loaded or not.
     bool HoldsModel(string engine, string id)
     {

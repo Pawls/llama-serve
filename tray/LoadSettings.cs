@@ -47,6 +47,18 @@ static class LoadSettings
         return SettingsCheck.Of(changed);
     }
 
+    // What a text field holds, for Check: null when it is empty (the built-in value), else a number for a number, where
+    // 320k and 1M mean 327,680 and 1,048,576, and the text itself for anything else.
+    public static object FromText(Dictionary<string, object> row, string text)
+    {
+        string trimmed = text.Trim();
+        if (trimmed.Length == 0) return null;
+        if ((string)row["type"] != "int") return trimmed;
+        Match scaled = Regex.Match(trimmed.Replace(",", ""), @"^(\d+(?:\.\d+)?)([kKmM])$");
+        if (!scaled.Success) return trimmed.Replace(",", "");
+        return double.Parse(scaled.Groups[1].Value, CultureInfo.InvariantCulture) * (scaled.Groups[2].Value.ToLowerInvariant() == "k" ? 1024 : 1048576);
+    }
+
     static object Field(Dictionary<string, object> row, string name)
     {
         object value;
@@ -179,6 +191,13 @@ static class LoadSettings
     public static string RunningOnce(string root, string engine)
     {
         return Field(ReadObject(RunningPath(root, engine)), "once") as string;
+    }
+
+    // The ids with a saved set, and the one a one-load set applies to.
+    public static List<string> Customized(string root, string engine)
+    {
+        string once = RunningOnce(root, engine);
+        return Child(ReadObject(SavedPath(root)), engine).Keys.Union(once == null ? new string[0] : new[] { once }).ToList();
     }
 
     // The ids whose set in force differs from the saved one.
