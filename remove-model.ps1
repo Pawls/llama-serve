@@ -1,7 +1,7 @@
 # Removes one model completely, as the model finder's Delete button asks (README.md § Using the model finder): the
 # files no other entry uses, through every hardlink and hub snapshot link, then its launch definition (a presets.ini
 # section with the comment block above it; a Strata size's config, run script, log and .bak; a ninfer profile), its
-# model-catalog.json row, its Pi and VS Code entries when nothing left on its engine serves the model id, and opencode's
+# model-catalog.json row, its saved settings, its Pi and VS Code entries when nothing left on its engine serves the model id, and opencode's
 # providers (sync-opencode.ps1). The tray's front door runs it (POST /switchboard/remove) and refuses first while
 # the model is loaded; this script does not check that.
 #   .\remove-model.ps1 -Engine router -Id <preset> -WhatIf    print the plan, change nothing
@@ -27,6 +27,7 @@ param(
     [string]$StrataScript = (Join-Path $PSScriptRoot 'start-strata.ps1'),
     [string]$NinferProfiles = (Join-Path $PSScriptRoot 'ninfer-profiles.json'),
     [string]$Metadata = (Join-Path $PSScriptRoot 'model-catalog.json'),
+    [string]$Saved = (Join-Path $PSScriptRoot 'load-settings.saved.json'),
     [string]$PiModels = (Join-Path $HOME '.pi\agent\models.json'),
     [string]$VsCodeModels = (Join-Path $env:APPDATA 'Code\User\chatLanguageModels.json'),
     [string]$OpencodeConfig = (Join-Path $HOME '.config\opencode\opencode.jsonc'),
@@ -270,7 +271,7 @@ function Get-Catalog {
     if ($StrataDataDir) { $roots.StrataDataDir = $StrataDataDir }
     try {
         $null = & (Join-Path $PSScriptRoot 'model-catalog.ps1') -Out $catalogFile -Presets $Presets -StrataDir $StrataDir `
-            -NinferScript $NinferScript -NinferProfiles $NinferProfiles -Metadata $Metadata @roots 3>$null 6>$null
+            -NinferScript $NinferScript -NinferProfiles $NinferProfiles -Metadata $Metadata -Saved $Saved @roots 3>$null 6>$null
         Get-Content -LiteralPath $catalogFile -Raw | ConvertFrom-Json
     }
     catch { Stop-Removal 'catalog_failed' "Could not build the catalog: $($_.Exception.Message)" }
@@ -416,6 +417,7 @@ try {
         'ninfer' { Add-Change $NinferProfiles { param($t) Remove-JsoncEntry $t @('profiles', $Id) } }
     }
     Add-Change $Metadata { param($t) Remove-JsoncEntry $t @('entries', $Id) }
+    Add-Change $Saved { param($t) Remove-JsoncEntry $t @($Engine, $Id) }
     if ($servedElsewhere) { $notes.Add("Pi and VS Code keep '$modelId': $($servedElsewhere -join ', ') still serves it.") }
     else {
         $piPath = if ($Engine -eq 'router') { @('providers', 'llama.cpp', 'modelOverrides', $modelId) }
@@ -443,7 +445,7 @@ catch { $notes.Add("An emptied folder stays: $($_.Exception.Message)"); $result.
 try {
     foreach ($path in $changes.Keys) { Write-Text $path $changes[$path] }
     $null = & (Join-Path $PSScriptRoot 'sync-opencode.ps1') -Config $OpencodeConfig -StrataDir $StrataDir -Presets $Presets `
-        -NinferProfiles $NinferProfiles 3>$null 6>$null
+        -NinferProfiles $NinferProfiles -Saved $Saved 3>$null 6>$null
 }
 catch { Stop-Removal 'edit_failed' "Files deleted, but a config edit failed: $($_.Exception.Message)" }
 Write-Result 0

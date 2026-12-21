@@ -306,12 +306,15 @@ ctx-size = 8192
     Save $vscode ($vRouter + $vVictim + $vStrata + $vQAlone + $vNinfer + $vSwift + $vTail)
 
     $opencode = Join-Path $disk 'opencode\opencode.jsonc'
+    # Saved settings: the removed preset's row goes, another engine's row of the same name stays.
+    $savedSettings = Join-Path $disk 'load-settings.saved.json'
+    Save $savedSettings '{ "router": { "victim": { "ctx-size": 8192 }, "last": { "ctx-size": 8192 } }, "ninfer": { "victim": { "context": 8192 } } }'
     $fixtureArgs = @('-Presets', $presets, '-StrataDir', $strataDir, '-NinferScript', $ninferScript,
         '-NinferProfiles', $profiles, '-Metadata', $metadata, '-PiModels', $pi, '-VsCodeModels', $vscode,
-        '-OpencodeConfig', $opencode, '-ModelsDir', (Join-Path $disk 'llm'), '-StrataDataDir', (Join-Path $disk 'sd'))
+        '-OpencodeConfig', $opencode, '-Saved', $savedSettings, '-ModelsDir', (Join-Path $disk 'llm'), '-StrataDataDir', (Join-Path $disk 'sd'))
     New-Item -ItemType Directory -Force (Split-Path $opencode) | Out-Null
     & pwsh -NoProfile -File (Join-Path $Root 'sync-opencode.ps1') -Config $opencode -StrataDir $strataDir -Presets $presets `
-        -NinferProfiles $profiles 3>$null | Out-Null
+        -NinferProfiles $profiles -Saved none 3>$null | Out-Null
     function RouterIds { @((Get-Content $opencode -Raw | ConvertFrom-Json).providers.'llama-router'.models.PSObject.Properties.Name) }
 
     function Invoke-Remove([string]$Engine, [string]$Id, [switch]$Preview) {
@@ -337,7 +340,7 @@ ctx-size = 8192
     } } | ConvertTo-Json -Depth 4)
     $doorConfig = Join-Path $disk 'door\opencode.jsonc'
     & pwsh -NoProfile -File (Join-Path $Root 'sync-opencode.ps1') -Config $doorConfig -StrataDir $strataDir -Presets $presets `
-        -NinferProfiles $doorProfiles 3>$null | Out-Null
+        -NinferProfiles $doorProfiles -Saved none 3>$null | Out-Null
     $doorIds = @((Get-Content $doorConfig -Raw | ConvertFrom-Json).providers.'llama-serve'.models.PSObject.Properties.Name)
     Check 'a run.bat profile is ninfer/<id> only when a router preset has the id' @($doorIds | Where-Object {
         $_ -in 'keep-a', 'solo-27b', 'ninfer/solo-27b', 'ninfer/keep-a' }) @('keep-a', 'solo-27b', 'ninfer/keep-a')
@@ -362,7 +365,7 @@ ctx-size = 8192
         $blob, $snap1, $snap2, $v1 | Sort-Object)
     Check 'preview: the shared mmproj is kept, with the entry that keeps it' @($p.Json.keep | ForEach-Object { $_.path; $_.usedBy }) @(
         $mm, 'keep-a')
-    Check 'preview: every file it would edit' @($p.Json.edits) @($presets, $metadata, $pi, $vscode, $opencode)
+    Check 'preview: every file it would edit' @($p.Json.edits) @($presets, $metadata, $savedSettings, $pi, $vscode, $opencode)
     Check 'preview: bytes freed count the hardlinked shard once' $p.Json.bytesFreed 3000
     Check 'preview: says the router keeps the preset until it restarts' (@($p.Json.notes) -match 'next start').Count 1
     Check 'preview: deletes and edits nothing' (Snapshot) $before
@@ -386,6 +389,8 @@ ctx-size = 8192
     Check 'router: Pi loses the override under the group comment, which stays for the next pin; unsloth''s id stays' (Text $pi) $piAfterVictim
     $vAfterVictim = $vRouter + $vStrata + $vQAlone + $vNinfer + $vSwift + $vTail
     Check 'router: VS Code loses the router element and the comma before it; Anthropic''s id stays' (Text $vscode) $vAfterVictim
+    $left = Get-Content $savedSettings -Raw | ConvertFrom-Json -AsHashtable
+    Check 'router: its saved settings go, others stay' @(@($left.router.Keys), @($left.ninfer.Keys)) @(@('last'), @('victim'))
     Check 'router: opencode regenerated without it' (RouterIds) @('keep-a', 'last')
 
     Write-Host 'Strata'

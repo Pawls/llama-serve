@@ -2,13 +2,16 @@
 #   .\start-ninfer.ps1                  the first profile in ninfer-profiles.json (Swift Inkling 2 Mini on GPU 1)
 #   .\start-ninfer.ps1 -Model <profile> a profile of ninfer-profiles.json, e.g. inkling2-mini-swift, inkling2-mini-q8
 #   .\start-ninfer.ps1 -Build <folder>  another ninfer-all build folder under F:\AI\ninfer-3090, for an upgrade A/B
+#   .\start-ninfer.ps1 -Settings <file> this start's changed settings instead of the saved ones (README § Changing a
+#                                       model's settings); it leaves the profile's context cache file alone
 #   .\start-ninfer.ps1 -WhatIf          print the command line (for cmd /c) and start nothing; GPU 0's reservation is
 #                                       not checked
 # ninfer-profiles.json holds each profile's model id, file, context, GPUs, images, effort and other flags. Every
 # ninfer-all profile has JSON mode, and images unless its row says "vision": false.
 # The router must be stopped, not just unloaded: any client request would load a two-GPU preset beside ninfer.
 # See README § ninfer-3090 and § Inkling 2 Mini.
-param([string]$Model, [string]$Build, [switch]$WhatIf)
+param([string]$Model, [string]$Build, [switch]$WhatIf, [string]$Settings,
+    [string]$Saved = (Join-Path $PSScriptRoot 'load-settings.saved.json'))
 $ErrorActionPreference = 'Stop'
 
 $NinferDir = 'F:\AI\ninfer-3090'
@@ -27,6 +30,11 @@ $Log    = Join-Path $LogDir 'ninfer.log'
 
 $VisibleGpus = '1'
 $Spec = $Profiles[$Model]
+if ($Spec) {
+    . (Join-Path $PSScriptRoot 'model-sources.ps1')
+    $Changes = Get-ActiveSettings 'ninfer' $Model $Spec $Saved $Settings
+    Set-LoadSettings 'ninfer' $Spec $Changes
+}
 if ($Spec -and $Spec.build -eq 'all') {
     $ServerDir = Join-Path $NinferDir $InklingBuild
     $Server = Join-Path $ServerDir 'ninfer-serve.exe'
@@ -40,9 +48,9 @@ if ($Spec -and $Spec.build -eq 'all') {
     # --prefix-cache-file saves the host context cache when the server stops through POST /shutdown, which
     # stop-ninfer.ps1 sends with this admin token, and restores it at the next start of the same profile
     # (README § Inkling's context cache). A -Build start skips it: a .pfx restores only on the build that wrote it,
-    # so an A/B would discard the installed build's warm cache.
+    # so an A/B would discard the installed build's warm cache. So does a -Settings start, whose cache format can differ.
     $CacheFile = Join-Path $NinferDir "cache\$Model.pfx"
-    $CacheArg = if (-not $Build) { "--prefix-cache-file `"$CacheFile`"" }
+    $CacheArg = if (-not $Build -and -not $Settings) { "--prefix-cache-file `"$CacheFile`"" }
     $TokenFile = Join-Path $LogDir 'ninfer-admin-token'
     # A dry run creates nothing and shows no secret.
     $Token = '<admin token>'
@@ -78,6 +86,7 @@ $env:NINFER_GRAFTS = 'off'
 $env:NINFER_MODEL_DIR = Join-Path $NinferDir 'models'
 
 New-Item -ItemType Directory -Force $LogDir | Out-Null
+Write-RunningRecord (Join-Path $LogDir 'running-ninfer.json') $(if ($Settings) { $Model }) @{ $Model = $Changes }
 if (Test-Path $Log) { Move-Item -Force $Log (Join-Path $LogDir 'ninfer.prev.log') }
 
 # stdin from nul: run.bat or ninfer-serve must never wait on a prompt while it runs hidden.

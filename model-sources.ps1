@@ -1,12 +1,16 @@
 # Dot-sourced by sync-opencode.ps1 and model-catalog.ps1: reads the models each engine starts from the files that
 # define them, so every list built from them agrees with what runs.
 #   Get-RouterPresets <presets.ini>       ordered id -> @{ flag = value } per preset section ([*] left out)
+#   Get-RouterModels <presets.ini>        the same with [*]'s values under each preset's own
+#   Get-RouterEfforts <preset>            the thinking levels its chat template takes
 #   Get-StrataConfigs <StrataDir>         one row per strata-<size>.json that has a run-<size>.bat (what
 #                                         start-strata.ps1 -Model <size> accepts), in file-name order
 #   Get-NinferProfiles <ninfer-profiles.json> one row per profile, the default first
 #   Get-RouterPaths <preset>              the model files a router preset names, its weights first
 #   Get-NinferDir <start-ninfer.ps1>      the folder the profiles' File paths are relative to
 #   Get-QuantName <paths>                 the quant the first weights file name that has one gives, or $null
+# Get-StrataConfigs and Get-NinferProfiles take a load-settings.saved.json second and then give the saved context, images
+# and slots; Model is the launch definition without them (load-settings.ps1, dot-sourced at the end).
 # Strata rows carry Paths (weights first), Weights (the model's own files among them) and Extras (files counted only
 # when they exist). Nothing here reads the model files: sizes are model-files.ps1's.
 
@@ -24,6 +28,25 @@ function Get-RouterPresets([string]$Path) {
     $sections = Get-KeyValueSections $Path
     $sections.Remove('*')
     $sections
+}
+
+function Get-RouterModels([string]$Path) {
+    $sections = Get-KeyValueSections $Path
+    $shared = $sections['*'] ?? @{}
+    $sections.Remove('*')
+    $models = [ordered]@{}
+    foreach ($id in $sections.Keys) {
+        $models[$id] = $shared.Clone()
+        foreach ($key in $sections[$id].Keys) { $models[$id][$key] = $sections[$id][$key] }
+    }
+    $models
+}
+
+# Each chat template raises an error on a level it does not know, so the lists differ. None: the preset sets no level.
+function Get-RouterEfforts($Preset) {
+    if ([IO.Path]::GetFileName($Preset['model']) -match 'Muse-Glimmer-1[.]5') { return 'low', 'medium', 'high', 'xhigh' }
+    if ($Preset['reasoning'] -eq 'off' -or [string]$Preset['chat-template-kwargs'] -notmatch 'reasoning_effort') { return }
+    'low', 'medium', 'xhigh'
 }
 
 function Get-RouterPaths($Preset) {
@@ -50,11 +73,13 @@ $StrataCompanions = 'dflash2.safetensors', 'tokenizer.json', 'config.json', 'cha
 # is not. start-strata.ps1 lets such a config run while GPU 0 is reserved.
 function Test-StrataGpu1($Config) { $Config.gpu -is [long] -and $Config.gpu -eq 1 }
 
-function Get-StrataConfigs([string]$StrataDir) {
+function Get-StrataConfigs([string]$StrataDir, [string]$Saved) {
     foreach ($file in Get-ChildItem (Join-Path $StrataDir 'strata-*.json') | Sort-Object Name) {
         $size = $file.BaseName -replace '^strata-', ''
         if (-not (Test-Path (Join-Path $StrataDir "run-$size.bat"))) { continue }
-        $cfg = Get-Content $file -Raw | ConvertFrom-Json
+        $builtIn = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
+        $cfg = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
+        Set-LoadSettings 'strata' $cfg (Get-SavedSettings 'strata' $size $builtIn $Saved)
         $args_ = @($cfg.args)
         $at = [array]::IndexOf($args_, '--max-context')
         if ($at -lt 0) { Write-Warning "$($file.Name) has no --max-context; left out."; continue }
@@ -81,6 +106,7 @@ function Get-StrataConfigs([string]$StrataDir) {
         $companions = if ($native -ge 0) { $StrataCompanions | ForEach-Object { Join-Path (Split-Path $args_[$native + 1]) $_ } }
         [pscustomobject]@{
             Size      = $size
+            Model     = $builtIn
             ModelName = $cfg.model_name
             Context   = [int]$args_[$at + 1]
             # --vision takes an optional value: a path or "off".
@@ -116,14 +142,17 @@ function Get-ScriptVariable([string]$ScriptPath, [string]$Name) {
 
 # Name is for opencode: an Inkling artifact's file name gives the model and quant ("Inkling 2 Mini UD-IQ4_XS");
 # any other profile takes its menu label without the GPU words.
-function Get-NinferProfiles([string]$Path) {
+function Get-NinferProfiles([string]$Path, [string]$Saved) {
     $profiles = (Get-Content $Path -Raw | ConvertFrom-Json -AsHashtable).profiles
     if (-not $profiles.Count) { throw "No profiles in $Path." }
     foreach ($key in $profiles.Keys) {
-        $p = $profiles[$key]
+        $builtIn = $profiles[$key]
+        $p = $builtIn.Clone()
+        Set-LoadSettings 'ninfer' $p (Get-SavedSettings 'ninfer' $key $builtIn $Saved)
         $artifact = [regex]::Match($p.file, '^models\\[^\\]+\\((?:Swift-)?Inkling-2-Mini)-([\w-]+?)-ninfer')
         [pscustomobject]@{
             Profile = $key
+            Model   = $builtIn
             Id      = $p.modelId
             Context = [int]$p.context
             Gpu1    = -not $p.gpus
@@ -134,3 +163,5 @@ function Get-NinferProfiles([string]$Path) {
         }
     }
 }
+
+. (Join-Path $PSScriptRoot 'load-settings.ps1')

@@ -3,3 +3,4 @@ tray/bin/
 memory-saver.choices.json
 tray-settings.json
 __pycache__/
+load-settings.saved.json

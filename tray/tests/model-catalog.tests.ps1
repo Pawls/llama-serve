@@ -15,7 +15,7 @@ function Check([string]$Name, $Actual, $Expected) {
 
 function Build([hashtable]$Arguments) {
     $out = Join-Path ([IO.Path]::GetTempPath()) "model-catalog-test-$PID.json"
-    & pwsh -NoProfile -File (Join-Path $Root 'model-catalog.ps1') @Arguments -Out $out 2>&1 | Out-Host
+    & pwsh -NoProfile -File (Join-Path $Root 'model-catalog.ps1') -Saved 'none' @Arguments -Out $out 2>&1 | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "model-catalog.ps1 exited $LASTEXITCODE" }
     $catalog = Get-Content $out -Raw | ConvertFrom-Json
     Remove-Item $out
@@ -333,7 +333,7 @@ Check 'inkling2-mini-q8: rk8v4 at 688128, its split and effort high' @(
     $(NinferCommand 'inkling2-mini-q8') | ForEach-Object { $_.Contains(' --max-context 688128 '); $_.Contains(' --kv-dtype rk8v4 ')
         $_.Contains('--devices 1,0 --tensor-parallel --tensor-split 1,3'); $_.Contains(' --default-reasoning-effort high ') }) @($true, $true, $true, $true)
 # An A/B start of another build must not overwrite or fail to restore the installed build's context cache.
-$abCommand = & (Join-Path $Root 'start-ninfer.ps1') -Model 'inkling2-mini-swift' -Build (Get-ScriptVariable (Join-Path $Root 'start-ninfer.ps1') 'InklingBuild') -WhatIf
+$abCommand = & (Join-Path $Root 'start-ninfer.ps1') -Model 'inkling2-mini-swift' -Saved '' -Build (Get-ScriptVariable (Join-Path $Root 'start-ninfer.ps1') 'InklingBuild') -WhatIf
 Check 'the installed build saves its context cache; a -Build start leaves it alone' @(
     $swiftCommand.Contains(' --prefix-cache-file "F:\AI\ninfer-3090\cache\inkling2-mini-swift.pfx" '), $abCommand.Contains('--prefix-cache-file')) @($true, $false)
 $ninferFiles = (Get-NinferProfiles (Join-Path $Root 'ninfer-profiles.json')).File

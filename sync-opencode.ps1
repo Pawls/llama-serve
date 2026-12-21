@@ -16,7 +16,9 @@ param(
     [string]$StrataDir = (& { . (Join-Path $PSScriptRoot 'strata-dir.ps1'); $StrataDir }),
     [string]$Presets = (Join-Path $PSScriptRoot 'presets.ini'),
     [string]$NinferProfiles = (Join-Path $PSScriptRoot 'ninfer-profiles.json'),
-    # The Strata size last started (sync-strata-size.ps1 records it for start-strata.ps1). An id that sizes share
+    # The settings saved over the launch files' (README § Changing a model's settings).
+    [string]$Saved = (Join-Path $PSScriptRoot 'load-settings.saved.json'),
+    # The Strata size last started, with the context it runs with when known: '<size> <tokens>' (sync-strata-size.ps1 records it). An id that sizes share
     # takes this size's context, pictures and slots on :8411; '' or a size of another id leaves the largest context.
     [string]$StrataSize = (& { $record = Join-Path $PSScriptRoot 'logs\strata-size'; if (Test-Path $record) { (Get-Content $record -Raw).Trim() } }),
     # Catalog providers opencode would otherwise connect from environment variables (models.dev ids).
@@ -68,15 +70,15 @@ function Get-FileOutputLimit([string]$File) {
 
 . (Join-Path $PSScriptRoot 'model-sources.ps1')
 
+$StrataSize, $runningContext = $StrataSize -split ' '
+
 # Router: one model per preset section.
 $router = [ordered]@{}
-$routerPresets = Get-RouterPresets $Presets
+$routerPresets = Get-RouterModels $Presets
 foreach ($id in $routerPresets.Keys) {
     $p = $routerPresets[$id]
-    $kwargs = [string]$p['chat-template-kwargs']
-    # Each chat template raises an error on a level it does not know, so the lists differ.
-    $levels = if ([IO.Path]::GetFileName($p['model']) -match 'Muse-Glimmer-1[.]5') { @('low', 'medium', 'high', 'xhigh') }
-              elseif ($p['reasoning'] -eq 'on' -and $kwargs -match 'reasoning_effort') { @('low', 'medium', 'xhigh') }
+    Set-LoadSettings 'router' $p (Get-SavedSettings 'router' $id $p $Saved)
+    $levels = Get-RouterEfforts $p
     $effort = if ($levels) { [ordered]@{ supported = $true; effort = $levels } }
     $fallback = ($id -replace '-', ' ') + ' (router)'
     $name = (Get-OldName 'llama-router' $id) ?? $fallback
@@ -91,7 +93,7 @@ $strataEffort = [ordered]@{ supported = $true; effort = @('low', 'medium', 'high
 # A kept name must not be one generated for a shared id: it would outlive the size a removal took away.
 $sharedName = '\(Strata: .+, whichever runs\)$'
 $strataById = [ordered]@{}   # model id -> its sizes, in file-name order
-foreach ($s in Get-StrataConfigs $StrataDir) {
+foreach ($s in Get-StrataConfigs $StrataDir $Saved) {
     if (-not $strataById.Contains($s.ModelName)) { $strataById[$s.ModelName] = [Collections.Generic.List[object]]::new() }
     $strataById[$s.ModelName].Add($s)
 }
@@ -106,7 +108,7 @@ foreach ($id in $strataById.Keys) {
     # server's overflow error makes opencode compact) and one one-slot size turns background compaction off.
     $started = @($sizes | Where-Object Size -eq $StrataSize)
     if ($started) { $sizes = $started }
-    $context = ($sizes.Context | Measure-Object -Maximum).Maximum
+    $context = if ($started -and $runningContext) { [int]$runningContext } else { ($sizes.Context | Measure-Object -Maximum).Maximum }
     $strata[$id] = New-Model $name $context (-not ($sizes.Vision -contains $false)) $strataEffort $OutputLimits[$id] -Background:(($sizes.Slots | Measure-Object -Minimum).Minimum -gt 1)
 }
 foreach ($id in $OutputLimits.Keys) {
@@ -116,7 +118,7 @@ foreach ($id in $OutputLimits.Keys) {
 # ninfer: every profile.
 $ninfer = [ordered]@{}
 $ninferEffort = [ordered]@{ supported = $true; effort = @('minimal', 'low', 'medium', 'high', 'xhigh', 'max'); toggle = $true }
-foreach ($n in Get-NinferProfiles $NinferProfiles) {
+foreach ($n in Get-NinferProfiles $NinferProfiles $Saved) {
     $gpus = if ($n.Gpu1) { 'GPU 1' } else { '2 GPUs' }
     $name = "$($n.Name) (ninfer, $gpus, $($n.Context / 1024)K)"
     $ninfer[$n.Id] = New-Model $name $n.Context $n.Vision $ninferEffort (Get-FileOutputLimit $n.File) -Ttl '30m'

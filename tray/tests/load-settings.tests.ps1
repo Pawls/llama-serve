@@ -13,13 +13,13 @@ function Check([string]$Name, $Actual, $Expected) {
     if ($a -ceq $e) { Write-Host "  ok    $Name" }
     else { Write-Host "  FAIL  $Name`n        expected $e`n        actual   $a"; $script:Failures++ }
 }
-function Get-Failure([scriptblock]$Run) {
-    try { $null = & $Run; '' } catch { $_.Exception.Message }
+function Get-Failure([scriptblock]$Body) {
+    try { $null = & $Body; '' } catch { $_.Exception.Message }
 }
 # One group's error is one failure, so the others still run.
-function Test-Group([string]$Name, [scriptblock]$Run) {
+function Test-Group([string]$Name, [scriptblock]$Body) {
     Write-Host $Name
-    try { . $Run } catch { Write-Host "  FAIL  $Name threw: $($_.Exception.Message)"; $script:Failures++ }
+    try { . $Body } catch { Write-Host "  FAIL  $Name threw: $($_.Exception.Message)"; $script:Failures++ }
 }
 
 $out = Join-Path ([IO.Path]::GetTempPath()) "load-settings-test-$PID"
@@ -205,6 +205,24 @@ try {
         [IO.File]::WriteAllText($pi, $piText)
         $null = Set-PiContext $pi 'm' 262144
         Check 'Pi: that model''s window only' ([IO.File]::ReadAllText($pi)) ($piText.Replace('360448', '262144'))
+
+        # The whole script: a saved ninfer context reaches VS Code, Pi and opencode, and a restore takes it back.
+        $profilesFile = Join-Path $out 'clients-profiles.json'
+        Set-Content $profilesFile '{ "profiles": { "p": { "modelId": "m", "label": "P", "file": "models\\p.ninfer", "context": 360448, "gpus": "", "args": "" } } }'
+        $vsText = '[ { "id": "m", "url": "http://127.0.0.1:8412/v1", "maxInputTokens": 327680, "maxOutputTokens": 32768 } ]'
+        [IO.File]::WriteAllText($vs, $vsText)
+        [IO.File]::WriteAllText($pi, $piText)
+        $opencode = Join-Path $out 'opencode.jsonc'
+        Set-Content $opencode '{}'
+        $sync = @{ Engine = 'ninfer'; Id = 'p'; Presets = $presets; NinferProfiles = $profilesFile; StrataDir = (Join-Path $PSScriptRoot 'fixtures/strata')
+            Saved = $saved; OpencodeConfig = $opencode; VsCodeModels = $vs; PiModels = $pi }
+        Save-Json $saved @{ ninfer = @{ p = @{ context = 262144 } } }
+        $null = & (Join-Path $Root 'sync-clients.ps1') @sync 3>$null
+        $limit = (Get-Content $opencode -Raw | ConvertFrom-Json -AsHashtable).providers.ninfer.models.m.limit.context
+        Check 'a saved context reaches all three clients' @([IO.File]::ReadAllText($vs).Contains('"maxInputTokens": 229376'), [IO.File]::ReadAllText($pi).Contains('"contextWindow": 262144'), $limit) @($true, $true, 262144)
+        Remove-Item $saved
+        $null = & (Join-Path $Root 'sync-clients.ps1') @sync 3>$null
+        Check 'a restore puts every number back' @([IO.File]::ReadAllText($vs), [IO.File]::ReadAllText($pi)) @($vsText, $piText)
     }
 
     Test-Group 'The settings list' {

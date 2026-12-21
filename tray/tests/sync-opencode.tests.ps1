@@ -20,7 +20,8 @@ function Sync([string]$Name, [hashtable]$Arguments) {
     $config = Join-Path $out "$Name.jsonc"
     # The record of the last started Strata size (logs\strata-size) must not reach a test.
     if (-not $Arguments.ContainsKey('StrataSize')) { $Arguments = $Arguments + @{ StrataSize = '' } }
-    & $Script -Config $config @Arguments -WarningVariable +script:Warnings -WarningAction SilentlyContinue | Out-Null
+    # Nor may the settings Paul saved.
+    & $Script -Config $config -Saved '' @Arguments -WarningVariable +script:Warnings -WarningAction SilentlyContinue | Out-Null
     (Get-Content $config -Raw | ConvertFrom-Json -AsHashtable).providers
 }
 $fixtureSources = @{
@@ -133,7 +134,7 @@ try {
     # opencode reloads its config whenever the file is written, so a run that changes nothing must not write it.
     Write-Host 'unchanged'
     $same = Join-Path $out 'same.jsonc'
-    $arguments = $fixtureSources + @{ OutputLimits = @{}; StrataSize = ''; Config = $same }
+    $arguments = $fixtureSources + @{ Saved = ''; OutputLimits = @{}; StrataSize = ''; Config = $same }
     & $Script @arguments | Out-Null
     $stamp = [datetime]'2020-01-01'
     (Get-Item $same).LastWriteTime = $stamp
