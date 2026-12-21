@@ -410,7 +410,7 @@ Every model below was loaded and checked on 2026-09-14: correct answer, image te
 | `qwen3-coder-30b` | Coding-only, never thinks | 262k | no | n/a | ~133 code / ~134 prose | both |
 | `qwen3-coder-30b-dflash` | Same, with a DFlash drafter: much faster on code, much slower on prose | 262k | no | n/a | ~166 code / ~57 prose | both |
 | `ornith-35b` | Fast MoE with a built-in speed-up drafter | 262k | yes | off | ~127 code / ~106 prose | both |
-| `muse-glimmer-1.5-q4` | Muse Glimmer 1.5 30B, 4-bit, with a DFlash2 drafter ([measured 2026-12-19](#muse-glimmer-15-measured-2026-12-19)) | 262k | yes, and video | always reasons | ~82 code / ~63 prose | GPU1 only |
+| `muse-glimmer-1.5-q4` | Muse Glimmer 1.5 30B, 4-bit, with a DFlash2 drafter ([measured 2026-12-19](#muse-glimmer-15-measured-2026-12-19)) | 320k | yes, and video | always reasons | ~82 code / ~63 prose | GPU1 only |
 | `muse-glimmer-1.5-q8` | The same at Q8_0, with about 6 GB of GPU 0 left free | 512k | yes, and video | always reasons | ~50 code / ~38 prose | both |
 
 The text-only one-card lanes `qwen3.8-27b-single` and `gemma4-26b-a4b-single` were removed on 2026-12-05 (Paul's call: a lane goes only when a member of its own family bests it; the Qwen one freed 17.6 GB, the Gemma one shared its file with `gemma4-26b-a4b`). On GPU 1 alone use `muse-glimmer-1.5-q4`, ninfer's Swift Inkling 2 Mini, or the single-card Qwen4 on Strata (ninfer's Qwen3.8-27B was removed 2026-12-14, below). Swift 1.5's MTP lane `swift-qwen3.8-27b` was removed on 2026-12-09: on b12977 its DFlash2 sibling was faster on code and prose at every depth (below). It shared its model file with `swift-qwen3.8-27b-dflash2`, so nothing was freed on disk. **Gemma 4 went on 2026-12-14** (Paul's call, an exception to the family rule; try again with Gemma 5): `gemma4-26b-a4b` (~100 / ~100 tok/s) and `gemma4-31b-mtp` (~51 / ~41) trailed the best Qwen family on each benchmark the catalog held (GPQA Diamond 82.3 / 84.3 against Flash-Next's 91.7, LiveCodeBench 77.1 / 80.0 against 91.9, HLE 8.7 / 19.5 against 35.9, MMLU-Pro 82.6 / 85.2 against Swift Flash-Next's 87.2; the 31B did beat Swift Qwen4-35B-A3B on LiveCodeBench and MMLU-Pro), no front-door request had used them, and 37 GB were freed. Their measurements below stay as records.
@@ -442,11 +442,11 @@ Meta's 30B dense model (text, images and video in, native 1M context) replaced M
 
 | | `muse-glimmer-1.5-q4` | `muse-glimmer-1.5-q8` |
 |---|---|---|
-| GPUs, context | GPU 1 alone, 262,144 | both (38 / 62), 524,288 |
-| Free on GPU 0 / GPU 1 at the peak | untouched / 1,767 MiB | 5,610 / ~1,500 MiB |
+| GPUs, context | GPU 1 alone, 327,680 (262,144 until 2026-12-21) | both (38 / 62), 524,288 |
+| Free on GPU 0 / GPU 1 at the peak | untouched / 1,055 MiB | 5,610 / ~1,500 MiB |
 | Decode: code / bug hunt / prose / 55k-token question, tok/s | 82 / 70 / 63 / 73 | 50 / 45 / 38 / 50 |
 | Prompt reading at 55k tokens, tok/s | 1,307 | 1,947 |
-| A code hidden in a near-full prompt | found at 254,453 tokens (303 s) | found at 509,222 tokens (606 s) |
+| A code hidden in a near-full prompt | found at 321,308 tokens (415 s) | found at 509,222 tokens (606 s) |
 | Tool calls, image text, a line of a 1080p screenshot, a known video | 3/3, all right but the video | the same |
 
 Decode is the median of 3 interleaved rounds on 1,200-token replies. On the known video both models named every shape and text at the right time, and both wrongly said a level-moving square drifts downward.
@@ -477,8 +477,8 @@ Decode is the median of 3 interleaved rounds on 1,200-token replies. On the know
 
   | Context, micro-batch | Decode, tok/s | Prompts at 54k / near-full, tok/s | Near-full prompt and answer | Lowest free on GPU 1 |
   |---|---|---|---|---|
-  | 262,144, 512 (the preset) | 73.8 | 1,312 / 859 | 299 s for 255,724 tokens | 1,625 MiB |
-  | 327,680, 512 | 72.3 | 1,312 / 778 | 415 s for 321,308 | 1,055 MiB |
+  | 262,144, 512 (the preset until 2026-12-21) | 73.8 | 1,312 / 859 | 299 s for 255,724 tokens | 1,625 MiB |
+  | 327,680, 512 (the preset since) | 72.3 | 1,312 / 778 | 415 s for 321,308 | 1,055 MiB |
   | 393,216, 512 | 72.5 | 1,314 / 710 | 547 s for 386,924 | 485 MiB |
   | 262,144, 1,024 | 73.4 | 1,370 / 919 | 280 s for 255,724 | 1,193 MiB |
   | 262,144, 2,048 | 70.7 | 1,392 / 939 | 274 s for 255,724 | 237 MiB |
