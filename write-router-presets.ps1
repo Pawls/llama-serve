@@ -10,8 +10,8 @@ param(
     [string]$Saved = (Join-Path $PSScriptRoot 'load-settings.saved.json'),
     [string]$Out = (Join-Path $PSScriptRoot 'logs\presets.run.ini'),
     [string]$Record = (Join-Path $PSScriptRoot 'logs\running-router.json'),
-    [int]$IdleMinutes = (& { . (Join-Path $PSScriptRoot 'tray-settings.ps1'); Get-TraySetting 'RouterIdleMinutes' }),
-    [bool]$ReserveGpu0 = (& { . (Join-Path $PSScriptRoot 'tray-settings.ps1'); Get-TraySetting 'ReserveGpu0' })
+    [int]$IdleMinutes = (& { . (Join-Path $PSScriptRoot 'tray-settings.ps1'); [int](Get-TraySetting 'RouterIdleMinutes') }),
+    [bool]$ReserveGpu0 = (& { . (Join-Path $PSScriptRoot 'tray-settings.ps1'); [bool](Get-TraySetting 'ReserveGpu0') })
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'model-sources.ps1')

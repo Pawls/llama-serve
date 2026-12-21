@@ -359,6 +359,7 @@ static class HiddenScript
 
     public static string LastLine(string text)
     {
+        text = Regex.Replace(text, @"\x1b\[[0-9;]*m", "");   // pwsh colors its errors
         return text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(line => line.Trim()).LastOrDefault();
     }
 }
