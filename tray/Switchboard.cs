@@ -374,6 +374,11 @@ sealed class Switchboard
             await LoadAsync(request, response);
             return;
         }
+        if (request.HttpMethod == "POST" && path == "/switchboard/settings")
+        {
+            await SaveSettingsAsync(request, response);
+            return;
+        }
         if (request.HttpMethod == "POST" && path == "/switchboard/free")
         {
             await FreeAsync(response);
@@ -538,54 +543,100 @@ sealed class Switchboard
     {
         public string State;   // "loading", "ready" or "failed"
         public string Error;
+        public Dictionary<string, object> Settings;
     }
 
-    // The model finder's Load button: starts the engine for one catalog entry without sending it a request. The
+    // What a load or a save names: a catalog entry and, checked, the settings for it.
+    sealed class SettingsRequest
+    {
+        public SwitchTarget Target;
+        public string Key;   // "<engine>/<entry id>"
+        public Dictionary<string, object> Settings;
+    }
+
+    // Null once it has answered with what is wrong. A body without "settings" stands for the saved ones, unless
+    // `required`: a save that forgot them must not restore the defaults.
+    async Task<SettingsRequest> ReadSettingsRequestAsync(HttpListenerRequest request, HttpListenerResponse response, bool required)
+    {
+        byte[] body = await ReadBodyAsync(request, response);
+        if (body == null) return null;
+        Dictionary<string, object> root = ReadRequest(body).Root;
+        string engine = StringField(root, "engine");
+        string id = StringField(root, "id");
+        bool named = root != null && root.ContainsKey("settings");
+        var given = named ? root["settings"] as Dictionary<string, object> : null;
+        if (engine == null || id == null || (named ? given == null : required))
+        {
+            await WriteErrorAsync(response, 400, "invalid_request_error",
+                "Send {\"engine\": ..., \"id\": ..., \"settings\": {<key>: <value>, ...}}" + (required ? "." : "; settings are optional."));
+            return null;
+        }
+        string key = engine + "/" + id;
+        SwitchTarget target = host.Targets.FirstOrDefault(t => t.Engine == engine && t.EntryId == id);
+        if (target == null)
+        {
+            await WriteErrorAsync(response, 404, "model_not_found", "The tray cannot load '" + key + "'.");
+            return null;
+        }
+        SettingsCheck check = await host.CheckSettingsAsync(target, given);
+        if (check.Error != null)
+        {
+            await WriteErrorAsync(response, 400, "invalid_request_error", check.Error);
+            return null;
+        }
+        return new SettingsRequest { Target = target, Key = key, Settings = check.Settings };
+    }
+
+    async Task SaveSettingsAsync(HttpListenerRequest request, HttpListenerResponse response)
+    {
+        SettingsRequest save = await ReadSettingsRequestAsync(request, response, true);
+        if (save == null) return;
+        await WriteJsonAsync(response, 200, await host.SaveSettingsAsync(save.Target, save.Settings));
+    }
+
+    // The model finder's Load buttons: start the engine for one catalog entry, with "settings" for this load or without
+    // them for its saved ones, and send it no request. The
     // switch runs in the background (it can take minutes), so the answer is 202 and the outcome is in
     // /switchboard/status under "loads".
     async Task LoadAsync(HttpListenerRequest request, HttpListenerResponse response)
     {
-        byte[] body = await ReadBodyAsync(request, response);
-        if (body == null) return;
-        Dictionary<string, object> root = ReadRequest(body).Root;
-        string engine = StringField(root, "engine");
-        string id = StringField(root, "id");
-        if (engine == null || id == null)
-        {
-            await WriteErrorAsync(response, 400, "invalid_request_error", "Send {\"engine\": ..., \"id\": ...}.");
-            return;
-        }
-        SwitchTarget target = host.Targets.FirstOrDefault(t => t.Engine == engine && t.EntryId == id);
-        string key = engine + "/" + id;
-        if (target == null)
-        {
-            await WriteErrorAsync(response, 404, "model_not_found", "The tray cannot load '" + key + "'.");
-            return;
-        }
-        bool start;
+        SettingsRequest load = await ReadSettingsRequestAsync(request, response, false);
+        if (load == null) return;
+        bool start, other = false;
         lock (gate)
         {
-            start = !loads.ContainsKey(key) || loads[key].State != "loading";
-            if (start) loads[key] = new LoadRecord { State = "loading" };
+            LoadRecord running;
+            start = !loads.TryGetValue(load.Key, out running) || running.State != "loading";
+            if (start) loads[load.Key] = new LoadRecord { State = "loading", Settings = load.Settings };
+            else other = !LoadSettings.Same(running.Settings, load.Settings);
+        }
+        if (other)
+        {
+            await WriteErrorAsync(response, 409, "busy", load.Key + " is loading with other settings. Try again when it has finished.");
+            return;
         }
         if (start)
         {
-            var ignored = RunLoadAsync(target, key);
+            var ignored = RunLoadAsync(load);
         }
         await WriteJsonAsync(response, 202, new Dictionary<string, object> { { "state", "loading" } });
     }
 
-    async Task RunLoadAsync(SwitchTarget target, string key)
+    // A model that already runs with these settings is left alone; otherwise its own replies end before it changes.
+    async Task RunLoadAsync(SettingsRequest load)
     {
-        string error;
+        string error = null;
         try
         {
-            error = await PrepareAsync(target);
-            if (error == null) Release();   // nothing is sent to the engine: the slot is only held while it switches
+            if (!await host.IsLoadedWithAsync(load.Target, load.Settings))
+            {
+                error = await PrepareAsync(load.Target, load.Settings);
+                if (error == null) Release();   // nothing is sent to the engine: the slot is only held while it switches
+            }
         }
         catch (Exception ex) { error = ex.Message; }
-        if (error != null) log("could not load " + key + ": " + error);
-        lock (gate) { loads[key] = new LoadRecord { State = error == null ? "ready" : "failed", Error = error }; }
+        if (error != null) log("could not load " + load.Key + ": " + error);
+        lock (gate) { loads[load.Key] = new LoadRecord { State = error == null ? "ready" : "failed", Error = error, Settings = load.Settings }; }
     }
 
     // The list every OpenAI client reads; it needs no engine to be running.
@@ -684,7 +735,7 @@ sealed class Switchboard
         HttpListenerResponse response = context.Response;
         // A streaming request that is still waiting after a moment (a switch, or a queue behind another model) is
         // answered with headers and kept warm, so its read timeout does not fire. Everything else waits in silence.
-        Task<string> prepare = PrepareAsync(target);
+        Task<string> prepare = PrepareAsync(target, null);
         bool early = info.Stream && await Task.WhenAny(prepare, Task.Delay(StreamHeadersAfter)) != prepare;
         if (early)
         {
@@ -741,16 +792,17 @@ sealed class Switchboard
     }
 
     // Waits for the in-flight requests of other models, then switches the engine. Null: the slot is held and the
-    // target answers, so the caller must Release. Otherwise why not, with no slot held.
-    async Task<string> PrepareAsync(SwitchTarget target)
+    // target answers, so the caller must Release. Otherwise why not, with no slot held. With settings (null for a client's
+    // request) the engine may restart, so the target's own replies must end first too.
+    async Task<string> PrepareAsync(SwitchTarget target, Dictionary<string, object> settings)
     {
-        if (!await AcquireAsync(target.Key))
+        if (!await AcquireAsync(target.Key, settings != null))
             return "Another model has been answering requests for " + BusyWait.TotalMinutes.ToString("0") + " minutes; try again later.";
         try
         {
             await switchLock.WaitAsync();
             string error;
-            try { error = await host.EnsureAsync(target, null); }
+            try { error = await host.EnsureAsync(target, settings); }
             finally { switchLock.Release(); }
             if (error != null) Release();
             return error;
@@ -764,18 +816,20 @@ sealed class Switchboard
 
     // Requests for the model in use run together; another model waits until they have ended. While one waits, new
     // requests for the model in use queue behind it, so a busy client cannot starve it.
-    async Task<bool> AcquireAsync(string key)
+    // `alone` waits for the model in use too, and holds back new requests for it the same way.
+    async Task<bool> AcquireAsync(string key, bool alone)
     {
+        string queue = alone ? key + " (settings)" : key;
         DateTime deadline = DateTime.UtcNow + BusyWait;
-        lock (gate) { waiting[key] = (waiting.ContainsKey(key) ? waiting[key] : 0) + 1; }
+        lock (gate) { waiting[queue] = (waiting.ContainsKey(queue) ? waiting[queue] : 0) + 1; }
         try
         {
             while (true)
             {
                 lock (gate)
                 {
-                    bool otherWaits = waiting.Any(w => w.Key != key && w.Value > 0);
-                    if (activeCount == 0 || (activeKey == key && !otherWaits))
+                    bool otherWaits = waiting.Any(w => w.Key != queue && w.Value > 0);
+                    if (activeCount == 0 || (!alone && activeKey == key && !otherWaits))
                     {
                         activeKey = key;
                         activeCount++;
@@ -788,7 +842,7 @@ sealed class Switchboard
         }
         finally
         {
-            lock (gate) { waiting[key]--; }
+            lock (gate) { waiting[queue]--; }
         }
     }
 

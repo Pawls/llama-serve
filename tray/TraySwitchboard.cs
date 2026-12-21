@@ -289,7 +289,9 @@ sealed partial class TrayApp : ISwitchHost
     // report them. Read on the UI thread.
     Dictionary<string, object> EngineStatus()
     {
-        return new Dictionary<string, object>
+        StrataSize size = strataState == StrataState.Stopped ? null : RunningStrataSize();
+        NinferModel profile = ninferState == NinferState.Stopped ? null : RunningNinferModel();
+        var status = new Dictionary<string, object>
         {
             { "router", new Dictionary<string, object> { { "state", state.ToString() }, { "model", activeModel == null ? null : activeModel.Id }, { "model_status", activeModel == null ? null : activeModel.Status } } },
             { "strata", new Dictionary<string, object> { { "state", strataState.ToString() }, { "model", strata.Model }, { "size", StrataRunningSize() } } },
@@ -299,6 +301,10 @@ sealed partial class TrayApp : ISwitchHost
             // The "<engine>/<entry id>" pairs the Load button can start; null until the front door was first on.
             { "loadable", switchTargets == null ? null : switchTargets.Select(t => t.Engine + "/" + t.EntryId).ToArray() },
         };
+        AddSettings((Dictionary<string, object>)status["router"], "router", activeModel == null ? null : activeModel.Id);
+        AddSettings((Dictionary<string, object>)status["strata"], "strata", size == null ? null : size.Script);
+        AddSettings((Dictionary<string, object>)status["ninfer"], "ninfer", profile == null ? null : profile.Script);
+        return status;
     }
 
     // The size serving now; null while no model is loaded or the size is unknown.
@@ -326,21 +332,23 @@ sealed partial class TrayApp : ISwitchHost
         });
     }
 
-    Task<string> ISwitchHost.EnsureAsync(SwitchTarget target)
+    Task<string> ISwitchHost.EnsureAsync(SwitchTarget target, Dictionary<string, object> settings)
     {
         return OnUi(async () =>
         {
             if (quitting) return "The tray is quitting.";
-            if (IsTargetReady(target)) return null;
+            bool ready = IsTargetReady(target) && FitVerdict(target.Engine) == "";
+            if (ready && (settings == null || RunsWith(target.Engine, target.EntryId, settings))) return null;
+            fitFailedEngine = fitFailure = null;   // the last verdict must not answer for this load
             Notify("A request asked for " + target.ModelId + "; switching to it.", ToolTipIcon.Info);
             WriteSwitchLog("switching to " + target.Key);
             DateTime began = DateTime.Now;
             string error;
             switch (target.Engine)
             {
-                case "router": error = await EnsureRouterAsync(target.UpstreamId); break;
-                case "strata": error = await EnsureStrataAsync(StrataSizes.First(s => s.Script == target.EntryId)); break;
-                default: error = await EnsureNinferAsync(NinferModels.First(m => m.ModelId == target.UpstreamId)); break;
+                case "router": error = await EnsureRouterAsync(target.UpstreamId, settings); break;
+                case "strata": error = await EnsureStrataAsync(StrataSizes.First(s => s.Script == target.EntryId), settings); break;
+                default: error = await EnsureNinferAsync(NinferModels.First(m => m.ModelId == target.UpstreamId), settings); break;
             }
             WriteSwitchLog(error == null
                 ? target.Key + " ready after " + (int)(DateTime.Now - began).TotalSeconds + " s"
@@ -371,8 +379,8 @@ sealed partial class TrayApp : ISwitchHost
     }
 
     // The router serves `id`. A router that is stopped starts (ninfer stops first); Strata's model unloads; then
-    // the router loads the preset, which unloads the router's previous one.
-    async Task<string> EnsureRouterAsync(string id)
+    // the router loads the preset, which unloads the router's previous one. Null settings: as it runs, or its saved ones.
+    async Task<string> EnsureRouterAsync(string id, Dictionary<string, object> settings)
     {
         if (reserveGpu0)
         {
@@ -383,24 +391,21 @@ sealed partial class TrayApp : ISwitchHost
         string waited = await WaitWhileStrataLoadsAsync();
         if (waited != null) return waited;
         if (ninferState != NinferState.Stopped && !ninferStopping) await StopNinferAsync();   // brings the router back if the tray stopped it for ninfer
-        DateTime began = DateTime.Now;
         if (state == RouterState.Stopped && !ServerProcesses.RouterRunning()) StartRouter();
-        string up = await WaitForAsync(() =>
-            state == RouterState.Idle || state == RouterState.Loading || state == RouterState.Loaded ? ""
-            : state == RouterState.Stopped && DateTime.Now - began > SwitchLaunchGrace && !ServerProcesses.RouterRunning()
-                ? "The router did not start. See logs\\server.log." : null,
-            SwitchRouterWait, "The router did not answer in time.");
+        string up = await WaitForRouterAsync();
         if (up != null) return up;
 
-        string problem = await TryLoadAsync(id, null);   // the caller reports it
+        if (settings == null && !HoldsModel("router", id)) settings = await SavedSettingsAsync("router", id);
+        string problem = await LoadRouterModelAsync(id, settings);   // the caller reports it
         if (problem != null) return problem;
         bool seenLoading = false;
         DateTime asked = DateTime.Now;
         return await WaitForAsync(() =>
         {
+            if (fitFailedEngine == "router") return fitFailure;
             ModelInfo model = models.FirstOrDefault(m => m.Id == id);
             string status = model == null ? null : model.Status;
-            if (status == "loaded") return "";
+            if (status == "loaded") return FitVerdict("router");
             if (status == "loading") { seenLoading = true; return null; }
             if (state == RouterState.Stopped) return "The router stopped while loading " + id + ".";
             if (seenLoading || DateTime.Now - asked > SwitchLaunchGrace) return id + " failed to load. See logs\\server.log.";
@@ -408,8 +413,18 @@ sealed partial class TrayApp : ISwitchHost
         }, SwitchRouterWait, id + " did not finish loading in " + SwitchRouterWait.TotalMinutes + " minutes.");
     }
 
-    // Strata serves `size`: starts it, replaces another size, or loads the model if it is unloaded.
-    async Task<string> EnsureStrataAsync(StrataSize size)
+    Task<string> WaitForRouterAsync()
+    {
+        DateTime began = DateTime.Now;
+        return WaitForAsync(() =>
+            state == RouterState.Idle || state == RouterState.Loading || state == RouterState.Loaded ? ""
+            : state == RouterState.Stopped && DateTime.Now - began > SwitchLaunchGrace && !ServerProcesses.RouterRunning()
+                ? "The router did not start. See logs\\server.log." : null,
+            SwitchRouterWait, "The router did not answer in time.");
+    }
+
+    // Strata serves `size`: starts it, replaces another size or other settings, or loads the model if it is unloaded.
+    async Task<string> EnsureStrataAsync(StrataSize size, Dictionary<string, object> settings)
     {
         if (reserveGpu0 && size.BothGpus) return "GPU 0 is reserved for ComfyUI in the tray, and " + size.Name + " needs both cards.";
         string waited = await WaitWhileStrataLoadsAsync();
@@ -417,12 +432,12 @@ sealed partial class TrayApp : ISwitchHost
         DateTime launched = DateTime.Now;
         if (strataState == StrataState.Stopped)
         {
-            await StrataStartAsync(size);
+            await StrataStartAsync(size, settings);
         }
-        else if (!IsRunningSize(size))
+        else if (!IsRunningSize(size) || !KeepsStrataSettings(size, settings))
         {
             if (await StopStrataAsync(StrataStopFailure) != 0) return StrataStopFailure;
-            await StrataStartAsync(size);
+            await StrataStartAsync(size, settings);
         }
 
         bool loadSent = false;
@@ -430,7 +445,9 @@ sealed partial class TrayApp : ISwitchHost
         while (DateTime.Now - launched < SwitchStrataWait)
         {
             if (quitting) return "The tray is quitting.";
-            if (strataState == StrataState.Loaded && IsRunningSize(size)) return null;
+            string fit = FitVerdict("strata");
+            if (fitFailedEngine == "strata") return fit;
+            if (strataState == StrataState.Loaded && IsRunningSize(size) && fit != null) return null;
             if (strataState == StrataState.Unloaded && IsRunningSize(size) && !strataLoading && !strataUnloading)
             {
                 if (!loadSent)
@@ -449,8 +466,16 @@ sealed partial class TrayApp : ISwitchHost
         return "Strata did not load " + size.ModelId + " in " + SwitchStrataWait.TotalMinutes + " minutes.";
     }
 
+    // Whether the running server can serve this load. A client's request takes a loaded model as it runs, but a one-load
+    // change ends with that load: once unloaded, the server starts again with the saved settings.
+    bool KeepsStrataSettings(StrataSize size, Dictionary<string, object> settings)
+    {
+        if (settings != null) return RunsWith("strata", size.Script, settings);
+        return strataState != StrataState.Unloaded || LoadSettings.RunningOnce(root, "strata") != size.Script;
+    }
+
     // ninfer serves `model`: starts it (stopping Strata and the router), or replaces the profile that runs.
-    async Task<string> EnsureNinferAsync(NinferModel model)
+    async Task<string> EnsureNinferAsync(NinferModel model, Dictionary<string, object> settings)
     {
         if (reserveGpu0 && model.BothGpus) return "GPU 0 is reserved for ComfyUI in the tray, and " + model.Name + " needs both cards.";
         string settled = await WaitForAsync(() => ninferStopping || ninferLaunching ? null : "", SwitchNinferWait,
@@ -463,16 +488,18 @@ sealed partial class TrayApp : ISwitchHost
             string answering = await WaitForAsync(() => ninferState == NinferState.Starting ? null : "", SwitchNinferWait,
                 "ninfer did not finish starting.");
             if (answering != null) return answering;
-            if (ninferState == NinferState.Ready && ninfer.Model != model.ModelId)
+            bool other = ninfer.Model != model.ModelId || (settings != null && !RunsWith("ninfer", model.Script, settings));
+            if (ninferState == NinferState.Ready && other)
             {
-                string replaced = await ReplaceNinferAsync(model);
+                string replaced = await ReplaceNinferAsync(model, settings);
                 if (replaced != null) return replaced;
             }
         }
         DateTime launched = DateTime.Now;
-        if (ninferState == NinferState.Stopped) await NinferStartAsync(model);
+        if (ninferState == NinferState.Stopped) await NinferStartAsync(model, settings);
         return await WaitForAsync(() =>
-            ninferState == NinferState.Ready && ninfer.Model == model.ModelId ? ""
+            fitFailedEngine == "ninfer" ? fitFailure
+            : ninferState == NinferState.Ready && ninfer.Model == model.ModelId ? FitVerdict("ninfer")
             : ninferState == NinferState.Stopped && !ninferStopping && !ninferLaunching && DateTime.Now - launched > SwitchLaunchGrace
                 ? model.Name + " did not start. See logs\\ninfer.log." : null,
             SwitchNinferWait, model.Name + " did not answer in " + SwitchNinferWait.TotalMinutes + " minutes.");
@@ -480,7 +507,7 @@ sealed partial class TrayApp : ISwitchHost
 
     // Stops the running profile and launches `model`. The router stays down: ninfer is replacing ninfer, so
     // RestoreRouterAfterNinfer must not run in between (ninferStopping holds it off until the new start is set).
-    async Task<string> ReplaceNinferAsync(NinferModel model)
+    async Task<string> ReplaceNinferAsync(NinferModel model, Dictionary<string, object> settings)
     {
         ninferStartRequestedAt = null;
         ninferStopping = true;
@@ -493,9 +520,7 @@ sealed partial class TrayApp : ISwitchHost
                 return "ninfer did not stop cleanly.";
             }
             ninfer.ForgetModel();
-            ninferProcess.Start("-Model " + model.Script);
-            ninferStartRequestedAt = DateTime.Now;
-            ninferState = NinferState.Starting;
+            LaunchNinfer(model, settings);
             return null;
         }
         finally

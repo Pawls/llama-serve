@@ -1,9 +1,8 @@
 # Starts the llama.cpp router on 127.0.0.1:8410 (0.0.0.0:8410 with the tray's ShareOnNetwork) with presets.ini.
 # After every boot, a hit here means a degraded load that still passes functional checks:
 #   Select-String -Path F:\AI\llama-serve\logs\server.log -Pattern 'retrying without pipeline'
-# -Settings <file> starts it with one preset's settings changed (write-router-presets.ps1).
 # -Build <folder under F:\AI\llama.cpp> runs another build for one boot (an upgrade A/B); the tray passes none.
-param([string]$Build = 'b13494', [string]$Settings)
+param([string]$Build = 'b13494')
 $ErrorActionPreference = 'Stop'
 
 $Exe     = "F:\AI\llama.cpp\$Build\llama-server.exe"
@@ -29,8 +28,7 @@ if (Test-Path $Log) { Move-Item -Force $Log (Join-Path $LogDir 'server.prev.log'
 # The router runs on a generated copy of presets.ini: idle time, Reserve GPU 0 and changed settings (README § Changing a
 # model's settings) go there, and the tray rewrites it for one load without a restart.
 . (Join-Path $Root 'tray-settings.ps1')
-$PresetArgs = if ($Settings) { @{ Settings = $Settings } } else { @{} }
-$Presets = & (Join-Path $Root 'write-router-presets.ps1') @PresetArgs
+$Presets = & (Join-Path $Root 'write-router-presets.ps1')
 
 # ShareOnNetwork (tray toggle) listens on every IPv4 interface; the firewall decides who gets in (README.md).
 $BindHost = if (Get-TraySetting 'ShareOnNetwork') { '0.0.0.0' } else { '127.0.0.1' }

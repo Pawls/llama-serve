@@ -11,14 +11,16 @@ using System.Web.Script.Serialization;
 
 static class StatusQuery
 {
-    static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(5);
 
     // The body of a 2xx answer to GET `path`; null when the server does not answer in time or answers an error.
-    public static async Task<string> GetBodyAsync(HttpClient http, string path)
+    public static Task<string> GetBodyAsync(HttpClient http, string path) { return GetBodyAsync(http, path, QueryTimeout); }
+
+    public static async Task<string> GetBodyAsync(HttpClient http, string path, TimeSpan timeout)
     {
         try
         {
-            using (var cancel = new CancellationTokenSource(QueryTimeout))
+            using (var cancel = new CancellationTokenSource(timeout))
             using (var response = await http.GetAsync(path, cancel.Token))
             {
                 if (!response.IsSuccessStatusCode) return null;
