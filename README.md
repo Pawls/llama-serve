@@ -317,7 +317,7 @@ when it stops (up to ~20 GB each, 50 GB for the four on 2026-12-05). The **Conte
 Clear is off while ninfer runs, because a running ninfer writes its cache on shutdown over a cleared one. A cache of a
 profile that no longer exists shows under Not used instead. From a terminal: `.\remove-model.ps1 -CachePath <file>`.
 
-**Benchmark columns.** Each model shows the scores its publisher gives on its own page (read 2026-11-27), for the
+**Benchmark columns.** Each model shows the scores its publisher gives on its own page (read 2026-11-27, the newest 2026-12-21), for the
 full-precision model: the quant and drafter lanes this PC runs share that number, and none of it was measured here.
 Sorting by a benchmark's column puts the highest score first and shows a line on what it tests and what a higher
 number means; a score links to the page it came from and its tooltip names the model and harness. The page opens
@@ -325,7 +325,7 @@ sorted by the benchmark the most model families report (GPQA Diamond) until you 
 harnesses, so a few points apart is a tie. A dash means the publisher gives no number: `qwen3-coder-30b` (its card
 shows scores only as an image) and `qwen3.8-fable-q5` (a merge with only third-party runs of other tests). Scores and
 the benchmark descriptions are the `families` and `benchmarks` tables of `model-catalog.json`; a benchmark gets a
-column once three model families report it (the lanes and quants of one model count once). Left out: benchmarks that need images, C-Eval, and scores a publisher measured
+column once two model families report it (the lanes and quants of one model count once). Left out: benchmarks that need images, C-Eval, the math contests AIME and HMMT, and scores a publisher measured
 for someone else's model.
 
 ### Changing a model's settings
