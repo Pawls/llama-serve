@@ -232,15 +232,28 @@ test('scoreOf reads the family score an entry shares with its lanes', () => {
   assert.equal(scoreOf(scored[3], 'gpqa', families), undefined);
 });
 
-test('benchmarkColumns: a column needs three families; the most reported comes first, ties by id', () => {
+test('benchmarkColumns: a column needs two families; the most reported comes first, ties by id', () => {
   const table = structuredClone(families);
   assert.deepEqual(benchmarkColumns(table), ['gpqa', 'swe']);
   table.gamma.scores.extra = { value: 1 };
-  table.alpha.scores.extra = { value: 1 };
   assert.deepEqual(benchmarkColumns(table), ['gpqa', 'swe']);
+  table.alpha.scores.extra = { value: 1 };
+  assert.deepEqual(benchmarkColumns(table), ['gpqa', 'swe', 'extra']);
   table.delta.scores.swe = { value: 1 };
-  assert.deepEqual(benchmarkColumns(table), ['swe', 'gpqa']);
+  assert.deepEqual(benchmarkColumns(table), ['swe', 'gpqa', 'extra']);
   assert.deepEqual(benchmarkColumns({}), []);
+});
+
+test('a benchmark cell links to the page its score was read from, and shows as many decimals as the benchmark asks for', () => {
+  const table = {
+    a: { source: 'https://a.example', measuredOn: 'A', scores: { elo: { value: 1547 }, pct: { value: 42 } } },
+    b: { source: 'https://b.example', measuredOn: 'B', scores: { elo: { value: 1391, source: 'https://other.example' }, pct: { value: 5.6 } } },
+  };
+  const cell = (bench, family) => finder.columnList(table, { elo: { name: 'Elo', decimals: 0 }, pct: { name: 'Percent' } })
+    .find(c => c.bench === bench).cell({ family }, table);
+  assert.deepEqual([cell('elo', 'a').text, cell('elo', 'a').href], ['1547', 'https://a.example']);
+  assert.deepEqual([cell('elo', 'b').text, cell('elo', 'b').href], ['1391', 'https://other.example']);
+  assert.equal(cell('pct', 'a').text, '42.0');
 });
 
 // The shipped table (model-catalog.json): the rules the page and the plan rely on.
@@ -258,13 +271,14 @@ test('model-catalog.json: every scored family names its source page and the mode
       const where = family + ' / ' + bench;
       assert.ok(shipped.benchmarks[bench], where + ': benchmark not described');
       assert.equal(typeof score.value, 'number', where + ': value');
+      if (score.source) assert.match(score.source, /^https:\/\/\S+$/, where + ': source');
     }
   }
 });
 
 test('model-catalog.json: every benchmark with a column says what it tests and what higher means', () => {
   const columns = benchmarkColumns(shipped.families);
-  assert.ok(columns.length > 0, 'no benchmark has three families');
+  assert.ok(columns.length > 0, 'no benchmark has two families');
   assert.deepEqual(Object.keys(shipped.benchmarks).sort(), [...columns].sort(), 'a described benchmark has no column');
   for (const bench of columns) {
     const b = shipped.benchmarks[bench];

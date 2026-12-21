@@ -93,13 +93,13 @@ export function scoreOf(e, bench, families) {
   return families?.[e.family]?.scores?.[bench];
 }
 
-// The benchmarks that get a column: reported by at least three families, the most reported first.
+// The benchmarks that get a column: reported by at least two families (one score compares with nothing), the most reported first.
 export function benchmarkColumns(families) {
   const counts = {};
   for (const row of Object.values(families ?? {})) {
     for (const bench of Object.keys(row.scores ?? {})) counts[bench] = (counts[bench] ?? 0) + 1;
   }
-  return Object.keys(counts).filter(bench => counts[bench] >= 3)
+  return Object.keys(counts).filter(bench => counts[bench] >= 2)
     .sort((a, b) => counts[b] - counts[a] || a.localeCompare(b));
 }
 
@@ -179,13 +179,13 @@ function benchColumn(bench, benchmarks) {
       const score = scoreOf(e, bench, families);
       if (!score) return { text: '–', className: 'bench muted' };
       const family = families[e.family];
-      return { text: score.value.toFixed(1), className: 'bench', href: family.source,
+      return { text: score.value.toFixed(benchmarks?.[bench]?.decimals ?? 1), className: 'bench', href: score.source ?? family.source,
         title: score.value + ' measured on ' + family.measuredOn + (score.setting ? '; ' + score.setting : '')
           + '. Opens the publisher\'s page.' };
     } };
 }
 
-// Every column the catalog supports: the fixed ones, then a benchmark column for each benchmark three families report.
+// Every column the catalog supports: the fixed ones, then a benchmark column for each benchmark two families report.
 export function columnList(families, benchmarks) {
   return [...COLUMNS, ...benchmarkColumns(families).map(bench => benchColumn(bench, benchmarks))];
 }

@@ -24,7 +24,7 @@
     "qwen4-35b-a3b-ud-q4_k_xl": { "family": "qwen4-35b-a3b", "description": "Qwen4 35B-A3B on Strata, UD-Q4_K_XL on GPU 1 alone: 1M context, for when GPU 0 is busy or reserved.", "thinking": "on", "speed": { "code": 235, "prose": 163 } },
     "inkling2-mini-swift": { "family": "swift-inkling-2-mini", "description": "Swift Inkling 2 Mini IQ4_XS on ninfer, GPU 1 alone: Inkling 2 Mini retrained to think less.", "thinking": "on", "speed": { "code": 153, "prose": 109 } }
   },
-  "_families": "quants holds published figures for one quant of that family, read 2026-12-17: kl is the mean KL divergence from the reference (against: BF16, or Q8_0 for Flash-Next), topToken the percent of positions where both pick the same next token. Each publisher used its own test, so compare them within a family only. Published benchmark scores, per family: source is the publisher's page they were read from (checked 2026-11-27), measuredOn the model that page measured (full precision, never the quant this PC runs). A score's setting is the harness or variant the page names. Only the publisher's own numbers for its own model: no score from another publisher's comparison column. A family with no row (qwen3-coder-30b-a3b: its card shows scores only as an image; qwen3.8-fable: third-party runs of other tests; qwen4-35b-a3b-abliterated: only refusal and drift figures) shows dashes.",
+  "_families": "quants holds published figures for one quant of that family, read 2026-12-17: kl is the mean KL divergence from the reference (against: BF16, or Q8_0 for Flash-Next), topToken the percent of positions where both pick the same next token. Each publisher used its own test, so compare them within a family only. Published benchmark scores, per family: source is the publisher's page they were read from (checked 2026-11-27, later ones when added; the last 2026-12-21), measuredOn the model that page measured (full precision, never the quant this PC runs). A score's setting is the harness or variant the page names. Only the publisher's own numbers for its own model, also from its pages for its other models (that score then has its own source): no score from another publisher's comparison column. A family with no row (qwen3-coder-30b-a3b: its card shows scores only as an image; qwen3.8-fable: third-party runs of other tests; qwen4-35b-a3b-abliterated: only refusal and drift figures) shows dashes.",
   "families": {
     "qwen3.8-27b": {
       "source": "https://huggingface.co/Qwen/Qwen3.8-27B", "measuredOn": "Qwen3.8-27B",
@@ -35,7 +35,20 @@
         "terminal-bench-2.1": { "value": 73.0, "setting": "Terminus harness" },
         "swe-bench-pro": { "value": 61.7, "setting": "Claude Code harness" },
         "ifbench": { "value": 79.5 },
-        "deepswe-1.1": { "value": 42.2, "setting": "Claude Code harness" }
+        "deepswe-1.1": { "value": 42.2, "setting": "Claude Code harness" },
+        "nl2repo": { "value": 42.3, "setting": "Claude Code harness" },
+        "coworkbench": { "value": 70.7 },
+        "jobbench": { "value": 33.4 },
+        "agents-last-exam": { "value": 20.4, "setting": "tasks passed in one try" },
+        "swe-bench-multilingual": { "value": 73.8, "setting": "mini-SWE-agent harness", "source": "https://huggingface.co/Qwen/Qwen3.8-Flash-Next" },
+        "toolathlon": { "value": 67.1, "setting": "Toolathlon Verified, tasks passed in one try", "source": "https://huggingface.co/Qwen/Qwen3.8-Flash-Next" },
+        "terminal-bench-4.1": { "value": 5.6, "setting": "run by Artificial Analysis", "source": "https://huggingface.co/Qwen/Qwen4-35B-A3B" },
+        "frontiercode-aa-2.0": { "value": 14.9, "setting": "run by Artificial Analysis", "source": "https://huggingface.co/Qwen/Qwen4-35B-A3B" },
+        "automationbench-aa": { "value": 48.2, "setting": "run by Artificial Analysis", "source": "https://huggingface.co/Qwen/Qwen4-35B-A3B" },
+        "aa-briefcase-1.1": { "value": 1391, "setting": "Elo, run by Artificial Analysis", "source": "https://huggingface.co/Qwen/Qwen4-35B-A3B" },
+        "apex-agents-1.1": { "value": 47.5, "setting": "from the Mercor leaderboard", "source": "https://huggingface.co/Qwen/Qwen4-35B-A3B" },
+        "healthbench-professional": { "value": 29.8, "source": "https://huggingface.co/Qwen/Qwen4-35B-A3B" },
+        "work360": { "value": 37.1, "source": "https://huggingface.co/Qwen/Qwen4-35B-A3B" }
       }
     },
     "qwen3.8-flash-next": {
@@ -46,7 +59,20 @@
         "hle": { "value": 35.9, "setting": "judged by GPT-4o" },
         "swe-bench-pro": { "value": 62.5, "setting": "Claude Code harness" },
         "ifbench": { "value": 81.3 },
-        "deepswe-1.1": { "value": 58.7, "setting": "best of Claude Code and mini-SWE-agent" }
+        "deepswe-1.1": { "value": 58.7, "setting": "best of Claude Code and mini-SWE-agent" },
+        "swe-bench-multilingual": { "value": 81.0, "setting": "mini-SWE-agent harness" },
+        "nl2repo": { "value": 48.1, "setting": "Claude Code harness" },
+        "coworkbench": { "value": 73.9 },
+        "jobbench": { "value": 55.7 },
+        "agents-last-exam": { "value": 24.3, "setting": "tasks passed in one try" },
+        "toolathlon": { "value": 73.5, "setting": "Toolathlon Verified, tasks passed in one try" },
+        "terminal-bench-4.1": { "value": 24.2, "setting": "run by Artificial Analysis", "source": "https://huggingface.co/Qwen/Qwen4-35B-A3B" },
+        "frontiercode-aa-2.0": { "value": 27.1, "setting": "run by Artificial Analysis", "source": "https://huggingface.co/Qwen/Qwen4-35B-A3B" },
+        "automationbench-aa": { "value": 55.9, "setting": "run by Artificial Analysis", "source": "https://huggingface.co/Qwen/Qwen4-35B-A3B" },
+        "aa-briefcase-1.1": { "value": 1567, "setting": "Elo, run by Artificial Analysis", "source": "https://huggingface.co/Qwen/Qwen4-35B-A3B" },
+        "apex-agents-1.1": { "value": 61.0, "setting": "from the Mercor leaderboard", "source": "https://huggingface.co/Qwen/Qwen4-35B-A3B" },
+        "healthbench-professional": { "value": 34.8, "source": "https://huggingface.co/Qwen/Qwen4-35B-A3B" },
+        "work360": { "value": 43.7, "source": "https://huggingface.co/Qwen/Qwen4-35B-A3B" }
       },
       "quants": {
         "Q4_K_XL": { "kl": 0.056, "topToken": 93.09, "against": "Q8_0", "test": "Strata's own set of 5,000 tokens (code, docs, prose, an agent transcript)", "source": "https://github.com/Niko1221/Strata/blob/main/docs/QUANTS.md" },
@@ -56,7 +82,11 @@
     "muse-glimmer-1.5": {
       "source": "https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B", "measuredOn": "Muse Glimmer 1.5 30B, xhigh reasoning",
       "scores": {
-        "deepswe-1.1": { "value": 74.1, "setting": "mini-SWE-agent v2 harness" }
+        "deepswe-1.1": { "value": 74.1, "setting": "mini-SWE-agent v2 harness" },
+        "terminal-bench-4.1": { "value": 34.9, "setting": "run by Artificial Analysis" },
+        "frontiercode-aa-2.0": { "value": 26.2, "setting": "run by Artificial Analysis" },
+        "automationbench-aa": { "value": 65.0, "setting": "run by Artificial Analysis" },
+        "aa-briefcase-1.1": { "value": 1547, "setting": "Elo, run by Artificial Analysis" }
       }
     },
     "ornith-1.5-35b": {
@@ -65,14 +95,25 @@
         "gpqa-diamond": { "value": 89.2 },
         "hle": { "value": 25.6, "setting": "no tools, judged by Claude Opus 4.6" },
         "terminal-bench-2.1": { "value": 67.8, "setting": "Terminus 2 harness (68.5 under Claude Code)" },
-        "swe-bench-pro": { "value": 59.6, "setting": "OpenHands harness" }
+        "swe-bench-pro": { "value": 59.6, "setting": "OpenHands harness" },
+        "swe-bench-multilingual": { "value": 71.4, "setting": "OpenHands harness" },
+        "nl2repo": { "value": 46.2 },
+        "toolathlon": { "value": 48.7, "setting": "Toolathlon Verified, the official evaluation service" }
       }
     },
     "qwen4-35b-a3b": {
       "source": "https://huggingface.co/Qwen/Qwen4-35B-A3B", "measuredOn": "Qwen4-35B-A3B",
       "scores": {
         "gpqa-diamond": { "value": 86.9, "setting": "the page's chart says GPQA; its Qwen3.8 bars match the GPQA Diamond scores above" },
-        "deepswe-1.1": { "value": 61.8 }
+        "deepswe-1.1": { "value": 61.8 },
+        "nl2repo": { "value": 51.7 },
+        "terminal-bench-4.1": { "value": 21.2, "setting": "run by Artificial Analysis" },
+        "frontiercode-aa-2.0": { "value": 16.1, "setting": "run by Artificial Analysis" },
+        "automationbench-aa": { "value": 57.9, "setting": "run by Artificial Analysis" },
+        "aa-briefcase-1.1": { "value": 1486, "setting": "Elo, run by Artificial Analysis" },
+        "apex-agents-1.1": { "value": 59.0, "setting": "from the Mercor leaderboard" },
+        "healthbench-professional": { "value": 47.4 },
+        "work360": { "value": 42.9 }
       },
       "quants": {
         "Q8_K_XL": { "kl": 0.0120, "topToken": 97.97, "against": "BF16", "test": "Strata's golden probe (GGUF_QUANTS in its Qwen4 setup table)", "source": "https://github.com/Niko1221/Strata/blob/main/terminal/strata_control/qwen4_family.py" },
@@ -131,7 +172,7 @@
       }
     }
   },
-  "_benchmarks": "One row per benchmark a family reports. name is the column header, tests what it asks of the model, higher what a larger number means. Left out on purpose: benchmarks that need images (ERQA, OmniDocBench, CharXiv), C-Eval (a Chinese-language exam) and any benchmark fewer than three families report.",
+  "_benchmarks": "One row per benchmark a family reports. name is the column header, tests what it asks of the model, higher what a larger number means. Left out on purpose: benchmarks that need images (ERQA, OmniDocBench, CharXiv), C-Eval (a Chinese-language exam), the math contests AIME and HMMT (only the Swift fine-tunes report them) and any benchmark fewer than two families report.",
   "benchmarks": {
     "gpqa-diamond": {
       "name": "GPQA Diamond",
@@ -173,6 +214,81 @@
       "tests": "113 long software tasks written for the benchmark (so not in any training data) across 91 open-source repositories in five languages, done alone in a sandbox and graded by hand-written checks of behavior.",
       "higher": "Higher means more tasks completed: better at large, many-file changes without help. The set is small and the agent program changes the score a lot.",
       "about": "https://arxiv.org/abs/2607.07946"
+    },
+    "swe-bench-multilingual": {
+      "name": "SWE-bench Multiling.",
+      "tests": "SWE-bench Multilingual: 300 real GitHub issues in nine languages other than Python (C, C++, Go, Java, JavaScript, TypeScript, PHP, Ruby, Rust).",
+      "higher": "Higher means more issues fixed so the project's tests pass: repository work that holds up outside Python."
+    },
+    "jobbench": {
+      "name": "JobBench",
+      "tests": "Office work across 35 occupations: each task is a folder of mixed reference files from which the agent must produce a finished deliverable, graded against a checklist of facts.",
+      "higher": "Higher means more of each checklist met: better at finding and reconciling information in documents and writing up the result. Not a coding test.",
+      "about": "https://arxiv.org/abs/2605.26329"
+    },
+    "nl2repo": {
+      "name": "NL2Repo",
+      "tests": "Building a whole installable Python library from one requirements document and an empty folder, checked by the share of tests that pass.",
+      "higher": "Higher means more of each library works: better at designing and finishing a project from nothing over a long session.",
+      "about": "https://arxiv.org/abs/2512.12730"
+    },
+    "coworkbench": {
+      "name": "CoWorkBench",
+      "tests": "Long office tasks in computer science, finance, law, medicine and other fields. Qwen's own in-house test, so only Qwen models have a score.",
+      "higher": "Higher means better at long office jobs, by Qwen's own measure. Not a coding test."
+    },
+    "agents-last-exam": {
+      "name": "Agents' Last Exam",
+      "tests": "Long real-world work tasks across 55 fields, made with industry experts, whose results can be checked. The set keeps growing: Muse Glimmer's page reports v1.1, which is left out because Qwen names no version and the scores do not match.",
+      "higher": "Higher means more tasks completed: better at long professional jobs without help.",
+      "about": "https://arxiv.org/abs/2606.05405"
+    },
+    "toolathlon": {
+      "name": "Toolathlon",
+      "tests": "108 multi-step tasks across 32 apps (calendars, Notion, shops, Kubernetes) and 604 tools, about 20 turns each, checked by the state the apps end up in.",
+      "higher": "Higher means more tasks completed: better at calling the right tools in the right order.",
+      "about": "https://arxiv.org/abs/2510.25726"
+    },
+    "terminal-bench-4.1": {
+      "name": "Terminal-Bench 4.1",
+      "tests": "66 long terminal tasks, all different from version 2.1's, about three quarters outside ordinary software work (science, ML systems, operations, security).",
+      "higher": "Higher means more tasks completed. Much harder than 2.1, so never compare the two columns.",
+      "about": "https://www.vals.ai/benchmarks/terminal-bench-4-1"
+    },
+    "frontiercode-aa-2.0": {
+      "name": "FrontierCode 2.0",
+      "tests": "132 private coding tasks in real open-source repositories, graded with a checklist on whether a maintainer would merge the change.",
+      "higher": "An average with partial credit, zero when a must-have fails, so not a share of changes merged. Higher means code that fits the project better, not only code that passes tests.",
+      "about": "https://artificialanalysis.ai/evaluations/frontiercode-2-0"
+    },
+    "automationbench-aa": {
+      "name": "AutomationBench",
+      "tests": "Business workflows across several apps (CRM, inbox, calendar, chat) through their REST APIs, with rules to follow and misleading records; graded on whether the right data ended up in the right place.",
+      "higher": "The share of objectives met without breaking a rule, so not a share of workflows finished. Higher means better at finding and calling unfamiliar APIs while following a policy.",
+      "about": "https://artificialanalysis.ai/evaluations/automationbench-aa"
+    },
+    "aa-briefcase-1.1": {
+      "name": "AA-Briefcase (Elo)", "decimals": 0,
+      "tests": "91 office tasks from four multi-week projects with thousands of input files; the results are spreadsheets, presentations and memos.",
+      "higher": "A rating, not a percentage: it combines a checklist with head-to-head comparisons of analysis and presentation. Higher means better finished work.",
+      "about": "https://artificialanalysis.ai/evaluations/aa-briefcase"
+    },
+    "apex-agents-1.1": {
+      "name": "APEX-Agents 1.1",
+      "tests": "Long jobs across several apps, written by investment banking analysts, management consultants and corporate lawyers, done in a workspace with files and tools.",
+      "higher": "Higher means more jobs done right: better at finished professional work from many documents.",
+      "about": "https://arxiv.org/abs/2601.14242"
+    },
+    "healthbench-professional": {
+      "name": "HealthBench Prof.",
+      "tests": "525 conversations written by physicians (care questions, medical writing, research), each graded against its own checklist agreed by three or more physicians.",
+      "higher": "Higher means answers closer to what physicians want to see. Medical work only.",
+      "about": "https://arxiv.org/abs/2604.27470"
+    },
+    "work360": {
+      "name": "Work360",
+      "tests": "Industrial and professional workflows. Qwen's own in-house test, so only Qwen models have a score.",
+      "higher": "Higher means better at such workflows, by Qwen's own measure."
     }
   }
 }
