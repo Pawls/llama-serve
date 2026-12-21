@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
@@ -14,6 +15,7 @@ sealed partial class TrayApp
     static readonly TimeSpan ScriptTimeout = TimeSpan.FromSeconds(60);
     static readonly TimeSpan RouterPresetsRetry = TimeSpan.FromMinutes(1);
     static readonly TimeSpan FitInterval = TimeSpan.FromSeconds(10);
+    static readonly TimeSpan UnfitUnloadWait = TimeSpan.FromSeconds(30);
 
     // ---- Which settings ----
 
@@ -61,9 +63,10 @@ sealed partial class TrayApp
     }
 
     // The start script's argument for a set; nothing when it is the saved one (or null), which the scripts read themselves.
-    string SettingsArgument(string engine, string id, Dictionary<string, object> settings)
+    // Compared as the scripts read the saved set, without values that equal the built-in ones.
+    async Task<string> SettingsArgumentAsync(string engine, string id, Dictionary<string, object> settings)
     {
-        if (settings == null || LoadSettings.Same(settings, LoadSettings.Saved(root, engine, id))) return "";
+        if (settings == null || LoadSettings.Same(settings, await SavedSettingsAsync(engine, id))) return "";
         return " -Settings \"" + LoadSettings.WriteOnce(root, engine, id, settings) + "\"";
     }
 
@@ -154,20 +157,24 @@ sealed partial class TrayApp
 
     // ---- The router's preset file ----
 
-    bool routerSettingsBusy;               // a load is changing the file: the poll must not put it back meanwhile
+    readonly SemaphoreSlim routerSettingsGate = new SemaphoreSlim(1);   // one change of the file at a time: a load's, or the poll putting it back
     DateTime routerSavedApplied;           // the saved file's time when the router last read the presets
+    DateTime routerPresetsApplied;         // presets.ini's, the same
     DateTime routerPresetsRetryAt;
+
+    DateTime PresetsWritten() { return File.GetLastWriteTimeUtc(Path.Combine(root, "presets.ini")); }
 
     // Rewrites logs\presets.run.ini and has the router read it, which unloads a loaded model whose preset changed.
     async Task<string> ReloadRouterPresetsAsync(string argument)
     {
-        DateTime saved = File.GetLastWriteTimeUtc(LoadSettings.SavedPath(root));
+        DateTime saved = File.GetLastWriteTimeUtc(LoadSettings.SavedPath(root)), presets = PresetsWritten();
         string error = await Task.Run(() => HiddenScript.Run(root, "write-router-presets.ps1", argument, ScriptTimeout));
         if (error != null) return error;
         List<ModelInfo> latest = await client.ReloadPresetsAsync();
         routerChanges++;
         if (latest == null) return "The router did not read its changed presets.";
         routerSavedApplied = saved;
+        routerPresetsApplied = presets;
         Apply(latest);
         return null;
     }
@@ -176,7 +183,7 @@ sealed partial class TrayApp
     // this feature) restarts on it.
     async Task<string> ApplyRouterSettingsAsync(string id, Dictionary<string, object> settings)
     {
-        if (RunsWith("router", id, settings) && LoadSettings.Outdated(root, "router").Count == 0) return null;
+        if (RunsWith("router", id, settings) && LoadSettings.Outdated(root, "router").Count == 0 && PresetsWritten() == routerPresetsApplied) return null;
         if (!ServerProcesses.RouterOnGeneratedPresets())
         {
             if (await StopRouterAsync() != 0) return "The router did not stop cleanly. Check Task Manager.";
@@ -184,32 +191,34 @@ sealed partial class TrayApp
             string up = await WaitForRouterAsync();
             if (up != null) return up;
         }
-        return await ReloadRouterPresetsAsync(SettingsArgument("router", id, settings).Trim());
+        return await ReloadRouterPresetsAsync((await SettingsArgumentAsync("router", id, settings)).Trim());
     }
 
     // Called by every poll. A one-load change leaves the file once its model is unloaded, so a client's next request
-    // gets the saved settings, and a new save reaches the router. Never while an affected model is up: the
-    // reload would unload it.
+    // gets the saved settings, and a new save or an edit of presets.ini reaches the router. Never while an affected model
+    // is up (after an edit, any model): the reload would unload it.
     void KeepRouterPresetsCurrent()
     {
-        if (routerSettingsBusy || requestedModel != null || !IsAnswering(state) || DateTime.Now < routerPresetsRetryAt) return;
+        if (routerSettingsGate.CurrentCount == 0 || requestedModel != null || !IsAnswering(state) || DateTime.Now < routerPresetsRetryAt) return;
         DateTime saved = File.GetLastWriteTimeUtc(LoadSettings.SavedPath(root));
-        if (LoadSettings.RunningOnce(root, "router") == null && saved == routerSavedApplied) return;
+        if (routerPresetsApplied == default(DateTime)) routerPresetsApplied = PresetsWritten();   // the router was up before the tray
+        bool edited = PresetsWritten() != routerPresetsApplied;
+        if (!edited && LoadSettings.RunningOnce(root, "router") == null && saved == routerSavedApplied) return;
         List<string> outdated = LoadSettings.Outdated(root, "router");
-        if (outdated.Count == 0)
+        if (!edited && outdated.Count == 0)
         {
             if (LoadSettings.RunningOnce(root, "router") == null) routerSavedApplied = saved;
             return;
         }
-        if (outdated.Any(id => HoldsModel("router", id))) return;
+        if (edited ? activeModel != null : outdated.Any(id => HoldsModel("router", id))) return;
         if (!ServerProcesses.RouterOnGeneratedPresets())   // it reads nothing the tray writes; the next load from the tray restarts it
         {
             routerPresetsRetryAt = DateTime.Now + RouterPresetsRetry;
             return;
         }
-        routerSettingsBusy = true;
         RunAction(async () =>
         {
+            await routerSettingsGate.WaitAsync();   // free, checked above on this thread
             try
             {
                 string error = await ReloadRouterPresetsAsync("");
@@ -217,7 +226,7 @@ sealed partial class TrayApp
                 routerPresetsRetryAt = DateTime.Now + RouterPresetsRetry;
                 Notify("The router's settings could not be put back: " + error, ToolTipIcon.Warning);
             }
-            finally { routerSettingsBusy = false; }
+            finally { routerSettingsGate.Release(); }
         });
     }
 
@@ -230,14 +239,17 @@ sealed partial class TrayApp
     bool fitStarted;           // a model already loaded when the tray starts is only watched, never unloaded
     DateTime fitReadAt;
     string fitFailedEngine, fitFailure;   // the last load that did not fit
+    string fitFailedKey;                  // its model: not checked again while the engine still lists it
 
     // Forgets the last verdict: a load is about to start.
     void ExpectLoad()
     {
         fitKey = null;
         fitPassed = false;
-        fitFailedEngine = fitFailure = null;
+        ForgetFitFailure();
     }
+
+    void ForgetFitFailure() { fitFailedEngine = fitFailure = fitFailedKey = null; }
 
     string LoadedKey()
     {
@@ -246,10 +258,11 @@ sealed partial class TrayApp
         return ninferState == NinferState.Ready ? "ninfer:" + ninfer.Model : null;
     }
 
-    // For a load that has finished on `engine`: "" when it fits, why not when it does not, null until it was checked.
+    // For a load that has finished on `engine`: "" when it fits, why not when it does not, null until it was checked
+    // and, when it does not fit, unloaded.
     string FitVerdict(string engine)
     {
-        if (fitFailedEngine == engine) return fitFailure;
+        if (fitFailedEngine == engine) return fitReading ? null : fitFailure;
         return fitKey != null && fitKey.StartsWith(engine + ":") && fitPassed ? "" : null;
     }
 
@@ -260,12 +273,13 @@ sealed partial class TrayApp
         if (key != fitKey)
         {
             fitKey = key;
+            fitFailedKey = null;
             fitPassed = !fitStarted;
             fitWarned = false;
             fitReadAt = DateTime.MinValue;
         }
         fitStarted = true;
-        if (key == null || fitReading || (fitPassed && DateTime.Now - fitReadAt < FitInterval)) return;
+        if (key == null || key == fitFailedKey || fitReading || (fitPassed && DateTime.Now - fitReadAt < FitInterval)) return;
         fitReading = true;
         RunAction(async () =>
         {
@@ -291,11 +305,12 @@ sealed partial class TrayApp
         {
             fitPassed = true;
             fitWarned = false;
-            fitFailedEngine = fitFailure = null;
+            ForgetFitFailure();
         }
         else if (!fitPassed)
         {
             fitFailedEngine = engine;
+            fitFailedKey = key;
             fitFailure = GpuFit.Message(model, displaced.Value) + " It was unloaded. Close what else uses the card, or load it with a smaller context.";
             WriteSwitchLog(fitFailure);
             Notify(fitFailure, ToolTipIcon.Error);
@@ -313,7 +328,10 @@ sealed partial class TrayApp
         if (engine == "router")
         {
             requestedModel = null;   // its toast has been shown
+            string id = activeModel == null ? null : activeModel.Id;
             await UnloadAsync();
+            // The router answers before the model's process has exited.
+            await WaitForAsync(() => HoldsModel("router", id) ? null : "", UnfitUnloadWait, "");
         }
         else if (engine == "ninfer") await StopNinferAsync();
         else if (!await UnloadStrataAsync(null)) await StopStrataAsync(StrataStopFailure);   // it refuses while a reply runs

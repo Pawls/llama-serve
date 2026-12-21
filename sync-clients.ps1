@@ -22,7 +22,7 @@ if ($Engine -eq 'router') {
     $model = (Get-RouterModels $Presets)[$Id]
     if ($model) {
         Set-LoadSettings 'router' $model (Get-SavedSettings 'router' $Id $model $Saved)
-        $null = Set-VsCodeContext $VsCodeModels $Id 8410 $model['ctx-size']
+        $null = Set-VsCodeContext $VsCodeModels $Id 8410 (Get-RouterContext $model)
     }
 }
 elseif ($Engine -eq 'ninfer') {

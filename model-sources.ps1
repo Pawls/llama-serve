@@ -3,6 +3,7 @@
 #   Get-RouterPresets <presets.ini>       ordered id -> @{ flag = value } per preset section ([*] left out)
 #   Get-RouterModels <presets.ini>        the same with [*]'s values under each preset's own
 #   Get-RouterEfforts <preset>            the thinking levels its chat template takes
+#   Get-RouterContext <preset>            the context one conversation gets
 #   Get-StrataConfigs <StrataDir>         one row per strata-<size>.json that has a run-<size>.bat (what
 #                                         start-strata.ps1 -Model <size> accepts), in file-name order
 #   Get-NinferProfiles <ninfer-profiles.json> one row per profile, the default first
@@ -48,6 +49,9 @@ function Get-RouterEfforts($Preset) {
     if ($Preset['reasoning'] -eq 'off' -or [string]$Preset['chat-template-kwargs'] -notmatch 'reasoning_effort') { return }
     'low', 'medium', 'xhigh'
 }
+
+# llama-server divides ctx-size among its slots.
+function Get-RouterContext($Preset) { [math]::Floor([int]$Preset['ctx-size'] / [math]::Max(1, [int]$Preset['parallel'])) }
 
 function Get-RouterPaths($Preset) {
     @($Preset['model'], $Preset['mmproj'], $Preset['spec-draft-model']) | Where-Object { $_ }

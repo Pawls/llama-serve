@@ -1147,9 +1147,13 @@ sealed partial class TrayApp : ApplicationContext
             .Select(name => File.GetLastWriteTimeUtc(Path.Combine(root, name))).Max();
         if (modelFilesStamp == default(DateTime)) { modelFilesStamp = stamp; return; }
         if (stamp == modelFilesStamp) return;
+        try
+        {
+            ReloadModelLists();
+            if (switchTargets != null) switchTargets = BuildSwitchTargets();
+        }
+        catch (IOException) { return; }   // an editor still holds the file: the next poll reads it
         modelFilesStamp = stamp;
-        ReloadModelLists();
-        if (switchTargets != null) switchTargets = BuildSwitchTargets();
     }
 
     // After remove-model.ps1 changed presets.ini, a Strata config or ninfer-profiles.json. The router's own list
@@ -1689,13 +1693,13 @@ sealed partial class TrayApp : ApplicationContext
     // Gives `id` its settings (null leaves them) and asks the router to load it. Null once the request is sent.
     async Task<string> LoadRouterModelAsync(string id, Dictionary<string, object> settings)
     {
-        routerSettingsBusy = true;
+        await routerSettingsGate.WaitAsync();
         try
         {
             string error = settings == null ? null : await ApplyRouterSettingsAsync(id, settings);
             return error ?? await TryLoadAsync(id);
         }
-        finally { routerSettingsBusy = false; }
+        finally { routerSettingsGate.Release(); }
     }
 
     // Asks the router to load `id`, after unloading Strata's model. Null once the request is sent (the router
@@ -1801,6 +1805,7 @@ sealed partial class TrayApp : ApplicationContext
     void StartRouter()
     {
         routerYieldedToNinfer = false;   // start-router.ps1 stops ninfer
+        routerPresetsApplied = PresetsWritten();
         routerProcess.Start();
         startRequestedAt = DateTime.Now;
         ShowState(RouterState.Starting);
@@ -1891,7 +1896,7 @@ sealed partial class TrayApp : ApplicationContext
             // start-strata.ps1 would stop ninfer too; stopping it here first brings back the router it displaced.
             if (ninferState != NinferState.Stopped) await StopNinferAsync();
             // start-strata.ps1 unloads the router's model before Strata takes the GPUs.
-            string argument = SettingsArgument("strata", size.Script, settings);
+            string argument = await SettingsArgumentAsync("strata", size.Script, settings);
             LoadSettings.ForgetRunning(root, "strata");
             ExpectLoad();
             strataProcess.Start("-Model " + size.Script + argument);
@@ -1996,13 +2001,13 @@ sealed partial class TrayApp : ApplicationContext
             }
             routerYieldedToNinfer = true;
         }
-        LaunchNinfer(model, settings);
+        await LaunchNinferAsync(model, settings);
     }
 
     // Null settings: the saved ones.
-    void LaunchNinfer(NinferModel model, Dictionary<string, object> settings)
+    async Task LaunchNinferAsync(NinferModel model, Dictionary<string, object> settings)
     {
-        string argument = SettingsArgument("ninfer", model.Script, settings);
+        string argument = await SettingsArgumentAsync("ninfer", model.Script, settings);
         LoadSettings.ForgetRunning(root, "ninfer");
         ExpectLoad();
         ninferProcess.Start("-Model " + model.Script + argument);

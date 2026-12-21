@@ -30,6 +30,7 @@ sealed class LoadSettingsDialog : Form
         {
             var box = Field as CheckBox;
             if (box != null) box.Checked = value is bool && (bool)value;
+            else if (value == null && Field is ComboBox) ((ComboBox)Field).SelectedIndex = -1;   // Text = "" keeps a DropDownList's selection
             else Field.Text = value == null ? "" : LoadSettings.Text(value);
         }
     }

@@ -35,16 +35,17 @@ Clients that consume these servers (none of their configs are in this repo):
   the `strata` provider in that file, ninfer the `ninfer` provider (port 8412). The file holds an API key field; do not
   print it. `extensions` in `~\.pi\agent\settings.json` loads [clients/pi/strata-context.ts](./clients/pi/strata-context.ts)
   from this repo: it sets the active Strata model's context window from `/health`, so the shared Qwen4 entry keeps 1M
-  in `models.json`.
+  in `models.json`. `sync-clients.ps1` keeps a ninfer entry's `contextWindow` there at the saved context.
 - **Hermes**: `hermes --provider llama-router` (effort via `/reasoning low|medium|xhigh`; other values are an HTTP 500
   unless the `pawl-patches` plugin clamps them) and `hermes --provider strata`. No ninfer provider.
 - **VS Code chat**: `%APPDATA%\Code\User\chatLanguageModels.json`, generated from `presets.ini`; a new preset needs an
-  entry. The **Strata** and **ninfer** groups were added by hand; [sync-strata-size.ps1](./sync-strata-size.ps1) keeps
-  one number in it, the Qwen4 Strata entry's `maxInputTokens`.
+  entry. The **Strata** and **ninfer** groups were added by hand; one number per entry,
+  `maxInputTokens`, is kept by script: [sync-strata-size.ps1](./sync-strata-size.ps1) sets the started Strata size's,
+  [sync-clients.ps1](./sync-clients.ps1) a router preset's or ninfer profile's when its settings are saved in the tray or finder.
 - **opencode**: `~\.config\opencode\opencode.jsonc` has no model discovery, so [sync-opencode.ps1](./sync-opencode.ps1)
   regenerates its three providers (router, Strata, ninfer) from `presets.ini`, `F:\AI\strata\terminal\strata-*.json` and
   `ninfer-profiles.json`. Rerun it after changing any of them; opencode reloads the file by itself. It turns opencode's
-  background compaction off per model (a 1 s cache ttl) for every one-slot model.
+  background compaction off per model (a 1 s cache ttl) for every one-slot model but ninfer's, which accept only a 30m ttl.
 - **agentmemory** (opencode's cross-session memory, :3111): global npm install of `@agentmemory/agentmemory` (0.9.35),
   started at sign-in by the scheduled task `agentmemory`; no LLM provider, so it makes no model calls. **MCP only since
   2026-12-08:** opencode reaches it through the `agentmemory` entry under `mcp` in `opencode.jsonc` (tools

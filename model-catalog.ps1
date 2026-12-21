@@ -94,7 +94,7 @@ foreach ($id in $routerPresets.Keys) {
     $devices = @($p['device'], $p['spec-draft-device']) | Where-Object { $_ }
     $gpu1 = $p['device'] -and -not ($devices | Where-Object { $_ -ne 'CUDA1' })
     $drafter = switch ($p['spec-type']) { 'draft-mtp' { 'mtp' } 'draft-dflash' { 'dflash' } 'draft-dflash2' { 'dflash' } default { $null } }
-    Add-Entry (New-Entry $id 'router' $id ([int]$p['ctx-size']) ([bool]$p['mmproj']) $gpu1 (Get-RouterThinking $p) $drafter $p['model']) (Get-RouterPaths $p) @() (Get-SettingRows 'router' $id $builtIn)
+    Add-Entry (New-Entry $id 'router' $id (Get-RouterContext $p) ([bool]$p['mmproj']) $gpu1 (Get-RouterThinking $p) $drafter $p['model']) (Get-RouterPaths $p) @() (Get-SettingRows 'router' $id $builtIn)
 }
 foreach ($s in Get-StrataConfigs $StrataDir $Saved) {
     Add-Entry (New-Entry $s.Size 'strata' $s.ModelName $s.Context $s.Vision $s.Gpu1 $null $null $s.Weights) $s.Paths $s.Extras (Get-SettingRows 'strata' $s.Size $s.Model)

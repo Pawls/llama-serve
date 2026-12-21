@@ -116,6 +116,13 @@ static class LoadSettings
         return a.Count == b.Count && a.All(pair => b.ContainsKey(pair.Key) && SameValue(pair.Value, b[pair.Key]));
     }
 
+    // Whether a running server can serve a load as it is. A request that names no settings (null) takes a loaded model as
+    // it runs; an unloaded one must run with the saved settings, or the server starts again with them.
+    public static bool KeepsServer(bool loaded, Dictionary<string, object> asked, Dictionary<string, object> running, Dictionary<string, object> saved)
+    {
+        return (asked == null && loaded) || Same(asked ?? saved, running);
+    }
+
     // The JSON object in a file; empty when the file is missing or holds something else.
     static Dictionary<string, object> ReadObject(string path)
     {

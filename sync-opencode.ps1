@@ -82,7 +82,7 @@ foreach ($id in $routerPresets.Keys) {
     $effort = if ($levels) { [ordered]@{ supported = $true; effort = $levels } }
     $fallback = ($id -replace '-', ' ') + ' (router)'
     $name = (Get-OldName 'llama-router' $id) ?? $fallback
-    $router[$id] = New-Model $name ([int]$p['ctx-size']) ([bool]$p['mmproj']) $effort (Get-FileOutputLimit $p['model'])
+    $router[$id] = New-Model $name (Get-RouterContext $p) ([bool]$p['mmproj']) $effort (Get-FileOutputLimit $p['model'])
 }
 
 # Strata: one entry per model id; :8411 serves the loaded size (AGENTS.md § Strata). Sizes that share an id (Qwen4's)

@@ -203,11 +203,11 @@ What it does with a request, and what it will not do:
   `headers.Authorization` is `Bearer {file:F:/AI/llama-serve/logs/switchboard-token}`, which opencode reads when it loads
   the config. (`settings.apiKey` with `{file:}` sent no request at all in opencode 2.4.1; the header does.) The front
   door must be ticked in the tray. Add `--archived` to `opencode run` for scripted runs.
-- **Background compaction in opencode: only on the 3-slot sizes.** opencode writes the compaction summary in the
+- **Background compaction in opencode: only on the 3-slot sizes and ninfer.** opencode writes the compaction summary in the
   background as a session nears its limit; on a one-slot server that request blocks the live turn. The global switch
-  (`compaction.background`) is not per model, so `sync-opencode.ps1` removes it and gives every one-slot entry
+  (`compaction.background`) is not per model, so `sync-opencode.ps1` removes it and gives every one-slot router and Strata entry
   `"settings": { "cache": { "ttl": "1s" } }`: opencode skips the summary when the last reply is older than the ttl less
-  30 s (read from opencode 2.4.5's code). Only the three 3-slot sizes, `strata/qwen4-35b-a3b-q8-par3`,
+  30 s (read from opencode 2.4.5's code). ninfer's entries get `30m`, the only ttl it accepts, so opencode compacts them in the background. Of Strata's sizes only the three 3-slot sizes, `strata/qwen4-35b-a3b-q8-par3`,
   `strata/qwen4-35b-a3b-swift-q8-par3` and `strata/qwen4-35b-a3b-q6-par3`, go without, so with all 3 slots busy a summary waits for one. Seen in Strata's log 2026-12-10, on a session of ~180k tokens: the 3-slot size's entry
   sent a summary request beside the reply, a one-slot entry on the same server sent only the reply. Compaction at the
   limit itself is unchanged on every model.
@@ -357,6 +357,10 @@ front door takes these values from the network.
 - A one-load change on ninfer leaves the profile's saved context cache file alone. Saving another KV format clears it once.
 - The router gets a restored or newly saved setting once the model it is for is unloaded; reloading earlier would unload it.
 - Starting Strata by running `run-<size>.bat` uses the built-in settings.
+- A Strata size with changed settings runs on a copy of its config that every start writes again, so a change made in
+  Strata's own Settings page for such a size is lost. Change it here, or in `F:\AI\strata\terminal\strata-<size>.json`.
+- With more than one slot, the router divides the context among them, and the clients get one slot's share.
+- An edit of `presets.ini` reaches the running router by itself once no model is loaded, or at the next load.
 
 **A model that does not fit fails to load.** Alone on a card, a model that is too big is refused by CUDA. When another
 program holds part of the card, Windows lets both in and moves one of them out, and the model used to run several times
@@ -370,7 +374,7 @@ No two-GPU model has been read yet.
 
 ### Using it from VS Code chat
 
-VS Code's own chat lists every router preset (group **llama.cpp Router**) and Strata (group **Strata**) in its model picker. They come from VS Code's custom endpoint provider, configured in `%APPDATA%\Code\User\chatLanguageModels.json`. That file was generated from `presets.ini` on 2026-10-04: image support and context sizes come from each preset, and tool calling is on for all. After adding a preset, add its entry there too, or regenerate the file. One number in it is kept by script: `maxInputTokens` of the Qwen4 Strata entry follows the Strata size last started (`sync-strata-size.ps1`; [Using the front door](#using-the-front-door), "Equal ids").
+VS Code's own chat lists every router preset (group **llama.cpp Router**) and Strata (group **Strata**) in its model picker. They come from VS Code's custom endpoint provider, configured in `%APPDATA%\Code\User\chatLanguageModels.json`. That file was generated from `presets.ini` on 2026-10-04: image support and context sizes come from each preset, and tool calling is on for all. After adding a preset, add its entry there too, or regenerate the file. One number per entry is kept by script, so a hand edit of it does not last: `maxInputTokens`. A Strata start sets the started size's (`sync-strata-size.ps1`; [Using the front door](#using-the-front-door), "Equal ids"), and saving a router preset's or ninfer profile's settings sets that entry's (`sync-clients.ps1`).
 
 ### Start, stop, restart
 
