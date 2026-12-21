@@ -1,6 +1,6 @@
 # Starts ninfer at 127.0.0.1:8412, after stopping Strata and the router. Ready in 8-15 s.
 #   .\start-ninfer.ps1                  the first profile in ninfer-profiles.json (Swift Inkling 2 Mini on GPU 1)
-#   .\start-ninfer.ps1 -Model <profile> a profile of ninfer-profiles.json, e.g. inkling2-mini-swift, inkling2-mini-q8
+#   .\start-ninfer.ps1 -Model <profile> a profile of ninfer-profiles.json, e.g. inkling2-mini-swift
 #   .\start-ninfer.ps1 -Build <folder>  another ninfer-all build folder under F:\AI\ninfer-3090, for an upgrade A/B
 #   .\start-ninfer.ps1 -Settings <file> this start's changed settings instead of the saved ones (README § Changing a
 #                                       model's settings); it leaves the profile's context cache file alone
@@ -11,7 +11,8 @@
 # The router must be stopped, not just unloaded: any client request would load a two-GPU preset beside ninfer.
 # See README § ninfer-3090 and § Inkling 2 Mini.
 param([string]$Model, [string]$Build, [switch]$WhatIf, [string]$Settings,
-    [string]$Saved = (Join-Path $PSScriptRoot 'load-settings.saved.json'))
+    [string]$Saved = (Join-Path $PSScriptRoot 'load-settings.saved.json'),
+    [string]$ProfilesFile = (Join-Path $PSScriptRoot 'ninfer-profiles.json'))
 $ErrorActionPreference = 'Stop'
 
 $NinferDir = 'F:\AI\ninfer-3090'
@@ -21,9 +22,9 @@ if ($Build) { $InklingBuild = $Build }
 # The KV cache (format from the profile's --kv-dtype, else MXFP8; README § The rk8v4 cache) stays whole on the first device,
 # so context is bounded by GPU 1.
 # Two GPUs divide only the routed experts (--tensor-parallel); the split puts most of them on GPU 0 to leave GPU 1
-# room for the cache. Measured 2026-11-23 (README § Inkling 2 Mini), GPU 1 / GPU 0 with the desktop: q8 21.8 / 15.6 GiB;
+# room for the cache. No installed profile does. Measured 2026-11-23 (README § Inkling 2 Mini), GPU 1 / GPU 0 with the desktop: q8 21.8 / 15.6 GiB;
 # on the 2026-11-25.3 build 21,790 / 17,242 MiB (README § ninfer-all 2026-11-25.3).
-$Profiles = (Get-Content (Join-Path $PSScriptRoot 'ninfer-profiles.json') -Raw | ConvertFrom-Json -AsHashtable).profiles
+$Profiles = (Get-Content $ProfilesFile -Raw | ConvertFrom-Json -AsHashtable).profiles
 if (-not $Model) { $Model = @($Profiles.Keys)[0] }
 $LogDir = Join-Path $PSScriptRoot 'logs'
 $Log    = Join-Path $LogDir 'ninfer.log'

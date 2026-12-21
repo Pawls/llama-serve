@@ -71,7 +71,6 @@ every request found its hidden code.
 | `qwen4-35b-a3b-custom-swift-q8-k-xl` | 962 | 922 | 1,940 |
 | `qwen4-35b-a3b-custom-abliterated-q8-k-xl` | 958 | 917 | 1,936 |
 | `qwen4-35b-a3b-swift-q8-par3` | 1,571 | 1,268 | 846 |
-| `inkling2-mini-q8` | 8,033 | 8,019 | 1,853 |
 
 - [ ] For each entry with a `gpu0Free` estimate, router preset and two-GPU ninfer profile: load it, wait for health,
   record `nvidia-smi --query-gpu=memory.free` for GPU 0 with the desktop only and after one 128k request; write the latter as `mib` (drop `estimate`) with a dated note.

@@ -12,7 +12,7 @@ configs, launch scripts and a tray app. It does not contain any inference engine
 
 | | The router | Strata | ninfer-all |
 |---|---|---|---|
-| What | llama.cpp's `llama-server` in router mode, serving [presets.ini](./presets.ini) | A separate engine for Qwen3.8-Flash-Next (125B MoE) and variants, Swift 1.5, Unsloth 4-bit, and Qwen4-35B-A3B | iamwavecut/ninfer-all (the ninfer-3090 line): Swift Inkling 2 Mini, Inkling Q8 |
+| What | llama.cpp's `llama-server` in router mode, serving [presets.ini](./presets.ini) | A separate engine for Qwen3.8-Flash-Next (125B MoE) and variants, Swift 1.5, Unsloth 4-bit, and Qwen4-35B-A3B | iamwavecut/ninfer-all (the ninfer-3090 line): Swift Inkling 2 Mini |
 | Port | `http://127.0.0.1:8410` | `http://127.0.0.1:8411` | `http://127.0.0.1:8412` |
 | Where | `F:\AI\llama.cpp\b13494\llama-server.exe` (`$Build` in [start-router.ps1](./start-router.ps1)) | `F:\AI\strata` (code), `F:\AI\Strata-data` (`models\`, `packs\`, `mtp\`, `dflash2\`) | `F:\AI\ninfer-3090\<build>` (`$InklingBuild` in [start-ninfer.ps1](./start-ninfer.ps1)), `.ninfer` weights in its `models\` |
 | Loading | On demand, one model at a time (`--models-max 1`), 15-60 s | One model, ~30-60 s, ~40 GB RAM pinned | 8-15 s |
@@ -37,7 +37,8 @@ Clients that consume these servers (none of their configs are in this repo):
   from this repo: it sets the active Strata model's context window from `/health`, so the shared Qwen4 entry keeps 1M
   in `models.json`. `sync-clients.ps1` keeps a ninfer entry's `contextWindow` there at the saved context.
 - **Hermes**: `hermes --provider llama-router` (effort via `/reasoning low|medium|xhigh`; other values are an HTTP 500
-  unless the `pawl-patches` plugin clamps them) and `hermes --provider strata`. No ninfer provider.
+  unless the `pawl-patches` plugin clamps them) and `hermes --provider strata`. No ninfer provider: it reaches
+  Swift Inkling through its front-door provider (`llama-serve`, :8409).
 - **VS Code chat**: `%APPDATA%\Code\User\chatLanguageModels.json`, generated from `presets.ini`; a new preset needs an
   entry. The **Strata** and **ninfer** groups were added by hand; one number per entry,
   `maxInputTokens`, is kept by script: [sync-strata-size.ps1](./sync-strata-size.ps1) sets the started Strata size's,
@@ -93,7 +94,7 @@ Windows logon task "llama-router"
        -> start-router.ps1 -> llama-server router :8410 -> child llama-server per model (presets.ini)
        -> start-strata.ps1 -> F:\AI\strata\terminal\run-<size>.bat -> Strata server :8411 (user starts it by hand)
        -> start-ninfer.ps1 -> ninfer-serve :8412, GPU 1 or both (user starts it)
-                             (-Model <profile of ninfer-profiles.json>; the q8 profile uses both GPUs)
+                             (-Model <profile of ninfer-profiles.json>)
 ```
 
 **Only one engine may hold the GPUs at a time.** For ninfer the scripts enforce it: `start-ninfer.ps1` stops Strata and
@@ -292,14 +293,13 @@ earlier ninfer-3090 builds (v0.18.0, Don-Chad's, ashalliants's) are deleted. Pro
 per profile and names the running model from `/v1/models`. Windows needs sm_86 builds; one GPU per model unless a
 profile's `gpus` says otherwise.
 
-- **`inkling2-mini-swift`** (listed first): ukisai's fine-tune that thinks about a third less, GPU 1, 360,448 tokens on
+- **`inkling2-mini-swift`** (the only profile): ukisai's fine-tune that thinks about a third less, GPU 1, 360,448 tokens on
   the `rk8v4` cache, images and `--structured-output`, default effort `max`. Weights `models\swift-inkling2-iq4xs\`
   (16 GB, carries the DSpark and DFlash2 drafters).
-- **`inkling2-mini-q8`**: UD-Q8_K_XL, both GPUs, split 1,3, 688,128 tokens on `rk8v4`, `--default-reasoning-effort
-  high`, in `models\inkling2-q8kxl-20261124\`. Only the routed experts split; the KV cache stays whole on GPU 1, so GPU
-  1's free memory bounds the context and RAM cannot extend it.
-- Each profile answers only under its own model id (`inkling-2-mini-swift`, `inkling-2-mini-q8`); Pi,
-  VS Code and opencode list both. `"vision": false` drops `--vision`. ninfer samples as the original Inkling does, so a
+- A profile's `gpus` key spreads the routed experts over both GPUs; the KV cache stays whole on GPU 1, so GPU 1's free
+  memory bounds the context. No installed profile uses it.
+- Each profile answers only under its own model id (`inkling-2-mini-swift`); Pi,
+  VS Code and opencode list it. `"vision": false` drops `--vision`. ninfer samples as the original Inkling does, so a
   fine-tune whose card says otherwise needs its values in `args`, as `inkling2-mini-swift` has.
 - **Host context cache:** Inkling's is 20 GiB with a cache file (`--host-cache-mib 20480`, `--prefix-cache-file
   F:\AI\ninfer-3090\cache\<profile>.pfx`; 24576 fails to pin). It is saved only on a graceful stop, so

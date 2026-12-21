@@ -314,7 +314,6 @@ Check 'qwen3-coder-30b: 262144, text, both GPUs' ((Pick $real 'qwen3-coder-30b')
 Check 'muse-glimmer-1.5-q4: always reasons, dflash, 327680 on GPU 1' ((Pick $real 'muse-glimmer-1.5-q4') | ForEach-Object { @($_.thinking, $_.drafter, $_.context, $_.vision, $_.gpus) }) @('always', 'dflash', 327680, $true, 'gpu1')
 Check 'muse-glimmer-1.5-q8: the same at 524288 on both GPUs' ((Pick $real 'muse-glimmer-1.5-q8') | ForEach-Object { @($_.thinking, $_.drafter, $_.context, $_.vision, $_.gpus) }) @('always', 'dflash', 524288, $true, 'both')
 Check 'Strata swift-iq3_s: 262144 with images' ((Pick $real 'swift-iq3_s') | ForEach-Object { @($_.modelId, $_.context, $_.vision) }) @('swift-1.5-iq3_s', 262144, $true)
-Check 'ninfer inkling2-mini-q8: 688128 on both GPUs' ((Pick $real 'inkling2-mini-q8') | ForEach-Object { @($_.context, $_.gpus) }) @(688128, 'both')
 Check 'ninfer inkling2-mini-swift: 360448 with images, GPU 1' ((Pick $real 'inkling2-mini-swift') | ForEach-Object { @($_.modelId, $_.context, $_.vision, $_.gpus) }) @('inkling-2-mini-swift', 360448, $true, 'gpu1')
 # The command lines measured in README § Inkling 2 Mini and § The `rk8v4` cache.
 function NinferCommand([string]$Name) { & (Join-Path $Root 'start-ninfer.ps1') -Model $Name -WhatIf }
@@ -329,9 +328,6 @@ Check 'inkling2-mini-swift: rk8v4 at 360448, images, effort max and the 20 GiB h
     $swiftCommand.Contains(' --default-reasoning-effort max '), $swiftCommand.Contains(' --host-cache-mib 20480 ')) @($true, $true, $true, $true)
 # ukisai's card: temperature 1.0, top_p 0.95, top_k 20, min_p 0. ninfer's own default for Inkling is top_p 1, top_k 64.
 Check 'inkling2-mini-swift: samples as its model card says' $swiftCommand.Contains(' --temperature 1.0 --top-p 0.95 --top-k 20 --min-p 0 ') $true
-Check 'inkling2-mini-q8: rk8v4 at 688128, its split and effort high' @(
-    $(NinferCommand 'inkling2-mini-q8') | ForEach-Object { $_.Contains(' --max-context 688128 '); $_.Contains(' --kv-dtype rk8v4 ')
-        $_.Contains('--devices 1,0 --tensor-parallel --tensor-split 1,3'); $_.Contains(' --default-reasoning-effort high ') }) @($true, $true, $true, $true)
 # An A/B start of another build must not overwrite or fail to restore the installed build's context cache.
 $abCommand = & (Join-Path $Root 'start-ninfer.ps1') -Model 'inkling2-mini-swift' -Saved '' -Build (Get-ScriptVariable (Join-Path $Root 'start-ninfer.ps1') 'InklingBuild') -WhatIf
 Check 'the installed build saves its context cache; a -Build start leaves it alone' @(
