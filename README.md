@@ -411,11 +411,12 @@ Every model below was loaded and checked on 2026-09-14: correct answer, image te
 | `qwen3-coder-30b-dflash` | Same, with a DFlash drafter: much faster on code, much slower on prose | 262k | no | n/a | ~166 code / ~57 prose | both |
 | `ornith-35b` | Fast MoE with a built-in speed-up drafter | 262k | yes | off | ~127 code / ~106 prose | both |
 | `muse-glimmer-1.5-q4` | Muse Glimmer 1.5 30B, 4-bit, with a DFlash2 drafter ([measured 2026-12-19](#muse-glimmer-15-measured-2026-12-19)) | 320k | yes, and video | always reasons | ~80 code / ~63 prose | GPU1 only |
+| `muse-glimmer-1.5-q5` | The same at UD-Q5_K_M ([fits GPU 1 with little to spare](#q5-and-q6-on-gpu-1-measured-2026-12-21)) | 262k | yes, and video | always reasons | ~66 code / ~55 prose | GPU1 only |
 | `muse-glimmer-1.5-q8` | The same at Q8_0, with about 6 GB of GPU 0 left free | 512k | yes, and video | always reasons | ~50 code / ~38 prose | both |
 
-The text-only one-card lanes `qwen3.8-27b-single` and `gemma4-26b-a4b-single` were removed on 2026-12-05 (Paul's call: a lane goes only when a member of its own family bests it; the Qwen one freed 17.6 GB, the Gemma one shared its file with `gemma4-26b-a4b`). On GPU 1 alone use `muse-glimmer-1.5-q4`, ninfer's Swift Inkling 2 Mini, or the single-card Qwen4 on Strata (ninfer's Qwen3.8-27B was removed 2026-12-14, below). Swift 1.5's MTP lane `swift-qwen3.8-27b` was removed on 2026-12-09: on b12977 its DFlash2 sibling was faster on code and prose at every depth (below). It shared its model file with `swift-qwen3.8-27b-dflash2`, so nothing was freed on disk. **Gemma 4 went on 2026-12-14** (Paul's call, an exception to the family rule; try again with Gemma 5): `gemma4-26b-a4b` (~100 / ~100 tok/s) and `gemma4-31b-mtp` (~51 / ~41) trailed the best Qwen family on each benchmark the catalog held (GPQA Diamond 82.3 / 84.3 against Flash-Next's 91.7, LiveCodeBench 77.1 / 80.0 against 91.9, HLE 8.7 / 19.5 against 35.9, MMLU-Pro 82.6 / 85.2 against Swift Flash-Next's 87.2; the 31B did beat Swift Qwen4-35B-A3B on LiveCodeBench and MMLU-Pro), no front-door request had used them, and 37 GB were freed. Their measurements below stay as records.
+The text-only one-card lanes `qwen3.8-27b-single` and `gemma4-26b-a4b-single` were removed on 2026-12-05 (Paul's call: a lane goes only when a member of its own family bests it; the Qwen one freed 17.6 GB, the Gemma one shared its file with `gemma4-26b-a4b`). On GPU 1 alone use `muse-glimmer-1.5-q4` or `-q5`, ninfer's Swift Inkling 2 Mini, or the single-card Qwen4 on Strata (ninfer's Qwen3.8-27B was removed 2026-12-14, below). Swift 1.5's MTP lane `swift-qwen3.8-27b` was removed on 2026-12-09: on b12977 its DFlash2 sibling was faster on code and prose at every depth (below). It shared its model file with `swift-qwen3.8-27b-dflash2`, so nothing was freed on disk. **Gemma 4 went on 2026-12-14** (Paul's call, an exception to the family rule; try again with Gemma 5): `gemma4-26b-a4b` (~100 / ~100 tok/s) and `gemma4-31b-mtp` (~51 / ~41) trailed the best Qwen family on each benchmark the catalog held (GPQA Diamond 82.3 / 84.3 against Flash-Next's 91.7, LiveCodeBench 77.1 / 80.0 against 91.9, HLE 8.7 / 19.5 against 35.9, MMLU-Pro 82.6 / 85.2 against Swift Flash-Next's 87.2; the 31B did beat Swift Qwen4-35B-A3B on LiveCodeBench and MMLU-Pro), no front-door request had used them, and 37 GB were freed. Their measurements below stay as records.
 
-**Keeping GPU 0 for ComfyUI:** tick **Reserve GPU 0 for ComfyUI** in the tray. The router restarts and lists only the GPU1-only presets (those whose `device` and `spec-draft-device` lines all say `CUDA1` in `presets.ini`; now only `muse-glimmer-1.5-q4`). With it loaded, image projector included, GPU 0's memory does not change. Ticking it also stops a two-GPU Strata size, and those cannot start (from the tray, the front door or `start-strata.ps1`) while it is ticked; a size whose config says `"gpu": 1` (the single-card Qwen4) keeps running and can start. Untick it to get the full list back. Clients that name a hidden preset get an error until then.
+**Keeping GPU 0 for ComfyUI:** tick **Reserve GPU 0 for ComfyUI** in the tray. The router restarts and lists only the GPU1-only presets (those whose `device` and `spec-draft-device` lines all say `CUDA1` in `presets.ini`; now only `muse-glimmer-1.5-q4` and `muse-glimmer-1.5-q5`). With it loaded, image projector included, GPU 0's memory does not change. Ticking it also stops a two-GPU Strata size, and those cannot start (from the tray, the front door or `start-strata.ps1`) while it is ticked; a size whose config says `"gpu": 1` (the single-card Qwen4) keeps running and can start. Untick it to get the full list back. Clients that name a hidden preset get an error until then.
 
 Names ending in `-dflash`, `-dflash2` or `-mtp` are the same model plus a small "drafter" that guesses tokens ahead for the big model to check. The output is the same model's; only speed changes. A drafter that guesses code well can guess prose badly, so the `-dflash` coder and 26B lanes are for coding sessions.
 
@@ -486,6 +487,26 @@ Decode is the median of 3 interleaved rounds on 1,200-token replies; Q4's speeds
 - **The same run moved the router from b12977 to b13494.** All eight other presets passed `test-tool-calls.ps1` 3/3, no boot fell back, and `swift-qwen3.8-27b-dflash2` kept its speed (mean of three interleaved rounds 52.8 tok/s on b13494, 52.4 on b12977).
 
 Logs, the hard task set and its runner: `logs\glimmer-1.5-20261219\`; the 2026-12-21 runs: `logs\glimmer-1.5-20261221\`.
+
+#### Q5 and Q6 on GPU 1 (measured 2026-12-21)
+
+`muse-glimmer-1.5-q5` is Unsloth's `UD-Q5_K_M` (17.9 GiB) on GPU 1 alone at 262,144 tokens, with images and drafting. To fit, it uses the 4-bit image projector (Unsloth's `mmproj` Q4_K_M), ggml-org's Q4_0 drafter, micro-batch 256 and at most 2,048 tokens an image. b13494, GPU 1 undervolted as usual.
+
+- **It holds a full prompt.** 255,734 tokens with a 3840 x 2160 picture took 323 s; it found the code in the text and the one in the picture, with 391 MiB of GPU 1 free at the lowest.
+- **Images still read well at 2,048 tokens:** 23 of 24 codes in a 1080p screenshot, the same as at 4,096.
+- **About 14% slower than Q4** (three interleaved rounds, 1,200-token replies, medians, tok/s):
+
+  | | Code | Bug hunt | Prose | 55k-token question | Reading that prompt | Lowest free on GPU 1 |
+  |---|---|---|---|---|---|---|
+  | `muse-glimmer-1.5-q4`, 327,680 | 81.7 | 69.8 | 61.9 | 74.4 | 1,311 | 1,251 MiB |
+  | `muse-glimmer-1.5-q5`, 262,144 | 66.1 | 57.7 | 54.8 | 66.8 | 1,171 | 501 MiB |
+
+- **The projector takes its compute memory at the first picture,** 1,434 MiB at 4,096 tokens an image and 613 MiB at 2,048. A load that shows 1 GB free can still fail on its first image, so test one after changing the context.
+- **Q6 fits only without the drafter and without images.** AtomicChat's `Q6_K` (21.3 GiB) at 262,144 text-only leaves 888 MiB and decodes at ~32 tok/s, half of Q5's speed (one round). With the drafter, text-only, 32,768 tokens leave 775 MiB. Unsloth's only Q6, `UD-Q6_K_XL`, is 24.4 GiB, more than the card.
+- **`UD-Q5_K_L`** (18.4 GiB) reaches 327,680 only with the projector on the CPU, where one 4K picture took 310 s; with it on the GPU even 131,072 has no room for a 4,096-token picture (807 MiB free before it).
+- Whether Q5 answers better than Q4 was not tested; on the hard coding set above Q4 and Q8 were level.
+
+Runner and results: `logs\glimmer-1.5-q5-20261221\`.
 
 #### Asking about a video
 
