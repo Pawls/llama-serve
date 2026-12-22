@@ -312,6 +312,7 @@ Check 'swift-iq3_s: its folder, and a size no smaller than its two shards' @($sw
 Check 'qwen3.8-27b: 262144 with images, both GPUs' ((Pick $real 'qwen3.8-27b') | ForEach-Object { @($_.context, $_.vision, $_.gpus) }) @(262144, $true, 'both')
 Check 'qwen3-coder-30b: 262144, text, both GPUs' ((Pick $real 'qwen3-coder-30b') | ForEach-Object { @($_.context, $_.vision, $_.gpus) }) @(262144, $false, 'both')
 Check 'muse-glimmer-1.5-q4: always reasons, dflash, 327680 on GPU 1' ((Pick $real 'muse-glimmer-1.5-q4') | ForEach-Object { @($_.thinking, $_.drafter, $_.context, $_.vision, $_.gpus) }) @('always', 'dflash', 327680, $true, 'gpu1')
+Check 'muse-glimmer-1.5-q5: the same at 262144 on GPU 1' ((Pick $real 'muse-glimmer-1.5-q5') | ForEach-Object { @($_.thinking, $_.drafter, $_.context, $_.vision, $_.gpus) }) @('always', 'dflash', 262144, $true, 'gpu1')
 Check 'muse-glimmer-1.5-q8: the same at 524288 on both GPUs' ((Pick $real 'muse-glimmer-1.5-q8') | ForEach-Object { @($_.thinking, $_.drafter, $_.context, $_.vision, $_.gpus) }) @('always', 'dflash', 524288, $true, 'both')
 Check 'Strata swift-iq3_s: 262144 with images' ((Pick $real 'swift-iq3_s') | ForEach-Object { @($_.modelId, $_.context, $_.vision) }) @('swift-1.5-iq3_s', 262144, $true)
 Check 'ninfer inkling2-mini-swift: 360448 with images, GPU 1' ((Pick $real 'inkling2-mini-swift') | ForEach-Object { @($_.modelId, $_.context, $_.vision, $_.gpus) }) @('inkling-2-mini-swift', 360448, $true, 'gpu1')

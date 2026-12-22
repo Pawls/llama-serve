@@ -122,7 +122,7 @@ Other moving parts (usage is in README.md):
   `[*]` and the presets whose `device` and `spec-draft-device` lines are all `CUDA1`. `start-strata.ps1` (except for a
   GPU 1 config such as single-card Qwen4) and the two-GPU ninfer profiles refuse to run, and the tray greys out their
   items. A new single-GPU preset needs `device = CUDA1`, plus entries in Pi's `models.json` and VS Code's
-  `chatLanguageModels.json`. The only such preset is `muse-glimmer-1.5-q4`. Paul's rule: a lane goes only when a member of
+  `chatLanguageModels.json`. The only such presets are `muse-glimmer-1.5-q4` and `-q5`. Paul's rule: a lane goes only when a member of
   its own family bests it (README § The models).
 - **Changed load settings.** The tray's and the finder's settings dialogs load a model with other settings, for one load
   or saved (README § Changing a model's settings). Built-in values stay in `presets.ini`, the Strata configs and
