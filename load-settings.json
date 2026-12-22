@@ -20,7 +20,7 @@
     { "engine": "router", "key": "parallel", "label": "Slots", "type": "int", "min": 1, "max": 16, "hint": "Requests answered at once; the context is divided among them." },
     { "engine": "router", "key": "cache-ram", "label": "Prompt cache in RAM (MiB)", "type": "int", "min": 0, "max": 32768, "step": 256 },
     { "engine": "router", "key": "ctx-checkpoints", "label": "Context checkpoints", "type": "int", "min": 0, "max": 256 },
-    { "engine": "router", "key": "image-max-tokens", "label": "Tokens per image", "type": "int", "min": 64, "max": 16384, "step": 64, "needs": "mmproj" },
+    { "engine": "router", "key": "image-max-tokens", "label": "Tokens per image", "type": "int", "min": 64, "max": 16384, "step": 64, "needs": "mmproj", "hint": "More reads finer detail and takes VRAM. If the image reader does not fit, the model still loads but every picture fails: try one. muse-glimmer-1.5-q5 fits 2048, not 4096." },
     { "engine": "router", "key": "flash-attn", "label": "Flash attention", "type": "choice", "options": ["on", "off", "auto"] },
     { "engine": "router", "key": "threads", "label": "CPU threads", "type": "int", "min": 1, "max": 64 },
 
