@@ -225,6 +225,11 @@ Other moving parts (usage is in README.md):
     DFlash2 reads `F:\AI\Strata-data\dflash2\qwen4-35b-a3b-dflash2.q4_0-selq4.pack`; without it a start falls back to
     MTP (`Drafting: MTP (the DFlash2 drafter isn't downloaded yet)`) and `strata.py drafting fetch --config
     strata-<size>.json` fetches it again (README § DFlash2 drafting and engine 0.1.79).
+- **DeepSeek-V4.1-Flash** is installed on trial, size `deepseek-v4.1-flash-gsq-rco-iq1_s` (engine component
+  `dsv41`), not in the tray, Pi or VS Code (opencode lists it); it reads experts from SSD
+  (README § DeepSeek-V4.1-Flash on Strata).
+- **Unsloth Dynamic 3.5 (Qwen4):** Q4_K_XL is on it, Q8_K_XL is not: Strata cannot load its BF16 head (README
+  § Unsloth Dynamic 3.5 files). Check that before swapping a newer Q8 file in.
 - **Qwen4-35B-A3B** (README § Qwen4-35B-A3B on Strata): `strata-qwen4-35b-a3b-custom-ud-q8-k-xl.json` (both GPUs, 1M,
   picture reader on the GPU) and `strata-qwen4-35b-a3b-ud-q4_k_xl.json` (GPU 1 alone, 1M, picture reader on the CPU,
   allowed while GPU 0 is reserved). `strata-qwen4-35b-a3b-q8-par3.json` is the Q8 weights with `--batch 3`: three
@@ -248,9 +253,10 @@ Other moving parts (usage is in README.md):
   revision setup pins since 0.2.29 (README § The 2026-12-07 drafter). The 25 GB
   `Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf` in `F:\AI\Strata-data\models\qwen4-35b-a3b\` is used by none of the configs,
   but setup lists it as part of the install, so deleting it may make an update download it again (unchecked).
-- **Versions.** Installed engine: `"version"` in `F:\AI\strata\terminal\engine\BUILD.json` (Qwen engine and Inkling
-  engine 0.1.73 since 2026-12-05, Qwen4 engine 0.1.79 since 2026-12-14); the `session is up (engine X)` log line
-  shows the engine that last ran. The code tracks main (`UPDATE.bat` pulls it; v0.2.31 (`53f58154d`) since 2026-12-14), so
+- **Versions.** Installed engine: `"version"` in `F:\AI\strata\terminal\engine\BUILD.json` (main and Qwen4 engines
+  0.1.94 since 2026-12-29, Inkling engine 0.1.73); the `session is up (engine X)` log line shows the engine that last
+  ran. Swift reads prompts slower on 0.1.94 and logs `page-locking refused` (README § Strata 0.2.44). The code tracks
+  main (`UPDATE.bat` pulls it; v0.2.44 since 2026-12-29), so
   compare `git -C F:\AI\strata describe --tags` with `origin/main` after a fetch, not only with
   `gh api repos/Niko1221/Strata/releases/latest --jq .tag_name`. No config uses the Inkling
   engine component any more; it stays installed, and `--family inkling-2-mini` in setup would recreate a config.
