@@ -841,6 +841,22 @@ The clone stayed on v0.2.27. The Qwen engine went 0.1.70 -> 0.1.73 by the `engin
 - **v2 against v1:** the split is the same within its spread (the 32.4 essay cell is one run, not repeated in the second round). On GPU 1 v2 read 93.3 on code at 2k against 84-85 for v1 in three sessions (one run, acceptance 0.45 against 0.40, so likely sampling luck); 50k equal. Tool calls 3/3 on both configs with v2.
 - Other sessions' CPU jobs ran during the first split and GPU 1 runs; Inkling holds every expert on the GPU, so it is less sensitive than Swift. Logs: `logs\bench-depth-20261201-14{29,32,35,46,52,57}.txt`, `-1504.txt`, `-1512.txt`, `-1520.txt`.
 
+### Strata 0.2.44, engine 0.1.94 (measured 2026-12-29)
+
+Code v0.2.31 -> v0.2.44, main engine 0.1.73 -> 0.1.94 (`engine_from_feed`), Qwen4 engine 0.1.79 -> 0.1.94
+(`shape_engine.ensure`; the Qwen4 configs' `vision.exe` moved with it). The `strata-*.json` configs stayed
+byte-identical through the update. Net tok/s from `bench-depth.ps1 -Runs 3 -Warm 1 -Temperature 0`, one run per arm,
+2k / 52k / 128k, both GPUs undervolted.
+
+| | Old engine, code | 0.1.94, code | Old engine, essay | 0.1.94, essay |
+|---|---|---|---|---|
+| `qwen4-35b-a3b-custom-ud-q8-k-xl` | 243 / 226 / 204 | 255 / 261 / 225 | 159 / 156 / 139 | 165 / 162 / 150 |
+| `swift-iq3_s` | 135 / 125 / 128 | 147 / 139 / 136 | 104 / 100 / 97 | 104 / 99 / 96 |
+
+**Swift reads prompts 6-19% slower on 0.1.94** (924-1619 tok/s at code depths across two runs, against 1144-1749),
+and its start log now says `page-locking refused (out of memory)`; the RAM copy is locked with `VirtualLock` instead.
+Not reported upstream.
+
 ### Swift 1.5 IQ3_S against Unsloth 3.1 UD-IQ3_XXS (measured 2026-11-13)
 
 Swift 1.5 GSQ-RCO IQ3_S (84 GB, the default) against Unsloth's Dynamic 3.1 UD-IQ3_XXS (83.6 GB, installed 2026-11-05, first started for this test, deleted 2026-11-16), the same size. Engine 0.1.59, both GPUs, 262k context, images on, `--resident-experts`, conversation cache off, memory saver off, Firefox open (see the LOW bullet below). Three rounds, the arm order swapped each round, a Strata restart before every arm, then a short warm-up reply and 30 s of settle. Each arm per round ran `test-tool-calls.ps1` (3 runs), `bench-depth.ps1` and `bench-thinking.ps1 -Arms off -Effort xhigh` (20 HumanEval and 30 MATH tasks, 32,768-token cap).
@@ -981,6 +997,19 @@ Net tok/s from `bench-depth.ps1 -Depth 2000,52000`, thinking off, both GPUs unde
 **Code is 4-9% faster, prose unchanged.** The new drafter proposes more tokens per step (about 590 drafted for an 800-token reply against 545), so its acceptance ratio falls while more tokens land. `--spec 4` instead of setup's 3 (`qwen4_mtp_spec`, one round) gave code 196.2 / 179.0 but prose 143.6 / 130.1, so the configs stay at 3.
 
 Engine 0.1.76 with the new drafter, one round each: two GPUs code 182.7 / 176.4, essay 146.5 / 139.8 (within the rounds above); single card code 200.0 / 185.5, essay 159.8 / 149.4 against 192.4 / 175.8 and 158.6 / 147.1 on 2026-12-05 (0.1.74, old drafter). Both: no VRAM LOW in the start log (two GPUs 1,472 / 1,922 MiB free, single card 590 MiB on GPU 1), tool calls 3/3, screenshot 23/24 codes (two GPUs 4.1 s, single card 39 s).
+
+### Unsloth Dynamic 3.5 files (measured 2026-12-29)
+
+Unsloth replaced the Q4_K_XL and Q8_K_XL shard 1 files under the same names on 2026-12-28 (Q6_K_XL was not
+re-uploaded). Shard 2 is unchanged.
+
+- **UD-Q4_K_XL: swapped** (`a890a0e1...`, 25,096,552,544 bytes). Trunk view and pack rebuilt with
+  `setup.qwen4_gguf_prepare`, old files deleted. Tool calls 3/3. GPU 1 alone, engine 0.1.94, code 255 / 243 / 234
+  and essay 176 / 169 / 153 at 2k / 52k / 128k, against 254 / 255 / 219 and 160 / 159 / 151 on the old file (one run
+  each). Strata's setup still pins the 2026-12-07 file, so a `setup.py --family qwen4-35b-a3b` run may fetch it again.
+- **UD-Q8_K_XL: not swapped.** Strata 0.1.94 cannot load it: `native head: expected a natively supported
+  output.weight`. The new file stores 224 tensors as BF16 that were Q8_0, `output.weight` and `token_embd.weight`
+  among them. The two Q8 sizes stay on the previous file (tool calls 3/3 on both after putting it back).
 
 ### Qwen4 with three slots (measured 2026-12-10)
 
@@ -1485,6 +1514,27 @@ The router moved to b12977 on 2026-12-09 (§ llama.cpp b12977 against b10951), s
 - Inkling 2 Small (594B total, 17B active) does not fit this PC: Unsloth's smallest GGUF, UD-IQ1_S, is 172 GB.
 
 Not tested: video, more than one request at a time (`--max-concurrency`), streaming, and a long Pi session.
+
+## DeepSeek-V4.1-Flash on Strata (measured 2026-12-29)
+
+On trial. GSQ-RCO IQ1_S (96.7 GiB) with the IQ4_NL Engram, DSpark drafter and Q8_0 mmproj, about 209 GiB in
+`F:\AI\Strata-data\models\deepseek41`. Size `deepseek-v4.1-flash-gsq-rco-iq1_s`, engine `strata-dsv41` 0.1.94,
+262K context, both GPUs; not in the tray or the client configs.
+
+**It does not fit.** About 33 GB of experts sit in VRAM and 32 GB in a RAM store; the rest is read from SSD (Strata's
+planner predicted 2 GB). Free RAM was 41 GB after the load and 4 GB after the bench.
+
+| Prompt | Net tok/s, code / essay | Prompt reading, tok/s |
+|---|---|---|
+| 2k | 17.1 / 19.8 | 110-145 |
+| 52k | 15.2 / 15.9 | 440-470 |
+| 128k | 12.4 / 14.3 | 490-510 |
+
+`bench-depth.ps1 -Runs 3 -Warm 1`, server sampling, one run. The same prompt repeats within a depth, which warms the
+expert cache (9.7 to 21 tok/s over four identical runs at 2k), so fresh work is likely slower. Tool calls 3/3; images
+and answer quality not measured. Strata refuses `max` as this family's config `reasoning_effort` (none, low, medium,
+high), so the config says `high`. Config keys added by hand: `before_load`, `reasoning_effort`, `open_browser`
+false, and `--open` removed from the `run-*.bat`.
 
 ### Inkling 2 Mini on Strata (measured 2026-11-24)
 

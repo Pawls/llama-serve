@@ -67,7 +67,8 @@ function Get-QuantName([string[]]$Paths) {
 
 # The args flags and config keys that name model files or folders. vision.model repeats --native, and
 # custom_source is the folder a custom build was made from, not a file it runs.
-$StrataPathFlags = '--native', '--pack', '--ple-gguf', '--native-dense-gguf', '--mtp', '--expert-profile'
+$StrataPathFlags = '--native', '--model', '--pack', '--ple-gguf', '--native-dense-gguf', '--mtp', '--expert-profile',
+    '--engram', '--dspark-gguf', '--mmproj'
 
 # Files the engine reads from beside the --native file with no flag naming them: Inkling's DFlash 2 drafter (Strata's
 # docs\MODELS.md) and the model's tokenizer and config. They count as that size's, so the unused list never offers them.
@@ -90,6 +91,7 @@ function Get-StrataConfigs([string]$StrataDir, [string]$Saved) {
         $vision = [array]::IndexOf($args_, '--vision')
         $batch = [array]::IndexOf($args_, '--batch')
         if ($batch -lt 0) { $batch = [array]::IndexOf($args_, '--slots') }   # the engine's other spelling of it
+        if ($batch -lt 0) { $batch = [array]::IndexOf($args_, '--parallel') }   # DeepSeek's engine
         $slots = if ($batch -lt 0) { 1 } else { $args_[$batch + 1] -as [int] }
         if (-not $slots) {
             Write-Warning "$($file.Name): slot count '$($args_[$batch + 1])' is not a number; counted as 1."
@@ -102,7 +104,7 @@ function Get-StrataConfigs([string]$StrataDir, [string]$Saved) {
             $byFlag[$flag] = $args_[$flagAt + 1]
             $byFlag[$flag]
         }
-        $weights = $byFlag['--native', '--ple-gguf', '--native-dense-gguf']
+        $weights = $byFlag['--native', '--model', '--ple-gguf', '--native-dense-gguf']
         $paths = @($paths) + @($cfg.vision.mmproj, $cfg.qwen4_mtp, $cfg.tokenizer)
         # Inkling's --vision names its picture-reader file; Qwen's is bare or "off".
         if ($vision -ge 0 -and "$($args_[$vision + 1])" -match '^[A-Za-z]:\\') { $paths += $args_[$vision + 1] }
@@ -114,7 +116,8 @@ function Get-StrataConfigs([string]$StrataDir, [string]$Saved) {
             ModelName = $cfg.model_name
             Context   = [int]$args_[$at + 1]
             # --vision takes an optional value: a path or "off".
-            Vision    = $vision -ge 0 -and $args_[$vision + 1] -ne 'off'
+            # DeepSeek's engine takes its picture reader as --mmproj and has --vision only to turn it off.
+            Vision    = if ($vision -ge 0) { $args_[$vision + 1] -ne 'off' } else { $byFlag.ContainsKey('--mmproj') }
             Gpu1      = Test-StrataGpu1 $cfg
             # Requests the size answers at once; --max-context is per slot.
             Slots     = $slots
