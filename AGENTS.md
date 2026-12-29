@@ -225,9 +225,6 @@ Other moving parts (usage is in README.md):
     DFlash2 reads `F:\AI\Strata-data\dflash2\qwen4-35b-a3b-dflash2.q4_0-selq4.pack`; without it a start falls back to
     MTP (`Drafting: MTP (the DFlash2 drafter isn't downloaded yet)`) and `strata.py drafting fetch --config
     strata-<size>.json` fetches it again (README § DFlash2 drafting and engine 0.1.79).
-- **DeepSeek-V4.1-Flash** is installed on trial, size `deepseek-v4.1-flash-gsq-rco-iq1_s` (engine component
-  `dsv41`), not in the tray, Pi or VS Code (opencode lists it); it reads experts from SSD
-  (README § DeepSeek-V4.1-Flash on Strata).
 - **Unsloth Dynamic 3.5 (Qwen4):** Q4_K_XL is on it, Q8_K_XL is not: Strata cannot load its BF16 head (README
   § Unsloth Dynamic 3.5 files). Check that before swapping a newer Q8 file in.
 - **Qwen4-35B-A3B** (README § Qwen4-35B-A3B on Strata): `strata-qwen4-35b-a3b-custom-ud-q8-k-xl.json` (both GPUs, 1M,
@@ -256,7 +253,7 @@ Other moving parts (usage is in README.md):
 - **Versions.** Installed engine: `"version"` in `F:\AI\strata\terminal\engine\BUILD.json` (main and Qwen4 engines
   0.1.94 since 2026-12-29, Inkling engine 0.1.73); the `session is up (engine X)` log line shows the engine that last
   ran. Swift reads prompts slower on 0.1.94 and logs `page-locking refused` (README § Strata 0.2.44). The code tracks
-  main (`UPDATE.bat` pulls it; v0.2.44 since 2026-12-29), so
+  main (`UPDATE.bat` pulls it; v0.2.46 since 2026-12-29), so
   compare `git -C F:\AI\strata describe --tags` with `origin/main` after a fetch, not only with
   `gh api repos/Niko1221/Strata/releases/latest --jq .tag_name`. No config uses the Inkling
   engine component any more; it stays installed, and `--family inkling-2-mini` in setup would recreate a config.
@@ -286,8 +283,8 @@ Other moving parts (usage is in README.md):
   not approved), `--draft-vocab en`, `STRATA_SPLIT_LEND_RESERVE=0`, `--prefill auto:N`, granting "Lock pages in
   memory" for large pages, and NVIDIA Control Panel's `CUDA - Sysmem Fallback Policy` = `Prefer No Sysmem Fallback` for
   `strata.exe` (turns a silent WDDM spill into an error).
-- Inkling 2 Mini SQ-20 on Strata and Unsloth 3.1 UD-IQ3_XXS were tried and deleted (README § Inkling 2 Mini on Strata,
-  § Swift 1.5 IQ3_S against Unsloth 3.1). A later `setup.py --family unsloth --model UD-IQ3_XXS` would recreate the
+- Inkling 2 Mini SQ-20 on Strata, Unsloth 3.1 UD-IQ3_XXS and DeepSeek-V4.1-Flash were tried and deleted (README
+  § Inkling 2 Mini on Strata, § Swift 1.5 IQ3_S against Unsloth 3.1, § DeepSeek-V4.1-Flash on Strata). A later `setup.py --family unsloth --model UD-IQ3_XXS` would recreate the
   latter with a `run-*.bat` on port 8080 (signal-cli's) and `--open`; change that to `--port 8411`.
 
 ## ninfer-all
