@@ -841,6 +841,11 @@ The clone stayed on v0.2.27. The Qwen engine went 0.1.70 -> 0.1.73 by the `engin
 - **v2 against v1:** the split is the same within its spread (the 32.4 essay cell is one run, not repeated in the second round). On GPU 1 v2 read 93.3 on code at 2k against 84-85 for v1 in three sessions (one run, acceptance 0.45 against 0.40, so likely sampling luck); 50k equal. Tool calls 3/3 on both configs with v2.
 - Other sessions' CPU jobs ran during the first split and GPU 1 runs; Inkling holds every expert on the GPU, so it is less sensitive than Swift. Logs: `logs\bench-depth-20261201-14{29,32,35,46,52,57}.txt`, `-1504.txt`, `-1512.txt`, `-1520.txt`.
 
+### Strata 0.2.46 code (2026-12-29)
+
+Code v0.2.44 -> v0.2.46 (`UPDATE.bat`; configs and `run-*.bat` byte-identical). The engines stay on 0.1.94 until a
+GPU-free window: the feed offers 0.1.97 for Windows CUDA, and nothing on the new code has been load-tested yet.
+
 ### Strata 0.2.44, engine 0.1.94 (measured 2026-12-29)
 
 Code v0.2.31 -> v0.2.44, main engine 0.1.73 -> 0.1.94 (`engine_from_feed`), Qwen4 engine 0.1.79 -> 0.1.94
@@ -1004,12 +1009,15 @@ Unsloth replaced the Q4_K_XL and Q8_K_XL shard 1 files under the same names on 2
 re-uploaded). Shard 2 is unchanged.
 
 - **UD-Q4_K_XL: swapped** (`a890a0e1...`, 25,096,552,544 bytes). Trunk view and pack rebuilt with
-  `setup.qwen4_gguf_prepare`, old files deleted. Tool calls 3/3. GPU 1 alone, engine 0.1.94, code 255 / 243 / 234
+  `setup.qwen4_gguf_prepare`, old files deleted. Tool calls 3/3. GPU 1 alone, engine 0.1.94, code 251 / 239 / 228
   and essay 176 / 169 / 153 at 2k / 52k / 128k, against 254 / 255 / 219 and 160 / 159 / 151 on the old file (one run
   each). Strata's setup still pins the 2026-12-07 file, so a `setup.py --family qwen4-35b-a3b` run may fetch it again.
 - **UD-Q8_K_XL: not swapped.** Strata 0.1.94 cannot load it: `native head: expected a natively supported
   output.weight`. The new file stores 224 tensors as BF16 that were Q8_0, `output.weight` and `token_embd.weight`
   among them. The two Q8 sizes stay on the previous file (tool calls 3/3 on both after putting it back).
+  Upstream fixed it the same day (`2a06cbcab`, "serve BF16 output.weight as Q8_0", in the v0.2.46 source), but the
+  signed feed's newest Windows CUDA engines, 0.1.97 (main and Qwen4), were built from a commit before the fix, so the
+  swap waits for a later engine.
 
 ### Qwen4 with three slots (measured 2026-12-10)
 
@@ -1517,10 +1525,11 @@ Not tested: video, more than one request at a time (`--max-concurrency`), stream
 
 ## DeepSeek-V4.1-Flash on Strata (measured 2026-12-29)
 
-On trial. GSQ-RCO IQ1_S (96.7 GiB) with the IQ4_NL Engram, DSpark drafter and Q8_0 mmproj, about 209 GiB in
-`F:\AI\Strata-data\models\deepseek41`. Size `deepseek-v4.1-flash-gsq-rco-iq1_s`, engine `strata-dsv41` 0.1.94,
-262K context, both GPUs; not in the tray, Pi or VS Code (`sync-opencode.ps1` lists it in opencode, as it does every
-installed size).
+> **Removed 2026-12-29** (Paul's call): the size's config and run script, its 208 GiB of model files and pack, the
+> `strata-dsv41` engine component and its catalog row are deleted. Kept as a record.
+
+Was GSQ-RCO IQ1_S (96.7 GiB) with the IQ4_NL Engram, DSpark drafter and Q8_0 mmproj, engine `strata-dsv41` 0.1.94,
+262K context, both GPUs.
 
 **It does not fit.** Of about 106 GB of experts, 33 GB sit in VRAM. The RAM store takes up to 32 GB, but every slot is
 as large as the largest expert (10.3 MB against an average of 6.8), so it holds only about 22 GB of them (estimate).
