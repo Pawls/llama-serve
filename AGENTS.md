@@ -226,7 +226,8 @@ Other moving parts (usage is in README.md):
     MTP (`Drafting: MTP (the DFlash2 drafter isn't downloaded yet)`) and `strata.py drafting fetch --config
     strata-<size>.json` fetches it again (README § DFlash2 drafting and engine 0.1.79).
 - **DeepSeek-V4.1-Flash** is installed on trial, size `deepseek-v4.1-flash-gsq-rco-iq1_s` (engine component
-  `dsv41`), not in the tray or client configs; it reads experts from SSD (README § DeepSeek-V4.1-Flash on Strata).
+  `dsv41`), not in the tray, Pi or VS Code (opencode lists it); it reads experts from SSD
+  (README § DeepSeek-V4.1-Flash on Strata).
 - **Unsloth Dynamic 3.5 (Qwen4):** Q4_K_XL is on it, Q8_K_XL is not: Strata cannot load its BF16 head (README
   § Unsloth Dynamic 3.5 files). Check that before swapping a newer Q8 file in.
 - **Qwen4-35B-A3B** (README § Qwen4-35B-A3B on Strata): `strata-qwen4-35b-a3b-custom-ud-q8-k-xl.json` (both GPUs, 1M,

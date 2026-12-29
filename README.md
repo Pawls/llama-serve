@@ -1519,10 +1519,14 @@ Not tested: video, more than one request at a time (`--max-concurrency`), stream
 
 On trial. GSQ-RCO IQ1_S (96.7 GiB) with the IQ4_NL Engram, DSpark drafter and Q8_0 mmproj, about 209 GiB in
 `F:\AI\Strata-data\models\deepseek41`. Size `deepseek-v4.1-flash-gsq-rco-iq1_s`, engine `strata-dsv41` 0.1.94,
-262K context, both GPUs; not in the tray or the client configs.
+262K context, both GPUs; not in the tray, Pi or VS Code (`sync-opencode.ps1` lists it in opencode, as it does every
+installed size).
 
-**It does not fit.** About 33 GB of experts sit in VRAM and 32 GB in a RAM store; the rest is read from SSD (Strata's
-planner predicted 2 GB). Free RAM was 41 GB after the load and 4 GB after the bench.
+**It does not fit.** Of about 106 GB of experts, 33 GB sit in VRAM. The RAM store takes up to 32 GB, but every slot is
+as large as the largest expert (10.3 MB against an average of 6.8), so it holds only about 22 GB of them (estimate).
+That leaves about 50 GB to the SSD and whatever Windows keeps in its file cache. Strata's planner predicts 3.5 GiB at
+262K because it counts 58 of the 64 GB of RAM as free; about 48 GB were. Free RAM was 41 GB after the load and 4 GB
+after the bench.
 
 | Prompt | Net tok/s, code / essay | Prompt reading, tok/s |
 |---|---|---|
@@ -1531,8 +1535,10 @@ planner predicted 2 GB). Free RAM was 41 GB after the load and 4 GB after the be
 | 128k | 12.4 / 14.3 | 490-510 |
 
 `bench-depth.ps1 -Runs 3 -Warm 1`, server sampling, one run. The same prompt repeats within a depth, which warms the
-expert cache (9.7 to 21 tok/s over four identical runs at 2k), so fresh work is likely slower. Tool calls 3/3; images
-and answer quality not measured. Strata refuses `max` as this family's config `reasoning_effort` (none, low, medium,
+expert cache (9.7 to 21 tok/s over four identical runs at 2k), so fresh work is likely slower. Not tried:
+`--expert-profile <file>`, which saves routing counts for the next load; a `--model` launch has no profile by default,
+so each load starts without one. Nor was the load checked for a VRAM spill: GPU 0 peaked at 24,040 MiB, and the tray's
+check does not know the process `strata-dsv41`. Tool calls 3/3; images and answer quality not measured. Strata refuses `max` as this family's config `reasoning_effort` (none, low, medium,
 high), so the config says `high`. Config keys added by hand: `before_load`, `reasoning_effort`, `open_browser`
 false, and `--open` removed from the `run-*.bat`.
 
