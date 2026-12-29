@@ -96,6 +96,23 @@ try {
 catch { Check 'Strata: a config without --max-context does not break the build' $_.Exception.Message 'no error' }
 finally { Remove-Item $noContextDir -Recurse -Force }
 
+# DeepSeek's engine (strata-dsv41) names its files with its own flags.
+$dsDir = Join-Path ([IO.Path]::GetTempPath()) "model-catalog-test-dsv41-$PID"
+New-Item -ItemType Directory -Force $dsDir | Out-Null
+Set-Content (Join-Path $dsDir 'strata-ds.json') (ConvertTo-Json @{ model_name = 'ds-flash'; tokenizer = 'D:\t'; args = @(
+    '--model', 'D:\m\Flash-IQ1_S-00001-of-00005.gguf', '--max-context', '262144', '--parallel', '2', '--gpus', '0,1',
+    '--engram', 'D:\m\Flash-Engram-IQ4_NL.gguf', '--dspark-gguf', 'D:\m\dspark.gguf',
+    '--mmproj', 'D:\m\mmproj-Q8_0.gguf', '--vision-mode', 'gpu', '--vision-resident') })
+Set-Content (Join-Path $dsDir 'run-ds.bat') '@echo off'
+try {
+    $ds = Get-StrataConfigs $dsDir
+    Check 'DeepSeek: context, images from --mmproj, slots from --parallel' @($ds.Context, $ds.Vision, $ds.Slots) @(262144, $true, 2)
+    Check 'DeepSeek: the quant comes from the model file alone' @($ds.Weights) @('D:\m\Flash-IQ1_S-00001-of-00005.gguf')
+    Check 'DeepSeek: every file its flags name is the size''s' @($ds.Paths) @('D:\m\Flash-IQ1_S-00001-of-00005.gguf',
+        'D:\m\Flash-Engram-IQ4_NL.gguf', 'D:\m\dspark.gguf', 'D:\m\mmproj-Q8_0.gguf', 'D:\t')
+}
+finally { Remove-Item $dsDir -Recurse -Force }
+
 Write-Host 'Files and sizes'
 . (Join-Path $Root 'model-files.ps1')
 $disk = Join-Path ([IO.Path]::GetTempPath()) "model-catalog-test-files-$PID"
